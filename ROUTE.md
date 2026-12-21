@@ -115,7 +115,8 @@ Package-local shared files to reuse within their domains:
 
 ### Templates, Static Assets & Locales
 - `internal/web/templates/` — `base.html`, `index.html`, `crud_page.html`, `ops.html`, `settings.html`, `bonds/` (`index.html`, `detail.html`, `partials/`), `investments/` (`index.html`, `position_detail.html`, `partials/`), `imports/` (`bossa.html`, `xtb.html`, `partials/`), `partials/` (shared banners, CRUD forms/tables, dashboard/rebalance/settings/ETL fragments)
-- `internal/web/static/` — `css/` (`tokens.css`, `app.css`, `dashboard.css`, `investments.css`, `bonds.css`), `js/` (`charts.js`, `crud.js`, `table-tools.js`), `fonts/` (IBM Plex Sans & Mono), `vendor/` (`htmx.min.js`, `lightweight-charts.standalone.production.js`)
+- `internal/web/static/` — `css/` (`tokens.css`, `app.css`, `dashboard.css`, `investments.css`, `bonds.css`), `js/` (`charts.js`, `crud.js`, `table-tools.js`), `img/` (`pingfin-mark.png`/`.webp`, `favicon.svg`, `favicon-16/32/48x48.png`, `favicon.ico`, `apple-touch-icon.png`), `fonts/` (IBM Plex Sans & Mono), `vendor/` (`htmx.min.js`, `lightweight-charts.standalone.production.js`)
+- `assets/` — `pingfin-logo.webp` (README wordmark, not embedded in the binary)
 - `internal/web/locales/` — `en.json`, `pl.json`, `locales.go`
 
 ## Tooling, Scripts & Testing

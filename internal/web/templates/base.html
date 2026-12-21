@@ -9,6 +9,12 @@
     content='{"responseHandling":[{"code":"204","swap":false},{"code":"[23]..","swap":true},{"code":"409","swap":true},{"code":"422","swap":true},{"code":"[45]..","swap":false,"error":true}]}'
   >
   <title>{{ .Title }}</title>
+  <link rel="icon" type="image/svg+xml" href="/static/img/favicon.svg?v={{ .AppVersion }}">
+  <link rel="icon" type="image/png" sizes="48x48" href="/static/img/favicon-48x48.png?v={{ .AppVersion }}">
+  <link rel="icon" type="image/png" sizes="32x32" href="/static/img/favicon-32x32.png?v={{ .AppVersion }}">
+  <link rel="icon" type="image/png" sizes="16x16" href="/static/img/favicon-16x16.png?v={{ .AppVersion }}">
+  <link rel="icon" href="/static/img/favicon.ico?v={{ .AppVersion }}" sizes="any">
+  <link rel="apple-touch-icon" href="/static/img/apple-touch-icon.png?v={{ .AppVersion }}">
   <style>html{background-color:#f7f4ee;color:#1f201d;color-scheme:light}</style>
   <script>(function(){try{if(localStorage.getItem('pingfin_privacy')==='1'){document.documentElement.dataset.privacy='on';}}catch(_err){}})();</script>
   <link rel="stylesheet" href="/static/css/tokens.css?v={{ .AppVersion }}">
@@ -20,7 +26,7 @@
   <div class="app-shell">
     <header class="mobile-header">
       <a class="brand-link" href="/">
-        <span class="brand-mark" aria-hidden="true"></span>
+        <img class="brand-mark" src="/static/img/pingfin-mark.webp?v={{ .AppVersion }}" alt="" width="32" height="32" aria-hidden="true">
         <span>PingFin</span>
       </a>
       <div class="mobile-header-actions">
@@ -33,7 +39,7 @@
       <div>
         <div class="sidebar-brand">
           <a class="brand-link" href="/">
-            <span class="brand-mark" aria-hidden="true"></span>
+            <img class="brand-mark" src="/static/img/pingfin-mark.webp?v={{ .AppVersion }}" alt="" width="32" height="32" aria-hidden="true">
             <span>PingFin</span>
           </a>
         </div>

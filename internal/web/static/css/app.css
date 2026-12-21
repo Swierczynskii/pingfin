@@ -107,7 +107,7 @@ p {
 
 .brand-link {
   display: inline-flex;
-  align-items: baseline;
+  align-items: center;
   gap: var(--space-2);
   color: var(--color-ink-primary);
   font-weight: 600;
@@ -121,12 +121,11 @@ p {
 }
 
 .brand-mark {
-  display: inline-block;
-  width: 0.5rem;
-  height: 0.5rem;
-  border-radius: 1px;
-  background-color: var(--color-accent-primary);
-  transform: translateY(-0.1em);
+  display: block;
+  width: 1.75rem;
+  height: 1.75rem;
+  flex: 0 0 auto;
+  object-fit: contain;
 }
 
 .sidebar {
@@ -206,6 +205,15 @@ p {
     padding: 0 var(--space-2) var(--space-6);
     border-bottom: 1px solid var(--color-border-subtle);
     margin-bottom: var(--space-4);
+  }
+
+  .sidebar-brand .brand-link {
+    font-size: var(--text-xl);
+  }
+
+  .sidebar-brand .brand-mark {
+    width: 2rem;
+    height: 2rem;
   }
 
   .sidebar-nav {

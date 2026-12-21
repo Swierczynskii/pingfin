@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="assets/pingfin-logo.webp" alt="PingFin logo" width="440">
+</p>
+
 # PingFin
 
 PingFin (`/ˈpɪŋ.fɪn/`) - a play on the Polish words: *pingwin* ("penguin") and *finanse* ("finance"). 🐧
