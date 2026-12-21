@@ -1,5 +1,7 @@
 # AGENTS.md
 
+Start by reading `ROUTE.md` when orienting in the repository — it maps all packages, entrypoints, HTTP routes, DB/sqlc files, analytics engines, shared helper packages, templates/locales, and tooling.
+
 ## Workflow
 
 Work is tracked with `tk` tickets (stored in `.tickets/`, **not git-tracked**; see `tk help`).
@@ -20,7 +22,10 @@ Work is tracked with `tk` tickets (stored in `.tickets/`, **not git-tracked**; s
 5. **Clean up**: `git worktree remove .worktrees/<id> && git branch -d <id>`.
 
 ## Rules
-- Comments in code are forbidden.
+- Comments in code are forbidden (keep only mandatory compiler/tool directives such as `//go:build`, `//go:embed`, `sqlc` `-- name:` annotations, PEP 723 script headers, shebangs, strictly required `//nolint`, and vendored third-party license headers).
+- Keep production source files at or under **500 LOC** (excluding generated `internal/db/sqlcdb/` files if unavoidable). Split growing files thematically before crossing 500 LOC.
+- Group code thematically by domain responsibility and reuse existing shared helpers (`internal/money`, `internal/timeutil`, `internal/sqlutil`, `internal/filelock`, `internal/xlsx`, plus package-local shared files listed in `ROUTE.md`) before introducing new helpers or duplicating logic. Never create a monolithic `utils` grab-bag.
+- Keep `ROUTE.md` in sync whenever packages, folders, HTTP routes, shared helpers, or major entrypoints change.
 - Don't commit `.tickets/`, `data/`, or `fixtures/`.
 - Don't merge or push without the user's go-ahead.
 - Found unrelated work? `tk create` a new ticket, don't widen the current one.

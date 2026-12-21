@@ -1,0 +1,130 @@
+# PingFin Repository Navigation Map (`ROUTE.md`)
+
+Quick-reference map of packages, entrypoints, routes, storage, analytics, shared helpers, UI assets, and tooling. Keep this file in sync whenever packages, folders, HTTP routes, or major entrypoints change.
+
+## Entrypoints & CLI
+
+- `cmd/pingfin/main.go` — single binary entrypoint (`var version` is the SemVer source of truth):
+  - `pingfin -V|--version` — print version
+  - `pingfin web [--host --port --db --live-quotes --quotes-interval --market-hours-only]` — opens SQLite via `db.OpenInitialized`, wires `web.Server` routes, starts `etl.StartLiveQuotesLoop`, serves HTTP on `127.0.0.1`
+  - `pingfin etl [subcommand]` — delegates to `etl.RunETLArgs` (`all`, `nbp`, `cpi`, `prices`, `yfinance`, `stooq`, `quotes`, `fundamentals`)
+- `cmd/pingfin/pprof.go` / `cmd/pingfin/pprof_disabled.go` — optional `//go:build pprof` profiler hook
+- `internal/config/config.go` — env/CLI config (`PINGFIN_BIND`, `PINGFIN_PORT`, `PINGFIN_DB_PATH`, live-quotes overrides); enforces loopback-only binding
+
+## Shared Thematic Helper Packages (Leaf Packages)
+
+Reuse these before adding new helpers or duplicating logic. All are cycle-safe leaf packages (no dependencies on `db`, `bonds`, `portfolio`, `etl`, `imports`, `ops`, or `web`):
+
+| Package | Files | Responsibility |
+|---|---|---|
+| `internal/money` | `money.go`, `parse.go` | Fixed-point scales (`ScaleMinor`, `ScaleBps`, `ScaleMicros`, `ScaleE6`, `ScaleE8`), `RoundHalfUp`, minor/decimal conversion, quantizers (`QuantizeMoney`, `QuantizePct`, `QuantizeRate`, `SafePct`), ISO-4217 currency validation, string/`any` decimal parsing, exact scaling, fixed-place formatting |
+| `internal/timeutil` | `date.go`, `yearmonth.go` | `DateLayout` (`2006-01-02`), `TimestampUTCLayout`, UTC `Date`/`DateOnly`, `ParseISODate`/`ValidISODate`/`FormatISODate`, `UTCNowISO`, `TodayUTCDate`, `AddMonths`/`AddYears`, `DaysBetween`, `MinTime`/`MaxTime`, `BisectRight`, `SleepContext`, `YearMonth` calendar math |
+| `internal/sqlutil` | `sqlutil.go`, `pagination.go`, `sqlite_files.go` | `Executor` interface, `sql.Null*`/pointer converters, `RowsAffected`, `QuoteIdentifier`, `IsNoSuchTable`, `IsConstraintErr`, SQL pagination (`PageParams`, `NormalizePage`, `ClampPage`, `Opt*Arg`), SQLite sidecar cleanup & file copy |
+| `internal/filelock` | `filelock.go` | Non-blocking `flock` wrapper (`Lock`, `New`, `IsHeld`, `TryAcquire`, `Release`), shared `AlreadyRunningError` / `IsAlreadyRunning` (used by both `etl` and `ops`) |
+| `internal/xlsx` | `workbook.go`, `styles.go`, `sheet.go` | Stdlib `archive/zip` + `encoding/xml` OOXML `.xlsx` reader with XML size caps, date style detection (1900/1904), and formatted/raw cell grids |
+
+Package-local shared files to reuse within their domains:
+- `internal/web/http_helpers.go` — `formValues`, form/path/as-of/currency parsers, `writeJSON*`, HTMX status banner responder, multipart upload reader
+- `internal/web/format.go` — money, signed money, quantity, percent, bps, pp, delta CSS class, and date formatters
+- `internal/imports/common.go` — SHA-256 hash, currency normalization, dedup set loader, shared `transactions` insert helper
+- `internal/etl/retry.go` — generic backoff retry helper, 429/rate-limit detection, Stooq CSV parser, yfinance command resolution
+
+## Database & `sqlc` Layout (`internal/db/`)
+
+- Schema & migrations:
+  - `schema.sql` — declarative SQLite STRICT schema (embedded via `//go:embed`)
+  - `schema.go` — `ApplySchema`, `ApplySchemaWithOptions`, `SchemaUserVersion`
+  - `schema_sql.go` — SQL statement splitter and idempotent DDL helpers
+  - `schema_migrations.go` — targeted migrations (`etl_runs` CPI check) and `BackupVacuumInto`
+- Connection pool & lifecycle:
+  - `manager.go` — `DBManager` (separate writer/reader WAL pools, `OpenInitialized`, `WithReadQueries`, `WithWriteTx`, write generation counter `NotifyWrite`)
+- Generated `sqlc` layer (configured in `sqlc.yaml`, verified by `sqlc diff`):
+  - `queries/*.sql` — 14 domain query files (`accounts`, `app_settings`, `bonds`, `cash_balances`, `cpi`, `etl_runs`, `fx_rates`, `instrument_fundamentals`, `instruments`, `live_quotes`, `manual_prices`, `portfolio`, `prices`, `transactions`)
+  - `sqlcdb/*.go` — generated `sqlcdb.Queries` and row models (do not hand-edit; run `mise run sqlc`)
+- Domain CRUD & settings:
+  - `crud_common.go` — sentinels (`ErrNotFound`, `ErrConflict`, `ErrValidation`), enum slices, validators, pagination helper
+  - `crud_accounts.go`, `crud_instruments.go`, `crud_transactions.go`, `crud_cash_balances.go`, `crud_prices.go`
+  - `settings_common.go`, `settings_market.go`, `settings_allocation.go` — `app_settings` typed readers/writers (UI language, market data providers, custom contribution limits, target allocation)
+  - `live_quotes.go` — upsert/list helpers for `live_quotes`
+
+## Analytics Engines
+
+### Portfolio (`internal/portfolio/`)
+- Core & loaders: `engine.go` (types, enums, DTOs, normalizers), `fx.go` (FX carry-forward converter), `prices.go` (effective/historical price merge), `live_quotes.go` (fresh live quote overlay), `loaders.go` (bulk SQL loaders)
+- Ledger & performance: `ledger.go` (FIFO cost basis & realized P&L), `shared.go` (shared ledger replay), `performance.go` (TWR chaining `chainTWRStep`, `cagrFromTWR`, `CalculateTWR`), `monthly_returns.go`, `benchmark.go`, `position_chart.go`
+- Reports & planning: `report.go` (flat report orchestration), `report_groups.go` (grouping by account/wrapper/asset class), `position_detail.go` (per-instrument drill-down), `limits.go` (IKE/IKZE/OKI annual contribution limits), `rebalance.go` (target allocation drift & buy-only suggestions)
+- Net worth dashboard: `net_worth.go` (types & entrypoints), `net_worth_data.go` (cash & bulk data), `net_worth_history.go` (daily timeline), `net_worth_performance.go` (whole-portfolio flows & TWR/CAGR), `net_worth_treemap.go` (squarified treemap & palettes), `net_worth_donut.go` (SVG donut & allocation breakdowns), `net_worth_snapshot.go` (snapshot assembly)
+
+### Polish Treasury Bonds (`internal/bonds/`)
+- `types.go` — series (`OTS`, `ROR`, `DOR`, `TOS`, `COI`, `EDO`, `ROS`, `ROD`), tax wrappers, valuation DTOs
+- `rules.go` — maturity schedules, CPI lookup rules, Belka tax & early redemption fees
+- `evaluator.go` — precomputed `BondLotEvaluator` for fast series generation
+- `valuate.go` — full per-period lot valuation (`ValuateBondLot`, `ValuateBondLotWithOptions`)
+- `series.go` — single-lot and portfolio daily time series (`GenerateBondSeries`, `GeneratePortfolioBondSeries`)
+- `repo.go`, `repo_page.go` — SQLite CRUD and paginated queries for bond purchases, redemptions, period rates, and CPI
+
+## ETL, Broker Imports & Ops
+
+### ETL (`internal/etl/`)
+- Coordination & CLI: `coordinator.go` (`etl_runs` lifecycle, stale-lock recovery, `EtlLock` via `filelock`), `cli.go` & `cli_flags.go` (`RunCLI`/`RunETLArgs`)
+- HTTP & shared primitives: `http.go` (`HTTPFetcher`), `retry.go`, `market_models.go`, `market_hours.go`
+- Macro & FX: `nbp_client.go` & `nbp_sync.go` (NBP Table A FX), `cpi_client.go` & `cpi_sync.go` (GUS DBW monthly YoY CPI)
+- Market prices & fundamentals: `market_sync.go` & `market_store.go`, `stooq_provider.go`, `yfinance_provider.go` & `yfinance_subprocess.go` (embeds `yfinance_fetch.py`), `fundamentals.go`
+- Live quotes: `live_quotes.go` (`QuoteLock`), `live_quotes_loop.go` (background poller), `live_quotes_sync.go` & `live_quotes_parse.go`
+
+### Broker Imports (`internal/imports/`)
+- `common.go` — shared dedup, hashing, currency, and transaction insertion
+- BOSSA CSV: `bossa_types.go`, `bossa_classify.go`, `bossa_csv.go`, `bossa_resolve.go`, `bossa_import.go`
+- XTB XLSX (uses `internal/xlsx`): `xtb_types.go`, `xtb_classify.go`, `xtb_parse.go`, `xtb_import.go`
+- Test helper package: `internal/imports/testxlsx/testxlsx.go`
+
+### Operations (`internal/ops/`)
+- `backup_restore.go` — online `VACUUM INTO` backups, SQLite validation, restore with `filelock` ETL exclusion
+- `export.go` — user-owned table JSON & ZIP CSV exports (secret settings redacted)
+
+## Web Layer (`internal/web/`)
+
+### Server, Middleware & Core Plumbing
+- `server.go` — `Server`, `NewServer`, static file handler (`//go:embed static`), health/ETL wiring
+- Middleware chain (outermost -> innermost): `SameOriginMiddleware` (`csrf.go`) -> `UiLanguageMiddleware` (`i18n.go`) -> `EtlWriteGuardMiddleware` (`middleware.go`) -> `bumpGenerationOnWrite` (`analytics_cache.go`) -> `http.ServeMux`
+- `templates.go` — embedded HTML template registry (`//go:embed templates`) & template helper functions
+- `analytics_cache.go` — generation-keyed in-memory cache invalidated on writes
+- `i18n.go` & `locales/` (`locales.go`, `en.json`, `pl.json`) — bilingual EN/PL translation loader
+- `quote_freshness.go`, `http_helpers.go`, `format.go`
+
+### Feature Handlers & View Models
+- Dashboard: `dashboard.go`, `dashboard_views.go`, `dashboard_rebalance.go`
+- Investments: `investments_routes.go`, `investments_api.go`, `investments_views.go`, `investments_detail_views.go`, `investments_fundamentals.go`
+- Bonds: `bonds_routes.go`, `bonds_views.go`, `bonds_crud.go`, `bonds_mutations.go`, `bonds_series.go`
+- Manual CRUD: `crud_specs.go`, `crud_handlers.go`, `crud_views.go`, `crud_parsers.go`, `crud_pagination.go`
+- Imports UI: `imports_ui.go`, `imports_bossa.go`, `imports_xtb.go`
+- Settings, Ops & ETL: `settings.go`, `ops_routes.go`, `etl.go`
+
+### HTTP Routes
+
+| Group | Method & Path | Registration / Handler File |
+|---|---|---|
+| Core & Static | `GET /health`, `GET /static/` | `server.go` |
+| ETL | `GET /etl/status`, `POST /etl/trigger`, `POST /etl/quotes/refresh` | `server.go`, `etl.go` |
+| Dashboard | `GET /`, `GET /dashboard/history.json`, `POST /dashboard/rebalance-targets`, `GET\|POST /dashboard/rebalance-preview` | `dashboard.go`, `dashboard_rebalance.go` |
+| Investments | `GET /investments`, `GET /investments/performance.json`, `GET /investments/benchmarks.json`, `GET /investments/positions/{instrument_id}`, `GET /investments/positions/{instrument_id}/chart.json` | `investments_routes.go`, `investments_api.go` |
+| Bonds | `GET /bonds`, `GET /bonds/{lot_id}`, `GET /bonds/portfolio-series.json`, `GET /bonds/{lot_id}/series.json`, `POST /bonds/purchases`, `POST /bonds/purchases/{lot_id}/edit`, `POST /bonds/purchases/{lot_id}/delete`, `DELETE /bonds/purchases/{lot_id}`, `POST /bonds/redemptions`, `POST /bonds/purchases/{lot_id}/redemptions`, `POST /bonds/redemptions/{redemption_id}/delete`, `DELETE /bonds/redemptions/{redemption_id}`, `POST /bonds/cpi`, `POST /bonds/cpi/{year_month}/delete`, `DELETE /bonds/cpi/{year_month}` | `bonds_routes.go`, `bonds_mutations.go`, `bonds_series.go` |
+| Manual CRUD | For each `<section>` in `{accounts, instruments, transactions, cash-balances, manual-prices}`: `GET /<section>`, `GET /<section>/{item_id}/edit`, `POST /<section>`, `PUT\|POST /<section>/{item_id}`, `DELETE /<section>/{item_id}`, `POST /<section>/{item_id}/delete`; plus `GET /transactions/bonds` | `crud_specs.go`, `crud_handlers.go` |
+| Imports | `GET /import`, `GET /import/bossa`, `POST /import/bossa/preview`, `POST /import/bossa/commit`, `GET /import/xtb`, `POST /import/xtb/preview`, `POST /import/xtb/commit` | `imports_ui.go`, `imports_bossa.go`, `imports_xtb.go` |
+| Settings & Ops | `GET /settings`, `POST /settings/market-data`, `GET /ops`, `GET /ops/backup`, `GET /ops/export.json`, `GET /ops/export.zip`, `POST /ops/restore` | `ops_routes.go`, `settings.go` |
+
+### Templates, Static Assets & Locales
+- `internal/web/templates/` — `base.html`, `index.html`, `crud_page.html`, `ops.html`, `settings.html`, `bonds/` (`index.html`, `detail.html`, `partials/`), `investments/` (`index.html`, `position_detail.html`, `partials/`), `imports/` (`bossa.html`, `xtb.html`, `partials/`), `partials/` (shared banners, CRUD forms/tables, dashboard/rebalance/settings/ETL fragments)
+- `internal/web/static/` — `css/` (`tokens.css`, `app.css`, `dashboard.css`, `investments.css`, `bonds.css`), `js/` (`charts.js`, `crud.js`, `table-tools.js`), `fonts/` (IBM Plex Sans & Mono), `vendor/` (`htmx.min.js`, `lightweight-charts.standalone.production.js`)
+- `internal/web/locales/` — `en.json`, `pl.json`, `locales.go`
+
+## Tooling, Scripts & Testing
+
+- `mise.toml` — pinned toolchains (`go`, `sqlc`, `golangci-lint`, `tk`) and tasks: `doctor`, `dev`, `db-seed`, `db-reset`, `lint`, `test`, `test-e2e`, `sqlc`, `sqlc-diff`, `check`, `build`, `build-linux-amd64`, `build-linux-arm64`, `bench`, `bump`
+- `tools/bench/` (`main.go`, `measure.go`, `server.go`, `report.go`, `proc.go`, `scaled.go`) — HTTP/memory/CPU/binary-size benchmark harness
+- `tools/dbseed/main.go` — deterministic synthetic dev/test DB seeder
+- `tools/dbreset/main.go` — drops and recreates empty SQLite DB from embedded schema
+- `scripts/` — `bump_version.sh`, `doctor.sh`, `yfinance_fetch.py`, `test_yfinance_fetch.py`
+- `internal/testdb/testdb.go` — shared synthetic SQLite fixture builder for tests
+- `internal/e2e/` — full-stack HTTP + SQLite WAL end-to-end test suite
+- `testdata/` — golden fixtures (e.g. `testdata/golden/fixture.db`)
