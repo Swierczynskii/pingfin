@@ -1,26 +1,3 @@
--- PingFin declarative SQLite schema (embedded in Go binary and applied by internal/db/schema.go).
---
--- Conventions:
---   * All tables are STRICT for runtime type safety.
---   * All dates are ISO-8601 TEXT ('YYYY-MM-DD'); year-months are 'YYYY-MM';
---     timestamps are UTC ISO-8601 TEXT ('YYYY-MM-DDTHH:MM:SSZ').
---   * Currencies are 3-letter uppercase ISO-4217 codes (e.g. 'PLN', 'USD', 'EUR').
---   * Integer scaling factors (no floating-point storage):
---       - *_minor  : 10^2 (minor currency units: 100 = 1.00 PLN / USD / EUR)
---       - *_bps    : basis points (100 = 1.00%, 1 = 0.01%)
---       - *_micros : 10^6 (unit prices & dividends: 1_000_000 = 1.000000)
---       - *_e6     : 10^6 (FX rates & split ratios: 1_000_000 = 1.000000)
---       - *_e8     : 10^8 (fractional share quantities: 100_000_000 = 1.00000000)
---
--- Ownership boundaries:
---   Section 1: User-owned tables (written exclusively by pingfin.web).
---   Section 2: ETL-owned tables (written exclusively by pingfin.etl).
---   Section 3: Coordination table (etl_runs, shared between web and ETL).
-
--- ============================================================================
--- SECTION 1: USER-OWNED TABLES (written exclusively by pingfin.web)
--- ============================================================================
-
 CREATE TABLE accounts (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     name TEXT NOT NULL UNIQUE CHECK (length(trim(name)) > 0),
@@ -181,10 +158,6 @@ CREATE TABLE app_settings (
     updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
 ) STRICT;
 
--- ============================================================================
--- SECTION 2: ETL-OWNED TABLES (written exclusively by pingfin.etl)
--- ============================================================================
-
 CREATE TABLE fx_rates (
     rate_date TEXT NOT NULL CHECK (length(rate_date) = 10),
     currency TEXT NOT NULL CHECK (length(currency) = 3 AND currency = upper(currency)),
@@ -213,9 +186,6 @@ CREATE TABLE market_prices (
 
 CREATE INDEX idx_market_prices_date ON market_prices (price_date);
 
--- Covering index for the per-instrument price-history range scans
--- (pin-k6cz): (instrument_id, price_date) range + close/currency
--- payload served index-only, avoiding a table lookup per row.
 CREATE INDEX idx_market_prices_inst_date_close ON market_prices (instrument_id, price_date, close_micros, currency);
 
 CREATE TABLE market_dividends (
@@ -266,10 +236,6 @@ CREATE TABLE instrument_fundamentals (
     source TEXT NOT NULL,
     fetched_at TEXT NOT NULL
 ) STRICT;
-
--- ============================================================================
--- SECTION 3: COORDINATION TABLE (shared between pingfin.web and pingfin.etl)
--- ============================================================================
 
 CREATE TABLE etl_runs (
     id INTEGER PRIMARY KEY AUTOINCREMENT,

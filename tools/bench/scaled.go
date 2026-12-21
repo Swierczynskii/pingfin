@@ -8,13 +8,10 @@ import (
 	"pingfin/internal/db"
 )
 
-// scaledParams controls generateScaledFixture. Defaults implement the
-// ticket's scaled fixture: 5y daily prices x 20 instruments, 500+
-// transactions, 20 bond lots. Tests use a tiny parameter set.
 type scaledParams struct {
 	instruments  int
-	days         int // calendar days of price/FX history
-	transactions int // total rows inserted into transactions
+	days         int
+	transactions int
 	bondLots     int
 	end          time.Time
 }
@@ -29,9 +26,6 @@ func defaultScaledParams() scaledParams {
 	}
 }
 
-// generateScaledFixture creates a deterministic, realistic PingFin
-// database at path (schema applied first). Deterministic: rand seeded
-// with 42 and all dates derive from params.end.
 func generateScaledFixture(path string, p scaledParams) error {
 	mgr, _, err := db.OpenInitialized(path)
 	if err != nil {
@@ -50,7 +44,6 @@ func generateScaledFixture(path string, p scaledParams) error {
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	// Accounts: 2 brokerage (PLN/USD), 1 cash EUR, 1 bond account.
 	accounts := []struct {
 		name, broker, typ, ccy string
 	}{
@@ -74,7 +67,6 @@ func generateScaledFixture(path string, p scaledParams) error {
 	}
 	_ = acctStmt.Close()
 
-	// Instruments with per-instrument base price (micros), currency, class.
 	classes := []string{"EQUITY", "ETF", "BOND_ETF", "REIT", "COMMODITY"}
 	ccys := []string{"PLN", "USD", "EUR", "PLN"}
 	instStmt, err := tx.Prepare(`INSERT INTO instruments (exchange_mic, ticker, name, asset_class, currency) VALUES (?, ?, ?, ?, ?)`)
@@ -88,14 +80,13 @@ func generateScaledFixture(path string, p scaledParams) error {
 		mic := []string{"XWBO", "XNAS", "XETR", "XLON"}[i%4]
 		ccy := ccys[i%len(ccys)]
 		instCcy[i] = ccy
-		baseMicros[i] = int64(5000+i*1373) * 1_000_000 // 5,000..31,000 major
+		baseMicros[i] = int64(5000+i*1373) * 1_000_000
 		if _, err := instStmt.Exec(mic, ticker, "Bench Instrument "+ticker, classes[i%len(classes)], ccy); err != nil {
 			return fmt.Errorf("insert instrument: %w", err)
 		}
 	}
 	_ = instStmt.Close()
 
-	// FX rates: USD & EUR daily vs PLN.
 	fxStmt, err := tx.Prepare(`INSERT INTO fx_rates (rate_date, currency, rate_e6) VALUES (?, ?, ?)`)
 	if err != nil {
 		return err
@@ -110,7 +101,6 @@ func generateScaledFixture(path string, p scaledParams) error {
 	}
 	_ = fxStmt.Close()
 
-	// Market prices: daily close per instrument (deterministic walk).
 	priceStmt, err := tx.Prepare(`INSERT INTO market_prices (instrument_id, price_date, close_micros, currency, source) VALUES (?, ?, ?, ?, 'STOOQ')`)
 	if err != nil {
 		return err
@@ -133,7 +123,6 @@ func generateScaledFixture(path string, p scaledParams) error {
 	}
 	_ = priceStmt.Close()
 
-	// Transactions: deposits, buys, sells, dividends.
 	txStmt, err := tx.Prepare(`INSERT INTO transactions
 		(account_id, instrument_id, tx_type, trade_date, settlement_date, quantity_e8,
 		 unit_price_micros, gross_amount_minor, fee_minor, tax_minor, net_amount_minor, currency, source)
@@ -141,25 +130,25 @@ func generateScaledFixture(path string, p scaledParams) error {
 	if err != nil {
 		return err
 	}
-	holdings := make([]int64, p.instruments) // e8 units, rough guard for sells
+	holdings := make([]int64, p.instruments)
 	for n := 0; n < p.transactions; n++ {
 		day := rng.Intn(p.days)
 		date := dateAt(day)
 		inst := rng.Intn(p.instruments)
-		acct := accountIDs[rng.Intn(2)] // brokerage accounts
+		acct := accountIDs[rng.Intn(2)]
 		ccy := instCcy[inst]
-		qtyE8 := int64(1+rng.Intn(500)) * 100_000_000 / 10 // 0.1 .. 50.0 in 0.1 steps-ish
+		qtyE8 := int64(1+rng.Intn(500)) * 100_000_000 / 10
 		priceMic := baseMicros[inst]
-		grossMinor := qtyE8 * priceMic / 100_000_000 / 10_000 // major*100 minor-ish
+		grossMinor := qtyE8 * priceMic / 100_000_000 / 10_000
 		if grossMinor <= 0 {
 			grossMinor = 1000
 		}
 		switch {
-		case n%10 == 0: // DEPOSIT cash, no instrument
+		case n%10 == 0:
 			if _, err := txStmt.Exec(acct, nil, "DEPOSIT", date, date, 0, 0, grossMinor, 0, 0, grossMinor, ccy); err != nil {
 				return fmt.Errorf("insert deposit: %w", err)
 			}
-		case n%7 == 0 && holdings[inst] > 0: // SELL part of a held position
+		case n%7 == 0 && holdings[inst] > 0:
 			sell := holdings[inst] / 3
 			if sell <= 0 {
 				sell = holdings[inst]
@@ -168,11 +157,11 @@ func generateScaledFixture(path string, p scaledParams) error {
 			if _, err := txStmt.Exec(acct, inst+1, "SELL", date, date, sell, priceMic, grossMinor, 50, 0, grossMinor, ccy); err != nil {
 				return fmt.Errorf("insert sell: %w", err)
 			}
-		case n%11 == 0: // DIVIDEND
+		case n%11 == 0:
 			if _, err := txStmt.Exec(acct, inst+1, "DIVIDEND", date, date, 0, 0, grossMinor/10, 0, grossMinor/100, grossMinor/10, ccy); err != nil {
 				return fmt.Errorf("insert dividend: %w", err)
 			}
-		default: // BUY
+		default:
 			holdings[inst] += qtyE8
 			if _, err := txStmt.Exec(acct, inst+1, "BUY", date, date, qtyE8, priceMic, grossMinor, 99, 0, -(grossMinor + 99), ccy); err != nil {
 				return fmt.Errorf("insert buy: %w", err)
@@ -181,7 +170,6 @@ func generateScaledFixture(path string, p scaledParams) error {
 	}
 	_ = txStmt.Close()
 
-	// CPI monthly for bond valuation (60 months ending at params.end).
 	cpiStmt, err := tx.Prepare(`INSERT INTO cpi_monthly (year_month, yoy_bps) VALUES (?, ?)`)
 	if err != nil {
 		return err
@@ -194,7 +182,6 @@ func generateScaledFixture(path string, p scaledParams) error {
 	}
 	_ = cpiStmt.Close()
 
-	// Bond lots: 20 EDO/TOS/OTS purchases on the bond account.
 	bondStmt, err := tx.Prepare(`INSERT INTO bond_purchases
 		(account_id, emission_code, series_type, purchase_date, quantity, purchase_price_minor,
 		 first_period_rate_bps, margin_bps, early_redemption_fee_minor)
@@ -219,7 +206,6 @@ func generateScaledFixture(path string, p scaledParams) error {
 	if err := tx.Commit(); err != nil {
 		return err
 	}
-	// Sanity via raw DB: ensure transaction count matches request.
 	var count int
 	if err := raw.QueryRow(`SELECT COUNT(*) FROM transactions`).Scan(&count); err != nil {
 		return err

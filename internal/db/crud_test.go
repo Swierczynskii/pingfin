@@ -52,20 +52,16 @@ func TestAccountsCRUDAndConflicts(t *testing.T) {
 	if ike.Currency != "PLN" || !ike.Active || ike.IsArchived {
 		t.Fatalf("ike account = %+v", ike)
 	}
-	// Duplicate name -> conflict.
 	_, err = CreateAccount(ctx, mgr.Queries(), AccountInput{Name: ike.Name, Broker: "X", AccountType: "CASH", Currency: "PLN"})
 	if !errors.Is(err, ErrConflict) {
 		t.Fatalf("duplicate err = %v, want ErrConflict", err)
 	}
-	// Invalid tax wrapper -> validation.
 	if _, err := CreateAccount(ctx, mgr.Queries(), AccountInput{Name: "Bad", Broker: "X", AccountType: "CASH", TaxWrapper: "ROTH", Currency: "PLN"}); !errors.Is(err, ErrValidation) {
 		t.Fatalf("bad wrapper err = %v", err)
 	}
-	// Missing broker -> validation with python message.
 	if _, err := CreateAccount(ctx, mgr.Queries(), AccountInput{Name: "Bad2", Broker: "  ", AccountType: "CASH", Currency: "PLN"}); err == nil || !strings.Contains(err.Error(), "broker is required.") {
 		t.Fatalf("missing broker err = %v", err)
 	}
-	// Update + archive.
 	archived := false
 	updated, err := UpdateAccount(ctx, mgr.Queries(), ike.ID, AccountInput{
 		Name: "Renamed", Broker: "XTB", AccountType: "BROKERAGE", TaxWrapper: "IKZE",
@@ -84,15 +80,12 @@ func TestAccountsCRUDAndConflicts(t *testing.T) {
 	if len(active) != 3 {
 		t.Fatalf("active count = %d", len(active))
 	}
-	// Update missing -> not found.
 	if _, err := UpdateAccount(ctx, mgr.Queries(), 99999, AccountInput{Name: "X", Broker: "Y", AccountType: "CASH", Currency: "PLN"}); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("update missing err = %v", err)
 	}
-	// Get missing -> nil,nil.
 	if got, err := GetAccount(ctx, mgr.Queries(), 99999); got != nil || err != nil {
 		t.Fatalf("get missing = %v %v", got, err)
 	}
-	// Delete missing -> not found.
 	if err := DeleteAccount(ctx, mgr.Queries(), 99999); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("delete missing err = %v", err)
 	}
@@ -109,11 +102,9 @@ func TestInstrumentsCRUDAndValidation(t *testing.T) {
 	if inst.ISIN == nil || *inst.ISIN != "PLOPTTC00011" || inst.ExchangeMIC != "XWAR" {
 		t.Fatalf("inst = %+v", inst)
 	}
-	// Duplicate (mic,ticker) -> conflict.
 	if _, err := CreateInstrument(ctx, mgr.Queries(), InstrumentInput{ExchangeMIC: "XWAR", Ticker: "CDR", Name: "Dup", AssetClass: "ETF", Currency: "PLN"}); !errors.Is(err, ErrConflict) {
 		t.Fatalf("dup err = %v", err)
 	}
-	// Bad MIC + ISIN.
 	badIsin := "BAD"
 	if _, err := CreateInstrument(ctx, mgr.Queries(), InstrumentInput{ISIN: &badIsin, ExchangeMIC: "WA", Ticker: "X", Name: "Y", AssetClass: "ETF", Currency: "PLN"}); err == nil ||
 		!strings.Contains(err.Error(), "ISIN must be 12") {
@@ -123,7 +114,6 @@ func TestInstrumentsCRUDAndValidation(t *testing.T) {
 		!strings.Contains(err.Error(), "Exchange MIC must be a 4-character code") {
 		t.Fatalf("bad mic err = %v", err)
 	}
-	// Update clearing ISIN.
 	updated, err := UpdateInstrument(ctx, mgr.Queries(), inst.ID, InstrumentInput{
 		ExchangeMIC: "XWAR", Ticker: "CDR", Name: "CD Projekt Updated", AssetClass: "EQUITY",
 		Currency: "PLN", PreferredProvider: "YFINANCE",
@@ -168,18 +158,15 @@ func TestTransactionsScaledIntsAndGuards(t *testing.T) {
 	if created.InstrumentLabel == nil || *created.InstrumentLabel != "VWCE (XETR)" {
 		t.Fatalf("label = %+v", created.InstrumentLabel)
 	}
-	// Referenced account delete blocked.
 	if err := DeleteAccount(ctx, mgr.Queries(), acc.ID); !errors.Is(err, ErrConflict) {
 		t.Fatalf("delete referenced account err = %v", err)
 	}
-	// FK existence validation.
 	if _, err := CreateTransaction(ctx, mgr.Queries(), TransactionInput{
 		AccountID: 777, TxType: "DEPOSIT", TradeDate: "2026-12-02",
 		GrossAmount: decimalDec("1"), Currency: "PLN",
 	}); err == nil || !strings.Contains(err.Error(), "Account 777 does not exist") {
 		t.Fatalf("fk err = %v", err)
 	}
-	// Comma decimal parsing (form input parity).
 	gross, err := ParseDecimalValue("1000,50", "gross_amount", 2, true, true, new(decimal.Decimal))
 	if err != nil || !gross.Equal(decimalDec("1000.50")) {
 		t.Fatalf("comma parse = %v err=%v", gross, err)
@@ -193,7 +180,6 @@ func TestTransactionsScaledIntsAndGuards(t *testing.T) {
 	if _, err := ParseDecimalValue("1.234", "gross_amount", 2, true, true, nil); err == nil || !strings.Contains(err.Error(), "at most 2 decimal places") {
 		t.Fatalf("too many places err = %v", err)
 	}
-	// Update to DEPOSIT without instrument.
 	updated, err := UpdateTransaction(ctx, mgr.Queries(), created.ID, TransactionInput{
 		AccountID: acc.ID, TxType: "DEPOSIT", TradeDate: "2026-12-02",
 		GrossAmount: gross, Currency: "PLN", Notes: "Wpłata własna",
@@ -242,7 +228,6 @@ func TestCashBalancesAndManualPrices(t *testing.T) {
 	}
 
 	cdr := mustInstrument(t, ctx, mgr, InstrumentInput{ExchangeMIC: "XWAR", Ticker: "CDR", Name: "CD Projekt", AssetClass: "EQUITY", Currency: "PLN"})
-	// Zero price rejected.
 	if _, err := CreateManualPrice(ctx, mgr.Queries(), ManualPriceInput{
 		InstrumentID: cdr.ID, PriceDate: "2026-12-04", Price: decimal.Zero, Currency: "PLN",
 	}); err == nil || !strings.Contains(err.Error(), "must be non-zero") {
@@ -257,7 +242,6 @@ func TestCashBalancesAndManualPrices(t *testing.T) {
 	if mp.PriceMicros != 161_250_000 || !mp.Price.Equal(decimalDec("161.25")) {
 		t.Fatalf("mp = %+v", mp)
 	}
-	// Duplicate -> conflict.
 	if _, err := CreateManualPrice(ctx, mgr.Queries(), ManualPriceInput{
 		InstrumentID: cdr.ID, PriceDate: "2026-12-04", Price: decimalDec("1"), Currency: "PLN",
 	}); !errors.Is(err, ErrConflict) {
@@ -279,7 +263,6 @@ func TestEffectivePricePrecedence(t *testing.T) {
 	ctx := context.Background()
 	cdr := mustInstrument(t, ctx, mgr, InstrumentInput{ExchangeMIC: "XWAR", Ticker: "CDR", Name: "CD Projekt", AssetClass: "EQUITY", Currency: "PLN"})
 	pko := mustInstrument(t, ctx, mgr, InstrumentInput{ExchangeMIC: "XWAR", Ticker: "PKO", Name: "PKO BP", AssetClass: "EQUITY", Currency: "PLN"})
-	// Seed ETL market_prices directly.
 	if _, err := mgr.DB().ExecContext(ctx, `
 		INSERT INTO market_prices (instrument_id, price_date, close_micros, currency, source, fetched_at) VALUES
 			(?, '2026-12-03', 150000000, 'PLN', 'YFINANCE', '2026-12-03T18:00:00Z'),
@@ -330,7 +313,6 @@ func TestEffectivePricePrecedence(t *testing.T) {
 	if pkoEff == nil || pkoEff.IsManual || !pkoEff.Price.Equal(decimalDec("58.5")) || pkoEff.Source != "STOOQ" {
 		t.Fatalf("latest PKO = %+v", pkoEff)
 	}
-	// market_prices untouched by manual override.
 	var count int
 	if err := mgr.DB().QueryRow("SELECT COUNT(*) FROM market_prices").Scan(&count); err != nil || count != 3 {
 		t.Fatalf("market_prices count = %d err=%v", count, err)

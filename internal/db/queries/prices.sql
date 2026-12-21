@@ -1,9 +1,3 @@
--- Effective prices: manual_prices strictly override market_prices on
--- matching dates (ADR 4). Pass "9999-12-31" when unbounded so SQLite still
--- uses the (instrument_id, price_date) PK/UNIQUE indexes without scanning.
-
--- GetLatestEffectivePricesAsOf: latest effective price per instrument on or
--- before the requested date. Manual prices win on the same date.
 -- name: GetLatestEffectivePricesAsOf :many
 SELECT
     i.id AS instrument_id,

@@ -44,7 +44,6 @@ func TestPragmasEnforced(t *testing.T) {
 	if got := pragmaInt(t, handle, "busy_timeout"); got != DefaultBusyTimeoutMS {
 		t.Errorf("busy_timeout = %d, want %d", got, DefaultBusyTimeoutMS)
 	}
-	// synchronous NORMAL == 1.
 	if got := pragmaInt(t, handle, "synchronous"); got != 1 {
 		t.Errorf("synchronous = %d, want 1 (NORMAL)", got)
 	}
@@ -78,7 +77,6 @@ func TestSwapReopensAndKeepsServing(t *testing.T) {
 	if _, err := os.Stat(backup); err != nil {
 		t.Fatalf("backup file missing: %v", err)
 	}
-	// Swap: replace db file with the backup bytes.
 	err = mgr.Swap(func() error {
 		data, err := os.ReadFile(backup)
 		if err != nil {
@@ -100,7 +98,6 @@ func TestSwapReopensAndKeepsServing(t *testing.T) {
 	if got == nil || got.Name != "SwapAcc" {
 		t.Fatalf("after swap got %+v, want SwapAcc", got)
 	}
-	// WAL is re-established on the swapped-in file.
 	var mode string
 	if err := mgr.DB().QueryRow("PRAGMA journal_mode").Scan(&mode); err != nil {
 		t.Fatal(err)
@@ -141,7 +138,6 @@ func TestReadOnlyRejectsWrites(t *testing.T) {
 	}
 }
 
-// decimalDec is a test helper for exact decimal literals.
 func decimalDec(s string) decimal.Decimal {
 	d, err := decimal.NewFromString(s)
 	if err != nil {

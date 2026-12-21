@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	"pingfin/internal/db"
-	"pingfin/internal/etl"
+	"pingfin/internal/filelock"
 )
 
 func seedOpsDB(t *testing.T, path, account string) *db.DBManager {
@@ -62,7 +62,6 @@ func TestOpsBackupExportRestoreRoundTrip(t *testing.T) {
 		t.Fatalf("zip export err=%v len=%d", err, len(zipBytes))
 	}
 
-	// Restore a different DB's bytes through the same manager (Swap).
 	srcMgr := seedOpsDB(t, filepath.Join(dir, "src.db"), "Restored")
 	srcBackup := filepath.Join(dir, "src-backup.db")
 	if _, err := CreateOnlineBackup(ctx, srcMgr, srcBackup); err != nil {
@@ -96,16 +95,17 @@ func TestOpsRestoreValidationAndLock(t *testing.T) {
 		t.Fatalf("bad magic err = %v", err)
 	}
 
-	lock := etl.NewEtlLock(mgr.Path())
-	if err := lock.Acquire(); err != nil {
-		t.Fatal(err)
+	lock := filelock.New(mgr.Path() + ".etl.lock")
+	acquired, err := lock.TryAcquire()
+	if err != nil || !acquired {
+		t.Fatalf("lock acquire acquired=%v err=%v", acquired, err)
 	}
 	defer lock.Release()
 	good := filepath.Join(t.TempDir(), "good.db")
 	gMgr := seedOpsDB(t, good, "Other")
 	_ = gMgr.Close()
 	bytesGood, _ := os.ReadFile(good)
-	if _, err := RestoreDatabase(ctx, mgr, bytesGood, ""); !etl.IsAlreadyRunning(err) {
+	if _, err := RestoreDatabase(ctx, mgr, bytesGood, ""); !filelock.IsAlreadyRunning(err) {
 		t.Fatalf("locked restore err = %v", err)
 	}
 }

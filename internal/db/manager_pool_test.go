@@ -11,8 +11,6 @@ import (
 	"pingfin/internal/db/sqlcdb"
 )
 
-// pin-9293: the read-only pool must see committed writes from the RW
-// pool, reject its own writes, and have its WAL pragmas enforced.
 func TestReadPoolSeesWritesAndRejectsWrites(t *testing.T) {
 	mgr, _ := newTestManager(t)
 	ctx := context.Background()
@@ -47,8 +45,6 @@ func TestReadPoolSeesWritesAndRejectsWrites(t *testing.T) {
 	}
 }
 
-// :memory: cannot split pools (a second connection is a different
-// database), so reads must fall back to the sole RW pool and see data.
 func TestMemoryManagerReadFallback(t *testing.T) {
 	mgr, err := Open(":memory:")
 	if err != nil {
@@ -56,9 +52,6 @@ func TestMemoryManagerReadFallback(t *testing.T) {
 	}
 	defer func() { _ = mgr.Close() }()
 	ctx := context.Background()
-	// Raw table (ApplySchema asserts WAL, which :memory: cannot report):
-	// the point is that ReadDB sees the RW pool's in-memory namespace,
-	// which a split mode=ro pool never could.
 	if _, err := mgr.DB().ExecContext(ctx, "CREATE TABLE mem_probe (name TEXT)"); err != nil {
 		t.Fatalf("create probe table: %v", err)
 	}
@@ -72,7 +65,6 @@ func TestMemoryManagerReadFallback(t *testing.T) {
 	if err := mgr.ReadDB().QueryRowContext(ctx, "SELECT name FROM mem_probe").Scan(&name); err != nil || name != "MemAcc" {
 		t.Fatalf("memory read = %q err=%v, want MemAcc", name, err)
 	}
-	// OpenReadOnly also serves reads from its sole pool.
 	ro, err := OpenReadOnly(":memory:")
 	if err != nil {
 		t.Fatalf("OpenReadOnly(:memory:): %v", err)
@@ -83,8 +75,6 @@ func TestMemoryManagerReadFallback(t *testing.T) {
 	}
 }
 
-// Swap must replace both pools: retained pre-swap handles fail closed,
-// fresh accessors serve the swapped-in file on both pools.
 func TestSwapReplacesBothPools(t *testing.T) {
 	mgr, path := newTestManager(t)
 	ctx := context.Background()
@@ -122,7 +112,6 @@ func TestSwapReplacesBothPools(t *testing.T) {
 	if err != nil || len(rows) != 1 || rows[0].Name != "Before" {
 		t.Fatalf("post-swap RO rows = %+v err=%v, want [Before]", rows, err)
 	}
-	// Failed swap reopens the previous file on BOTH pools.
 	if err := mgr.Swap(func() error { return errors.New("boom") }); err == nil {
 		t.Fatal("expected swap error")
 	}
@@ -132,10 +121,6 @@ func TestSwapReplacesBothPools(t *testing.T) {
 	}
 }
 
-// Hammer both pools and all accessors while Swap runs; exercised
-// under -race by CI. A retained-handle query may legitimately fail
-// with "database is closed" across a swap boundary; accessor-fresh
-// queries via WithQueries/WithReadQueries must never race or tear.
 func TestSwapRaceWithConcurrentReaders(t *testing.T) {
 	mgr, _ := newTestManager(t)
 	ctx := context.Background()

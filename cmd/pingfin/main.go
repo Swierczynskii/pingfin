@@ -1,8 +1,3 @@
-// Command pingfin is the PingFin entrypoint (web server and ETL CLI).
-//
-// The Go web server is implemented by pin-j19q; the ETL CLI lives in
-// internal/etl. The binary shape matches the Python prototype (see ADR 8).
-// There is no --reload in Go: use `go run` or watchexec for development.
 package main
 
 import (
@@ -21,7 +16,6 @@ import (
 	"pingfin/internal/web"
 )
 
-// version is overridden at release time via -ldflags "-X main.version=vX.Y.Z".
 var version = "1.27.0"
 
 const usage = `PingFin - self-hosted personal net worth and investment tracker

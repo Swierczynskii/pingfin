@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"pingfin/internal/db/sqlcdb"
+	"pingfin/internal/sqlutil"
 )
 
 const (
@@ -53,18 +54,15 @@ func (q LiveQuoteInput) normalize() (sqlcdb.UpsertLiveQuoteParams, error) {
 	if err != nil {
 		return sqlcdb.UpsertLiveQuoteParams{}, err
 	}
-	params := sqlcdb.UpsertLiveQuoteParams{
-		InstrumentID: q.InstrumentID,
-		PriceMicros:  q.PriceMicros,
-		Currency:     currency,
-		Source:       source,
-		QuotedAt:     quotedAt,
-		FetchedAt:    fetchedAt,
-	}
-	if q.PrevCloseMicros != nil {
-		params.PrevCloseMicros = sql.NullInt64{Int64: *q.PrevCloseMicros, Valid: true}
-	}
-	return params, nil
+	return sqlcdb.UpsertLiveQuoteParams{
+		InstrumentID:    q.InstrumentID,
+		PriceMicros:     q.PriceMicros,
+		PrevCloseMicros: sqlutil.NullInt64(q.PrevCloseMicros),
+		Currency:        currency,
+		Source:          source,
+		QuotedAt:        quotedAt,
+		FetchedAt:       fetchedAt,
+	}, nil
 }
 
 func WriteLiveQuotes(ctx context.Context, mgr *DBManager, quotes []LiveQuoteInput) (int64, error) {

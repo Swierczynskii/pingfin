@@ -1,10 +1,3 @@
-// Command dbreset deletes the PingFin SQLite database (and its WAL/SHM
-// sidecars) and recreates it from the embedded schema via
-// db.OpenInitialized. It backs `mise run db-reset` (Go-only; no Python,
-// sqlite3 CLI, or running web server required).
-//
-// Usage: go run ./tools/dbreset [path]
-// Path defaults to PINGFIN_DB_PATH or pingfin.db.
 package main
 
 import (

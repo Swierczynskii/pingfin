@@ -10,7 +10,6 @@ import (
 )
 
 const getLatestEffectivePricesAsOf = `-- name: GetLatestEffectivePricesAsOf :many
-
 SELECT
     i.id AS instrument_id,
     i.ticker AS instrument_ticker,
@@ -60,11 +59,6 @@ type GetLatestEffectivePricesAsOfRow struct {
 	IsManual         int64
 }
 
-// Effective prices: manual_prices strictly override market_prices on
-// matching dates (ADR 4). Pass "9999-12-31" when unbounded so SQLite still
-// uses the (instrument_id, price_date) PK/UNIQUE indexes without scanning.
-// GetLatestEffectivePricesAsOf: latest effective price per instrument on or
-// before the requested date. Manual prices win on the same date.
 func (q *Queries) GetLatestEffectivePricesAsOf(ctx context.Context, arg GetLatestEffectivePricesAsOfParams) ([]GetLatestEffectivePricesAsOfRow, error) {
 	rows, err := q.db.QueryContext(ctx, getLatestEffectivePricesAsOf, arg.PriceDate, arg.PriceDate_2)
 	if err != nil {

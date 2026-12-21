@@ -26,7 +26,6 @@ func TestPercentile(t *testing.T) {
 }
 
 func TestParseProcStat(t *testing.T) {
-	// comm with parens/spaces must not shift field offsets.
 	s := "1234 (ping fin) S 1 2 3 4 5 6 7 8 9 10 111 22 0 0 0 0"
 	u, st, err := parseProcStat(s)
 	if err != nil {

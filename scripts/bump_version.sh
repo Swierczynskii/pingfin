@@ -1,13 +1,4 @@
 #!/usr/bin/env bash
-# Bump PingFin's SemVer in its single source of truth:
-# `var version` in cmd/pingfin/main.go (pin-7tux; deployment versioning
-# is revisited by pin-delz).
-#
-# Usage: bump_version.sh [--dry-run] patch|minor|major
-# The part and --dry-run may appear in any order, e.g. all of:
-#   mise run bump -- patch
-#   mise run bump -- --dry-run patch
-#   mise run bump -- patch --dry-run
 set -euo pipefail
 
 part=""

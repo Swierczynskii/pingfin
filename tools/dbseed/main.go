@@ -1,14 +1,3 @@
-// Command dbseed (re)creates the deterministic synthetic PingFin test
-// database used by `mise run dev` and manual UI exploration. It is
-// Go-only and never touches a real pingfin.db.
-//
-// Usage:
-//
-//	go run ./tools/dbseed [--if-missing] [path]
-//
-// Path defaults to PINGFIN_DB_PATH or data/dev.db. --if-missing leaves an
-// existing seeded database untouched (so `mise run dev` keeps local UI
-// edits between restarts); run without it to force a clean reseed.
 package main
 
 import (

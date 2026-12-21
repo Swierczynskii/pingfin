@@ -62,8 +62,6 @@ type GetLatestMarketPriceAsOfForInstrumentRow struct {
 	Currency     string
 }
 
-// Latest price on/before a date for one instrument (carry-forward
-// seed): PK/UNIQUE seek to the last entry <= date, manual wins ties.
 func (q *Queries) GetLatestMarketPriceAsOfForInstrument(ctx context.Context, arg GetLatestMarketPriceAsOfForInstrumentParams) (GetLatestMarketPriceAsOfForInstrumentRow, error) {
 	row := q.db.QueryRowContext(ctx, getLatestMarketPriceAsOfForInstrument, arg.InstrumentID, arg.PriceDate)
 	var i GetLatestMarketPriceAsOfForInstrumentRow
@@ -461,12 +459,6 @@ type ListMarketPriceHistoryRangeForInstrumentRow struct {
 	Currency     string
 }
 
-// Per-instrument effective-price range slices (pin-k6cz): the Go loader
-// bounds these by the earliest transaction date, seeds each instrument
-// with its latest effective price on/before that date (carry-forward),
-// and merges manual over market in Go. Querying per instrument_id uses
-// the (instrument_id, price_date) PK/UNIQUE indexes as contiguous
-// range scans with no temp B-tree UNION/sort.
 func (q *Queries) ListMarketPriceHistoryRangeForInstrument(ctx context.Context, arg ListMarketPriceHistoryRangeForInstrumentParams) ([]ListMarketPriceHistoryRangeForInstrumentRow, error) {
 	rows, err := q.db.QueryContext(ctx, listMarketPriceHistoryRangeForInstrument, arg.InstrumentID, arg.PriceDate, arg.PriceDate_2)
 	if err != nil {
@@ -630,7 +622,6 @@ func (q *Queries) ListMarketSplitsUpTo(ctx context.Context, splitDate string) ([
 }
 
 const listPortfolioTransactions = `-- name: ListPortfolioTransactions :many
-
 SELECT
     t.id,
     t.account_id,
@@ -684,10 +675,6 @@ type ListPortfolioTransactionsRow struct {
 	Notes            string
 }
 
-// Portfolio analytics queries (pin-1rq9): bulk loads mirroring the Python
-// engine's SQLite-first queries in the Python prototype's portfolio/engine.py.
-// Optional filters use sqlc.narg (NULL = no filter), preserving the
-// Python _query_transactions(account_id, tax_wrapper, instrument_id) shape.
 func (q *Queries) ListPortfolioTransactions(ctx context.Context, arg ListPortfolioTransactionsParams) ([]ListPortfolioTransactionsRow, error) {
 	rows, err := q.db.QueryContext(ctx, listPortfolioTransactions,
 		arg.TradeDate,

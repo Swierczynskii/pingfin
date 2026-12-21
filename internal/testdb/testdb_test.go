@@ -61,8 +61,6 @@ func TestCreateSeedsAllDomains(t *testing.T) {
 		}
 	}
 
-	// Foreign keys must be satisfied and the file must be self-contained
-	// (WAL checkpointed) so tests can copy it around.
 	var violations int
 	rows, err := mgr.DB().Query("PRAGMA foreign_key_check")
 	if err != nil {
@@ -145,7 +143,6 @@ func TestCreateReplacesExistingData(t *testing.T) {
 	if got := count(t, mgr, "accounts"); got != 9 {
 		t.Fatalf("accounts before reseed = %d, want 9", got)
 	}
-	// Close before reseeding the same path (Create removes the files).
 	if err := mgr.Close(); err != nil {
 		t.Fatalf("close: %v", err)
 	}
@@ -165,7 +162,6 @@ func TestCreateRejectsEmptyPath(t *testing.T) {
 	}
 }
 
-// tableDigest hashes every row of table in rowid order.
 func tableDigest(t *testing.T, mgr *db.DBManager, table string) string {
 	t.Helper()
 	rows, err := mgr.DB().Query("SELECT * FROM " + table + " ORDER BY rowid")

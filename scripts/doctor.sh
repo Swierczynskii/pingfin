@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Go-only environment check: required toolchains must match the pins in
-# mise.toml. No Python/uv/sqlite3 CLI is required to develop PingFin.
 set -euo pipefail
 
 failures=0
@@ -12,7 +10,6 @@ warn() { printf '[WARN] %s\n' "$1"; warnings=$((warnings + 1)); }
 fail() { printf '[FAIL] %s\n' "$1"; failures=$((failures + 1)); }
 
 pin_for() {
-  # pin_for go -> value of `go = "..."` under [tools] in mise.toml
   sed -n "s/^$1 = \"\([^\"]*\)\".*/\1/p" "$root/mise.toml" | head -n 1
 }
 
@@ -25,10 +22,6 @@ check_pinned() {
     return
   fi
   actual="$(eval "$version_cmd" 2>&1 | head -n 1 || true)"
-  # Reduce tool output to a bare version, e.g.:
-  #   go version go1.27.4 linux/amd64 -> 1.27.4
-  #   golangci-lint has version 2.16.0 built with ... -> 2.16.0
-  #   sqlc v1.31.1 -> 1.31.1
   actual="$(printf '%s' "$actual" | grep -Eo '[0-9]+\.[0-9]+\.[0-9]+' | head -n 1 || true)"
   actual="${actual#"$strip_prefix"}"
   if [[ -z "$pin" ]]; then

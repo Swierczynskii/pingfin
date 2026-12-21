@@ -46,8 +46,6 @@ func TestSaveLoadPreserveAndClearAPIKey(t *testing.T) {
 	if saved.StooqAPIKey != "secret-key" || !saved.HasStooqAPIKey() || saved.MarketDataProvider != ProviderStooq || !saved.StooqEnabled || saved.ReportingCurrency != CurrencyEUR || saved.UILanguage != "pl" {
 		t.Fatalf("saved = %+v", saved)
 	}
-	// stooq_enabled is derived from the provider strategy even when the
-	// caller explicitly submits a contradictory value.
 	enabledRow, err := mgr.Queries().GetAppSetting(ctx, KeyStooqEnabled)
 	if err != nil {
 		t.Fatal(err)
@@ -55,7 +53,6 @@ func TestSaveLoadPreserveAndClearAPIKey(t *testing.T) {
 	if enabledRow.Value != "1" {
 		t.Errorf("stooq_enabled = %q, want 1", enabledRow.Value)
 	}
-	// Secret row carries is_secret=1.
 	row, err := mgr.Queries().GetAppSetting(ctx, KeyStooqAPIKey)
 	if err != nil {
 		t.Fatal(err)
@@ -63,7 +60,6 @@ func TestSaveLoadPreserveAndClearAPIKey(t *testing.T) {
 	if row.IsSecret != 1 {
 		t.Errorf("is_secret = %d, want 1", row.IsSecret)
 	}
-	// Preserve: save without key keeps it.
 	saved2, err := SaveMarketDataSettings(ctx, mgr.Queries(), MarketDataSettingsUpdate{
 		MarketDataProvider: ProviderYfinance,
 		StooqEnabled:       true,
@@ -80,7 +76,6 @@ func TestSaveLoadPreserveAndClearAPIKey(t *testing.T) {
 	if saved2.StooqEnabled {
 		t.Errorf("yfinance mode should derive StooqEnabled=false: %+v", saved2)
 	}
-	// Clear: key row deleted.
 	saved3, err := SaveMarketDataSettings(ctx, mgr.Queries(), MarketDataSettingsUpdate{
 		MarketDataProvider: ProviderYfinance,
 		StooqEnabled:       true,
@@ -228,7 +223,6 @@ func TestLoadDerivesStooqEnabledFromProvider(t *testing.T) {
 		legacy string
 		want   bool
 	}{
-		// Contradictory legacy rows heal on load.
 		{ProviderStooq, "0", true},
 		{ProviderYfinance, "1", false},
 		{ProviderYfinanceWithStooqFallback, "0", true},
@@ -258,17 +252,14 @@ func TestLoadDerivesStooqEnabledFromProvider(t *testing.T) {
 func TestSettingsNormalizationAndValidation(t *testing.T) {
 	mgr, _ := newTestManager(t)
 	ctx := context.Background()
-	// Invalid URL rejected.
 	_, err := SaveMarketDataSettings(ctx, mgr.Queries(), MarketDataSettingsUpdate{StooqBaseURL: "ftp://x"})
 	if err == nil || !strings.Contains(err.Error(), "http://") {
 		t.Fatalf("expected URL validation error, got %v", err)
 	}
-	// Invalid provider rejected by Validate.
 	_, err = SaveMarketDataSettings(ctx, mgr.Queries(), MarketDataSettingsUpdate{MarketDataProvider: "bogus", StooqBaseURL: DefaultStooqBaseURL})
 	if err == nil {
 		t.Fatal("expected provider validation error")
 	}
-	// Normalization helpers parity.
 	if NormalizeUILanguage(" PL ") != "pl" || NormalizeUILanguage("xx") != "en" || NormalizeUILanguage("") != "en" {
 		t.Error("language normalization mismatch")
 	}
@@ -278,7 +269,6 @@ func TestSettingsNormalizationAndValidation(t *testing.T) {
 	if NormalizeReportingCurrency("GBP") != "GBP" || NormalizeReportingCurrency("XXX") != "PLN" {
 		t.Error("currency normalization mismatch")
 	}
-	// Raw garbage in DB falls back to defaults on load.
 	for k, v := range map[string]string{
 		KeyMarketDataProvider: "bogus",
 		KeyStooqBaseURL:       "not-a-url",
@@ -306,7 +296,6 @@ func TestUILanguageHelpers(t *testing.T) {
 	if err != nil || lang != "en" {
 		t.Fatalf("missing-file language = %q err=%v", lang, err)
 	}
-	// Save via a manager on a fresh path initializes schema.
 	target := filepath.Join(t.TempDir(), "ui.db")
 	uiMgr, err := Open(target)
 	if err != nil {
@@ -321,7 +310,6 @@ func TestUILanguageHelpers(t *testing.T) {
 	if err != nil || got != "pl" {
 		t.Fatalf("get = %q err=%v", got, err)
 	}
-	// Manager-based save normalizes garbage to en.
 	mgr, _ := newTestManager(t)
 	saved, err = SaveUILanguage(ctx, mgr, "de")
 	if err != nil || saved != "en" {

@@ -21,8 +21,6 @@ func TestCachedUILanguageCachesAndNotifyWriteInvalidates(t *testing.T) {
 	if lang := mgr.CachedUILanguage(ctx); lang != "pl" {
 		t.Fatalf("lang after save = %q, want pl", lang)
 	}
-	// Bypass the cache with a direct write on the same pool: the cached
-	// value must still be served (proving no per-request DB read).
 	if _, err := mgr.DB().ExecContext(ctx,
 		"UPDATE app_settings SET value = 'en' WHERE key = ?", KeyUILanguage); err != nil {
 		t.Fatalf("direct update: %v", err)
@@ -51,7 +49,6 @@ func TestSwapInvalidatesCachedUILanguageAndBumpsGeneration(t *testing.T) {
 	}
 	gen := mgr.WriteGeneration()
 
-	// Replacement database with the default (en) language.
 	altPath := filepath.Join(t.TempDir(), "alt.db")
 	alt, _, err := OpenInitialized(altPath)
 	if err != nil {
@@ -102,7 +99,6 @@ func TestDataVersionChangesOnExternalWrite(t *testing.T) {
 	if err != nil {
 		t.Fatalf("DataVersion: %v", err)
 	}
-	// Write through an independent connection (the "ETL subprocess" case).
 	other, err := Open(path)
 	if err != nil {
 		t.Fatalf("Open other: %v", err)

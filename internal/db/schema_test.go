@@ -27,7 +27,7 @@ CREATE INDEX idx_etl_runs_status_started ON etl_runs (status, started_at);
 `
 
 func TestApplySchemaFreshAndIdempotent(t *testing.T) {
-	mgr, _ := newTestManager(t) // already applied once by OpenInitialized
+	mgr, _ := newTestManager(t)
 	ctx := context.Background()
 	report, err := ApplySchema(ctx, mgr.DB())
 	if err != nil {
@@ -36,7 +36,6 @@ func TestApplySchemaFreshAndIdempotent(t *testing.T) {
 	if report.JournalMode != "wal" {
 		t.Errorf("journal mode = %q", report.JournalMode)
 	}
-	// All core tables exist.
 	for _, tbl := range []string{"accounts", "instruments", "transactions", "cash_balances", "manual_prices", "bond_purchases", "bond_redemptions", "bond_period_rates", "cpi_monthly", "app_settings", "fx_rates", "market_prices", "market_dividends", "market_splits", "etl_runs"} {
 		var n int
 		if err := mgr.DB().QueryRow("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name=?", tbl).Scan(&n); err != nil || n != 1 {
@@ -56,7 +55,7 @@ func userVersionOf(t *testing.T, handle *sql.DB) int {
 
 func TestUserVersionStampedOnFreshAndFastPath(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "fresh.db")
-	mgr, err := Open(path) // not initialized: user_version 0, no tables
+	mgr, err := Open(path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -75,7 +74,6 @@ func TestUserVersionStampedOnFreshAndFastPath(t *testing.T) {
 	if v := userVersionOf(t, mgr.DB()); v != SchemaUserVersion {
 		t.Fatalf("after apply user_version = %d, want %d", v, SchemaUserVersion)
 	}
-	// Second apply takes the fast path: nothing applied, still stamped.
 	report, err = ApplySchema(ctx, mgr.DB())
 	if err != nil {
 		t.Fatalf("second apply: %v", err)
@@ -92,9 +90,7 @@ func TestUserVersionStampedOnFreshAndFastPath(t *testing.T) {
 }
 
 func TestUserVersionZeroRunsFullApply(t *testing.T) {
-	// Existing (Python/old-Go) databases sit at user_version 0: the full
-	// apply must still run and repair missing objects, then stamp.
-	mgr, _ := newTestManager(t) // already applied + stamped once
+	mgr, _ := newTestManager(t)
 	ctx := context.Background()
 	if _, err := mgr.DB().ExecContext(ctx, "PRAGMA user_version = 0"); err != nil {
 		t.Fatal(err)
@@ -186,8 +182,6 @@ func TestCashBalancesDateIndexMigrationAddsMissingIndex(t *testing.T) {
 }
 
 func TestCustomSchemaNotStamped(t *testing.T) {
-	// A non-embedded schemaText must never stamp, otherwise a later
-	// embedded apply would wrongly take the fast path.
 	path := filepath.Join(t.TempDir(), "custom.db")
 	mgr, err := Open(path)
 	if err != nil {
@@ -233,7 +227,6 @@ func TestExistingDBWithLegacyExtraTableOpensCleanly(t *testing.T) {
 }
 
 func TestExistingPythonStyleDBOpensReadWrite(t *testing.T) {
-	// Simulate a Python-created DB: schema applied, file reopened fresh.
 	_, path := newTestManager(t)
 	mgr2, err := Open(path)
 	if err != nil {
@@ -268,7 +261,6 @@ func TestEtlRunsCPIMigrationPreservesDataAndIndexes(t *testing.T) {
 		"INSERT INTO etl_runs (job_type, status, trigger_source, rows_written) VALUES ('NBP','succeeded','CLI',42)"); err != nil {
 		t.Fatalf("seed row: %v", err)
 	}
-	// CPI rows are rejected before migration.
 	if _, err := handle.ExecContext(ctx,
 		"INSERT INTO etl_runs (job_type, status, trigger_source) VALUES ('CPI','running','CLI')"); err == nil {
 		t.Fatal("expected CPI insert to fail before migration")
@@ -286,7 +278,6 @@ func TestEtlRunsCPIMigrationPreservesDataAndIndexes(t *testing.T) {
 	if err != nil || !EtlRunsHasCPICheck(ddl) {
 		t.Fatalf("post-migration DDL lacks CPI check: %q err=%v", ddl, err)
 	}
-	// Data preserved.
 	var rowsWritten int64
 	if err := handle.QueryRow("SELECT rows_written FROM etl_runs WHERE job_type='NBP'").Scan(&rowsWritten); err != nil {
 		t.Fatalf(" preserved row: %v", err)
@@ -294,12 +285,10 @@ func TestEtlRunsCPIMigrationPreservesDataAndIndexes(t *testing.T) {
 	if rowsWritten != 42 {
 		t.Errorf("rows_written = %d, want 42", rowsWritten)
 	}
-	// Index preserved.
 	var idx int
 	if err := handle.QueryRow("SELECT COUNT(*) FROM sqlite_master WHERE type='index' AND name='idx_etl_runs_status_started'").Scan(&idx); err != nil || idx != 1 {
 		t.Errorf("index preserved count=%d err=%v", idx, err)
 	}
-	// FK integrity clean.
 	var violations int
 	if err := handle.QueryRow("SELECT COUNT(*) FROM pragma_foreign_key_check").Scan(&violations); err != nil {
 		t.Fatal(err)
@@ -307,12 +296,10 @@ func TestEtlRunsCPIMigrationPreservesDataAndIndexes(t *testing.T) {
 	if violations != 0 {
 		t.Errorf("foreign_key_check violations = %d", violations)
 	}
-	// CPI now accepted.
 	if _, err := handle.ExecContext(ctx,
 		"INSERT INTO etl_runs (job_type, status, trigger_source) VALUES ('CPI','running','CLI')"); err != nil {
 		t.Fatalf("CPI insert after migration: %v", err)
 	}
-	// Idempotent: second apply does not fail or duplicate.
 	if _, err := ApplySchema(ctx, handle); err != nil {
 		t.Fatalf("second apply after migration: %v", err)
 	}

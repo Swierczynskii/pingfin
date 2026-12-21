@@ -1,8 +1,3 @@
--- Portfolio analytics queries (pin-1rq9): bulk loads mirroring the Python
--- engine's SQLite-first queries in the Python prototype's portfolio/engine.py.
--- Optional filters use sqlc.narg (NULL = no filter), preserving the
--- Python _query_transactions(account_id, tax_wrapper, instrument_id) shape.
-
 -- name: ListPortfolioTransactions :many
 SELECT
     t.id,
@@ -79,20 +74,12 @@ WHERE c.currency IS NOT NULL
       WHERE f.currency = c.currency AND f.rate_date <= sqlc.arg(as_of)
   );
 
--- Per-instrument effective-price range slices (pin-k6cz): the Go loader
--- bounds these by the earliest transaction date, seeds each instrument
--- with its latest effective price on/before that date (carry-forward),
--- and merges manual over market in Go. Querying per instrument_id uses
--- the (instrument_id, price_date) PK/UNIQUE indexes as contiguous
--- range scans with no temp B-tree UNION/sort.
 -- name: ListMarketPriceHistoryRangeForInstrument :many
 SELECT instrument_id, price_date, close_micros AS price_micros, currency
 FROM market_prices
 WHERE instrument_id = ? AND price_date > ? AND price_date <= ?
 ORDER BY price_date ASC;
 
--- Latest price on/before a date for one instrument (carry-forward
--- seed): PK/UNIQUE seek to the last entry <= date, manual wins ties.
 -- name: GetLatestMarketPriceAsOfForInstrument :one
 SELECT instrument_id, price_date, close_micros AS price_micros, currency
 FROM market_prices

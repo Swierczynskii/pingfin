@@ -1,14 +1,3 @@
-// Package testdb builds a deterministic, purely synthetic PingFin SQLite
-// database. It exists so local development (mise run dev), manual UI
-// exploration, and automated tests (unit + E2E) can work against a rich,
-// reproducible dataset without ever touching a real pingfin.db.
-//
-// Everything here is synthetic: no personal data, no external calls, no
-// wall-clock timestamps. The seed covers every user-facing domain
-// (accounts across all tax wrappers/currencies, instruments on several
-// exchanges, every transaction type, market/manual prices, NBP FX rates,
-// Polish treasury bond lots with redemptions and period-rate overrides,
-// CPI readings, cash snapshots, app settings, and ETL run history).
 package testdb
 
 import (
@@ -22,15 +11,8 @@ import (
 	"pingfin/internal/db"
 )
 
-// AsOf is the latest date represented by the seed data. UI screenshots,
-// golden assertions, and manual exploration should use this date so the
-// rendered numbers stay deterministic.
 const AsOf = "2024-06-30"
 
-// Create (re)creates a seeded database at path (and its WAL/SHM
-// sidecars) from the embedded schema, then seeds the synthetic dataset.
-// The result is a self-contained WAL database that any PingFin binary or
-// test can open read-write.
 func Create(ctx context.Context, path string) error {
 	if path == "" {
 		return fmt.Errorf("testdb: empty database path")
@@ -48,16 +30,12 @@ func Create(ctx context.Context, path string) error {
 	if err := Seed(ctx, mgr.DB()); err != nil {
 		return err
 	}
-	// Fold the WAL back into the main file so a plain file copy (or a
-	// backup tool) sees the seeded rows without the sidecars.
 	if _, err := mgr.DB().ExecContext(ctx, "PRAGMA wal_checkpoint(TRUNCATE)"); err != nil {
 		return fmt.Errorf("testdb: checkpoint %s: %w", path, err)
 	}
 	return nil
 }
 
-// CreateIn recreates a seeded database inside dir and returns its path.
-// It is the convenience helper for tests that use t.TempDir().
 func CreateIn(ctx context.Context, dir string) (string, error) {
 	return createIn(ctx, dir, "pingfin-seed.db")
 }
@@ -67,10 +45,6 @@ func createIn(ctx context.Context, dir, name string) (string, error) {
 	return path, Create(ctx, path)
 }
 
-// Seed inserts the synthetic dataset into an already-initialized
-// database. It is a no-op-safe fresh insert: callers must pass an empty
-// database (Create handles that). All rows are written in one
-// transaction with explicit primary keys so IDs are stable across runs.
 func Seed(ctx context.Context, dbh *sql.DB) error {
 	tx, err := dbh.BeginTx(ctx, nil)
 	if err != nil {
@@ -94,8 +68,6 @@ type statement struct {
 	args []any
 }
 
-// seedStatements returns the full synthetic dataset in FK-safe order.
-// IDs are explicit so tests can reference stable records.
 func seedStatements() []statement {
 	stmts := []statement{
 		{
@@ -231,8 +203,6 @@ func seedStatements() []statement {
 		},
 	}
 
-	// Market prices and NBP FX rates are generated from fixed bases and
-	// steps so the whole series stays reproducible and easy to eyeball.
 	dates := []string{"2024-01-31", "2024-02-29", "2024-03-29", "2024-04-30", "2024-05-31", "2024-06-28"}
 	bases := []struct {
 		instrumentID int64
@@ -304,7 +274,6 @@ func seedStatements() []statement {
 	return stmts
 }
 
-// placeholders builds " (?, ?, ...), (?, ?, ...)" for rows x cols.
 func placeholders(rows, cols int) string {
 	row := make([]string, cols)
 	for i := range row {

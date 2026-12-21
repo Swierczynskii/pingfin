@@ -9,7 +9,6 @@ import (
 	"strings"
 )
 
-// clkTCK is USER_HZ on Linux x86_64/arm64 (see getconf CLK_TCK).
 const clkTCK = 100.0
 
 func freePort() (int, error) {
@@ -21,7 +20,6 @@ func freePort() (int, error) {
 	return ln.Addr().(*net.TCPAddr).Port, nil
 }
 
-// readVmRSSKiB returns VmRSS (KiB) from /proc/<pid>/status.
 func readVmRSSKiB(pid int) (int64, error) {
 	data, err := os.ReadFile(fmt.Sprintf("/proc/%d/status", pid))
 	if err != nil {
@@ -38,9 +36,6 @@ func readVmRSSKiB(pid int) (int64, error) {
 	return 0, fmt.Errorf("VmRSS not found for pid %d", pid)
 }
 
-// procCPUSeconds returns user+sys+child? No: utime+stime (fields 14+15)
-// in seconds for pid. Children (fields 16+17) are excluded so a bench
-// server spawning no subprocesses reports only its own CPU.
 func readProcCPU(pid int) (userSec, sysSec float64, err error) {
 	data, err := os.ReadFile(fmt.Sprintf("/proc/%d/stat", pid))
 	if err != nil {
@@ -50,16 +45,12 @@ func readProcCPU(pid int) (userSec, sysSec float64, err error) {
 	return float64(u) / clkTCK, float64(s) / clkTCK, err
 }
 
-// parseProcStat parses /proc/<pid>/stat contents and returns utime and
-// stime in clock ticks. Field 2 (comm) may contain spaces/parens, so
-// fields after the last ')' start at field 3 (state).
 func parseProcStat(s string) (utimeTicks, stimeTicks int64, err error) {
 	idx := strings.LastIndex(s, ")")
 	if idx < 0 || idx+1 >= len(s) {
 		return 0, 0, fmt.Errorf("malformed /proc stat: %q", s)
 	}
 	rest := strings.Fields(strings.TrimSpace(s[idx+1:]))
-	// rest[0] is field 3; field 14 (utime) is rest[11], field 15 rest[12].
 	if len(rest) < 13 {
 		return 0, 0, fmt.Errorf("short /proc stat: %d fields", len(rest))
 	}
@@ -71,7 +62,6 @@ func parseProcStat(s string) (utimeTicks, stimeTicks int64, err error) {
 	return utimeTicks, stimeTicks, err
 }
 
-// parseSmapsRollup parses /proc/<pid>/smaps_rollup into KiB per key.
 func parseSmapsRollup(s string) map[string]int64 {
 	out := map[string]int64{}
 	for _, line := range strings.Split(s, "\n") {
