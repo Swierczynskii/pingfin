@@ -23,7 +23,7 @@ PingFin is a standalone static Go binary with an embedded SQLite engine:
 
 ### Local run (desktop)
 
-Run the single binary directly on your machine — no reverse proxy, database server, or external runtime required:
+Run the single binary directly on your machine, no reverse proxy, database server, or external runtime required:
 
 ```bash
 # Linux / macOS:
