@@ -192,6 +192,7 @@
     <label class="filter-label" for="filter-group-by">{{ t "investments.filter_group_by" }}</label>
     <select id="filter-group-by" name="group_by" class="form-select">
       <option value="position"{{ if eq .Report.GroupBy "position" }} selected{{ end }}>{{ t "investments.group_position" }}</option>
+      <option value="asset_class"{{ if eq .Report.GroupBy "asset_class" }} selected{{ end }}>{{ t "investments.group_asset_class" }}</option>
       <option value="account"{{ if eq .Report.GroupBy "account" }} selected{{ end }}>{{ t "investments.group_account" }}</option>
       <option value="tax_wrapper"{{ if eq .Report.GroupBy "tax_wrapper" }} selected{{ end }}>{{ t "investments.group_tax_wrapper" }}</option>
     </select>
@@ -291,7 +292,7 @@
 </section>
 
 <section class="section" aria-label="{{ t "investments.performance_aria" }}">
-  <div class="section-header">
+  <div class="section-header inv-chart-section-header">
     <h2 class="section-title">{{ t "investments.performance_title" }}</h2>
     <div class="chart-controls-row">
       <div class="control-cluster">
@@ -306,39 +307,52 @@
           <button type="button" class="chart-mode-btn is-active" data-range="ALL" aria-pressed="true">{{ t "investments.range_all" }}</button>
         </div>
       </div>
-      <div class="chart-control-group" role="group" aria-label="{{ t "investments.chart_series_aria" }}">
-        <button type="button" class="chart-mode-btn is-active" data-chart-mode="value">{{ t "investments.chart_value_cost" }}</button>
-        <button type="button" class="chart-mode-btn" data-chart-mode="twr">{{ t "investments.chart_twr" }}</button>
+      <div class="control-cluster">
+        <span class="control-cluster-label">{{ t "investments.chart_series_label" }}</span>
+        <div class="chart-control-group" role="group" aria-label="{{ t "investments.chart_series_aria" }}">
+          <button type="button" class="chart-mode-btn is-active" data-chart-mode="value" aria-pressed="true">{{ t "investments.chart_value_cost" }}</button>
+          <button type="button" class="chart-mode-btn" data-chart-mode="twr" aria-pressed="false">{{ t "investments.chart_twr" }}</button>
+        </div>
       </div>
     </div>
   </div>
+  <div id="investments-chart-summary" class="chart-period-summary inv-chart-summary" hidden>
+    <div id="investments-period-default" class="inv-chart-summary-row">
+      <span class="chart-period-summary-item" id="investments-period-delta-item" hidden>
+        <span class="control-cluster-label">{{ t "investments.chart_delta_label" }}</span>
+        <strong id="investments-period-delta" class="mono privacy-mask"></strong>
+        <span id="investments-period-delta-pct" class="mono"></span>
+      </span>
+      <span id="investments-range-twr-pill" class="chart-return-pill mono" hidden></span>
+      <span id="benchmark-readout" class="benchmark-readout mono" hidden></span>
+    </div>
+    <div id="investments-chart-hover" class="inv-chart-summary-row inv-chart-hover" hidden></div>
+  </div>
   <div
     id="investments-performance-chart"
-    class="chart-container"
+    class="chart-container inv-chart-container"
     data-series-url="{{ .PerformanceURL }}"
   ></div>
   <div class="chart-legend chart-legend--with-benchmark">
     <div class="chart-legend-items">
-      <span class="legend-item">
+      <span class="legend-item" data-legend-series="value">
         <span class="legend-swatch" style="background-color: var(--color-series-indigo);"></span>
         {{ t "investments.legend_market_value" "ccy" $ccy }}
       </span>
-      <span class="legend-item">
-        <span class="legend-swatch" style="background-color: var(--color-series-slate);"></span>
+      <span class="legend-item" data-legend-series="cost">
+        <span class="legend-swatch legend-swatch--dashed"></span>
         {{ t "investments.legend_cost_basis" "ccy" $ccy }}
       </span>
-      <span class="legend-item">
+      <span class="legend-item" data-legend-series="twr" hidden>
         <span class="legend-swatch" style="background-color: var(--color-series-celadon);"></span>
         {{ t "investments.legend_twr" }}
       </span>
-      <span id="investments-range-twr-pill" class="chart-return-pill mono" hidden></span>
       <span class="legend-item legend-item--benchmark" id="benchmark-legend-item" hidden>
-        <span class="legend-swatch legend-swatch--dashed"></span>
+        <span class="legend-swatch legend-swatch--dashed legend-swatch--ochre"></span>
         <span id="benchmark-legend-label">{{ t "investments.legend_benchmark" }}</span>
       </span>
     </div>
     <div class="chart-benchmark-controls">
-      <span id="benchmark-readout" class="benchmark-readout mono" hidden></span>
       <label class="benchmark-label" for="investments-benchmark-select">{{ t "investments.benchmark_label" }}</label>
       <select
         id="investments-benchmark-select"
@@ -354,17 +368,27 @@
 </section>
 
 <section class="section" aria-label="{{ t "investments.positions_aria" }}">
-  <div class="section-header">
-    <h2 class="section-title">
-      {{ if eq .Report.GroupBy "account" }}
-        {{ t "investments.positions_by_account" }}
-      {{ else if eq .Report.GroupBy "tax_wrapper" }}
-        {{ t "investments.positions_by_wrapper" }}
-      {{ else }}
-        {{ t "investments.open_positions" }}
-      {{ end }}
-    </h2>
-    <span class="section-note tabular-nums">{{ if eq $s.OpenPositionsCount 1 }}{{ t "investments.open_position_singular" "count" $s.OpenPositionsCount }}{{ else }}{{ t "investments.open_position_plural" "count" $s.OpenPositionsCount }}{{ end }}</span>
+  <div class="section-header inv-positions-header">
+    <div class="inv-positions-heading">
+      <h2 class="section-title">
+        {{ if eq .Report.GroupBy "account" }}
+          {{ t "investments.positions_by_account" }}
+        {{ else if eq .Report.GroupBy "tax_wrapper" }}
+          {{ t "investments.positions_by_wrapper" }}
+        {{ else if eq .Report.GroupBy "asset_class" }}
+          {{ t "investments.positions_by_asset_class" }}
+        {{ else }}
+          {{ t "investments.open_positions" }}
+        {{ end }}
+      </h2>
+      <span class="section-note tabular-nums">{{ if eq $s.OpenPositionsCount 1 }}{{ t "investments.open_position_singular" "count" $s.OpenPositionsCount }}{{ else }}{{ t "investments.open_position_plural" "count" $s.OpenPositionsCount }}{{ end }}</span>
+    </div>
+    {{ if and (ne .Report.GroupBy "position") .Report.HasGroups }}
+    <div class="group-controls" role="group" aria-label="{{ t "investments.positions_aria" }}">
+      <button type="button" class="btn btn-sm" data-groups-expand>{{ t "investments.expand_all" }}</button>
+      <button type="button" class="btn btn-sm" data-groups-collapse>{{ t "investments.collapse_all" }}</button>
+    </div>
+    {{ end }}
   </div>
 
   {{ if eq .Report.GroupBy "position" }}
@@ -378,25 +402,45 @@
     {{ end }}
   {{ else }}
     {{ if .Report.HasGroups }}
+      <div class="groups-stack" data-groups-container>
       {{ range .Report.Groups }}
-      <div class="group-block">
-        <div class="group-header">
+      <details class="group-block" open data-group-key="{{ .Key }}">
+        <summary class="group-header">
           <div class="group-title">
-            <span>{{ .Label }}</span>
+            <span class="group-chevron" aria-hidden="true"></span>
+            <span class="group-label">{{ .Label }}</span>
             {{ if .HasTaxWrapper }}
             <span class="badge{{ if .TaxWrapperIsExempt }} badge-exempt{{ end }}">{{ .TaxWrapper }}</span>
             {{ end }}
-            <span class="text-subtle" style="font-weight: 400; font-size: var(--text-xs);">{{ .Subtitle }}</span>
+            {{ if .HasAssetClassCode }}
+            <span class="badge">{{ .AssetClassCode }}</span>
+            {{ end }}
+            {{ if .Subtitle }}
+            <span class="group-subtitle">{{ .Subtitle }}</span>
+            {{ end }}
+            <span class="group-count-pill tabular-nums">{{ if eq .PositionCount 1 }}{{ t "investments.group_positions_singular" "count" .PositionCount }}{{ else }}{{ t "investments.group_positions_plural" "count" .PositionCount }}{{ end }}</span>
           </div>
           <div class="group-totals">
-            <span>{{ t "investments.group_value" }} <strong class="privacy-mask">{{ .MarketValueStr }}</strong></span>
-            <span>{{ t "investments.group_weight" }} <strong>{{ .WeightStr }}</strong></span>
-            <span class="{{ .UnrealizedDelta }}">{{ t "investments.group_unrealized" }} <span class="privacy-mask">{{ .UnrealizedStr }}</span></span>
+            <span class="group-total-item">
+              <span class="group-total-label">{{ t "investments.group_value" }}</span>
+              <strong class="privacy-mask">{{ .MarketValueStr }}</strong>
+            </span>
+            <span class="group-total-item">
+              <span class="group-total-label">{{ t "investments.group_weight" }}</span>
+              <strong>{{ .WeightStr }}</strong>
+            </span>
+            <span class="group-total-item {{ .UnrealizedDelta }}">
+              <span class="group-total-label">{{ t "investments.group_unrealized" }}</span>
+              <strong class="privacy-mask">{{ .UnrealizedStr }}</strong>{{ if .HasUnrealizedPct }} <span class="group-total-pct">({{ .UnrealizedPctStr }})</span>{{ end }}
+            </span>
           </div>
+        </summary>
+        <div class="group-body">
+          {{ template "positions_table" .Table }}
         </div>
-        {{ template "positions_table" .Table }}
-      </div>
+      </details>
       {{ end }}
+      </div>
     {{ else }}
       <div class="empty-state">
         <div class="empty-state-title">{{ t "investments.empty_grouped_title" }}</div>
@@ -494,12 +538,12 @@
               </td>
               <td class="mono">{{ .FirstBuyDateStr }}</td>
               <td class="mono">{{ .LastSellDateStr }}</td>
-              <td class="num">{{ .TotalBoughtCostStr }}</td>
-              <td class="num {{ .RealizedDelta }}">{{ .RealizedStr }}</td>
-              <td class="num">{{ .DividendsStr }}</td>
-              <td class="num">{{ .FeesStr }}</td>
+              <td class="num privacy-mask">{{ .TotalBoughtCostStr }}</td>
+              <td class="num {{ .RealizedDelta }} privacy-mask">{{ .RealizedStr }}</td>
+              <td class="num privacy-mask">{{ .DividendsStr }}</td>
+              <td class="num privacy-mask">{{ .FeesStr }}</td>
               <td class="num {{ .TotalReturnDelta }}">
-                <div>{{ .TotalReturnStr }}</div>
+                <div class="privacy-mask">{{ .TotalReturnStr }}</div>
                 <div class="text-subtle" style="font-size: var(--text-xs);">{{ .TotalReturnPctStr }}</div>
               </td>
             </tr>

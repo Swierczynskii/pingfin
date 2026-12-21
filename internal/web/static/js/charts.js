@@ -3,12 +3,18 @@
     const styles = getComputedStyle(document.documentElement);
     const get = (name, fallback) => styles.getPropertyValue(name).trim() || fallback;
     return {
+      inkPrimary: get("--color-ink-primary", "#1f201d"),
       inkSecondary: get("--color-ink-secondary", "#585952"),
+      inkMuted: get("--color-ink-muted", "#7b7b72"),
+      borderSubtle: get("--color-border-subtle", "#ded8cb"),
+      borderStrong: get("--color-border-strong", "#c7c0b0"),
+      accentPrimary: get("--color-accent-primary", "#2e4057"),
       seriesIndigo: get("--color-series-indigo", "#2e4057"),
       seriesCeladon: get("--color-series-celadon", "#5d7a6e"),
       seriesOchre: get("--color-series-ochre", "#b38846"),
       seriesPlum: get("--color-series-plum", "#6e586b"),
       seriesSlate: get("--color-series-slate", "#6d7678"),
+      gain: get("--color-gain", "#2e6b4f"),
       loss: get("--color-loss", "#9c4136"),
     };
   }
@@ -22,14 +28,35 @@
         background: { type: "solid", color: "transparent" },
         textColor: t.inkSecondary,
         fontFamily: '"IBM Plex Mono", monospace',
+        fontSize: 11,
         attributionLogo: false,
       },
       grid: {
-        vertLines: { color: "rgba(31, 32, 29, 0.05)" },
-        horzLines: { color: "rgba(31, 32, 29, 0.05)" },
+        vertLines: { color: "rgba(31, 32, 29, 0.06)" },
+        horzLines: { color: "rgba(31, 32, 29, 0.08)" },
       },
-      rightPriceScale: { borderVisible: false },
-      timeScale: { borderVisible: false },
+      crosshair: {
+        vertLine: {
+          color: "rgba(46, 64, 87, 0.35)",
+          width: 1,
+          style: 2,
+          labelBackgroundColor: t.accentPrimary,
+        },
+        horzLine: {
+          color: "rgba(46, 64, 87, 0.25)",
+          width: 1,
+          style: 2,
+          labelBackgroundColor: t.accentPrimary,
+        },
+      },
+      rightPriceScale: {
+        borderVisible: false,
+        scaleMargins: { top: 0.12, bottom: 0.12 },
+      },
+      timeScale: {
+        borderVisible: false,
+        rightOffset: 2,
+      },
     });
   }
 
@@ -169,15 +196,52 @@
     return sign + normalized.toFixed(2) + "%";
   }
 
+  function formatGroupedNumber(absVal, decimals) {
+    const fixed = absVal.toFixed(decimals);
+    const parts = fixed.split(".");
+    const grouped = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, " ");
+    return parts.length > 1 ? grouped + "." + parts[1] : grouped;
+  }
+
+  function formatCurrencyValue(val, currency) {
+    if (typeof val !== "number" || !Number.isFinite(val)) return "—";
+    const rounded = Math.round(val * 100) / 100;
+    const normalized = Object.is(rounded, -0) ? 0 : rounded;
+    const sign = normalized < 0 ? "-" : "";
+    const str = sign + formatGroupedNumber(Math.abs(normalized), 2);
+    return currency ? str + " " + currency : str;
+  }
+
+  function formatAxisNumber(val) {
+    if (typeof val !== "number" || !Number.isFinite(val)) return "";
+    const abs = Math.abs(val);
+    const sign = val < 0 ? "-" : "";
+    if (abs >= 1000000) {
+      return sign + (abs / 1000000).toFixed(2).replace(/\.00$/, "") + "M";
+    }
+    if (abs >= 10000) {
+      return sign + formatGroupedNumber(Math.round(abs), 0);
+    }
+    if (abs >= 100) {
+      return sign + formatGroupedNumber(abs, 0);
+    }
+    return sign + abs.toFixed(2);
+  }
+
+  function formatPercentAxis(val) {
+    if (typeof val !== "number" || !Number.isFinite(val)) return "";
+    const rounded = Math.round(val * 10) / 10;
+    const normalized = Object.is(rounded, -0) ? 0 : rounded;
+    const sign = normalized > 0 ? "+" : "";
+    return sign + normalized.toFixed(1) + "%";
+  }
+
   function formatSignedCurrency(val, currency) {
     if (typeof val !== "number" || !Number.isFinite(val)) return "—";
     const rounded = Math.round(val * 100) / 100;
     const normalized = Object.is(rounded, -0) ? 0 : rounded;
     const sign = normalized > 0 ? "+" : normalized < 0 ? "-" : "";
-    const absStr = Math.abs(normalized).toLocaleString("en-US", {
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2,
-    });
+    const absStr = formatGroupedNumber(Math.abs(normalized), 2);
     return currency ? sign + absStr + " " + currency : sign + absStr;
   }
 
@@ -192,6 +256,9 @@
     syncRangeButtons,
     deltaClass,
     formatSignedPct,
+    formatCurrencyValue,
+    formatAxisNumber,
+    formatPercentAxis,
     formatSignedCurrency,
   };
 })(window);

@@ -201,11 +201,27 @@ func TestInvestmentsFiltersAndGrouping(t *testing.T) {
 	if code != http.StatusOK || !strings.Contains(body, "Positions by Tax Wrapper") || !strings.Contains(body, "Tax-exempt wrapper") || !strings.Contains(body, "Taxable wrapper") {
 		t.Fatalf("group_by=tax_wrapper code=%d body=%s", code, body)
 	}
+
+	code, body = invGet(t, ids.handler, "/investments?group_by=asset_class&as_of=2025-12-31", false)
+	if code != http.StatusOK {
+		t.Fatalf("group_by=asset_class code=%d body=%s", code, body)
+	}
+	for _, want := range []string{
+		"Positions by Asset Class",
+		`<details class="group-block" open data-group-key="asset_class-ETF">`,
+		`<details class="group-block" open data-group-key="asset_class-EQUITY">`,
+		"ETFs", "Equities", "data-groups-expand", "data-groups-collapse",
+		"Expand all", "Collapse all", "1 position",
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("group_by=asset_class body missing %q", want)
+		}
+	}
 }
 
 func TestInvestmentsFullAndHTMXAllModes(t *testing.T) {
 	ids, _ := invSeedServer(t)
-	for _, groupBy := range []string{"position", "account", "tax_wrapper"} {
+	for _, groupBy := range []string{"position", "asset_class", "account", "tax_wrapper"} {
 		for _, ccy := range []string{"PLN", "USD"} {
 			target := fmt.Sprintf("/investments?currency=%s&group_by=%s&as_of=2025-12-31", ccy, groupBy)
 			for _, htmx := range []bool{false, true} {
@@ -561,5 +577,48 @@ func TestInvestmentsRangePillsAndTwrPill(t *testing.T) {
 	}
 	if !strings.Contains(partial, `data-range="YTD"`) || !strings.Contains(partial, `id="investments-range-twr-pill"`) {
 		t.Errorf("HTMX investments partial missing range pills or TWR pill")
+	}
+}
+
+func TestInvestmentsChartReadoutAndDynamicLegend(t *testing.T) {
+	ids, mgr := invSeedServer(t)
+	code, body := invGet(t, ids.handler, "/investments?currency=PLN&as_of=2025-12-31", false)
+	if code != http.StatusOK {
+		t.Fatalf("GET /investments code=%d", code)
+	}
+	for _, want := range []string{
+		`id="investments-chart-summary"`,
+		`id="investments-period-default"`,
+		`id="investments-chart-hover"`,
+		`data-legend-series="value"`,
+		`data-legend-series="cost"`,
+		`data-legend-series="twr"`,
+		"AreaSeries",
+		"subscribeCrosshairMove",
+		"syncChartLegend",
+		"initCollapsibleGroups",
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("investments chart HTML missing %q", want)
+		}
+	}
+
+	if _, err := db.SaveUILanguage(context.Background(), mgr, db.UILanguagePL); err != nil {
+		t.Fatalf("SaveUILanguage PL: %v", err)
+	}
+	code, plBody := invGet(t, ids.handler, "/investments?group_by=asset_class&as_of=2025-12-31", false)
+	if code != http.StatusOK {
+		t.Fatalf("GET /investments PL asset_class code=%d", code)
+	}
+	for _, want := range []string{
+		"Pozycje według klasy aktywów",
+		"Fundusze ETF",
+		"Akcje",
+		"Rozwiń wszystko",
+		"Zwiń wszystko",
+	} {
+		if !strings.Contains(plBody, want) {
+			t.Errorf("PL asset_class body missing %q", want)
+		}
 	}
 }

@@ -79,6 +79,8 @@ func invParseGroupBy(raw string) string {
 		return "account"
 	case "tax_wrapper":
 		return "tax_wrapper"
+	case "asset_class":
+		return "asset_class"
 	default:
 		return "position"
 	}
@@ -532,16 +534,43 @@ func invClosedPositionRowViewFrom(p portfolio.ClosedPositionSummary, ccy string,
 }
 
 type invGroupView struct {
+	Key                string
 	Label              string
 	Subtitle           string
 	TaxWrapper         string
 	HasTaxWrapper      bool
 	TaxWrapperIsExempt bool
+	AssetClassCode     string
+	HasAssetClassCode  bool
+	PositionCount      int
+	CostBasisStr       string
 	MarketValueStr     string
 	WeightStr          string
 	UnrealizedStr      string
+	UnrealizedPctStr   string
+	HasUnrealizedPct   bool
 	UnrealizedDelta    string
 	Table              invTableView
+}
+
+func invAssetClassLabel(code string, tr *Translator, lang string) string {
+	if tr == nil {
+		return code
+	}
+	switch strings.ToUpper(strings.TrimSpace(code)) {
+	case "EQUITY":
+		return tr.Translate(lang, "investments.asset_class_equity")
+	case "ETF":
+		return tr.Translate(lang, "investments.asset_class_etf")
+	case "BOND_ETF":
+		return tr.Translate(lang, "investments.asset_class_bond_etf")
+	case "REIT":
+		return tr.Translate(lang, "investments.asset_class_reit")
+	case "COMMODITY":
+		return tr.Translate(lang, "investments.asset_class_commodity")
+	default:
+		return tr.Translate(lang, "investments.asset_class_other")
+	}
 }
 
 type invReportView struct {
@@ -568,7 +597,7 @@ type invReportView struct {
 	QuoteFreshness       quoteFreshnessView
 }
 
-func invReportViewFrom(report *portfolio.PortfolioReport, filterQS string) invReportView {
+func invReportViewFrom(report *portfolio.PortfolioReport, filterQS string, tr *Translator, lang string) invReportView {
 	ccy := string(report.ReportingCurrency)
 	s := report.Summary
 	var footerWeight decimal.Decimal
@@ -582,14 +611,29 @@ func invReportViewFrom(report *portfolio.PortfolioReport, filterQS string) invRe
 	}
 	groups := make([]invGroupView, 0, len(report.Groups))
 	for _, g := range report.Groups {
+		label := g.Label
+		var assetClassCode string
+		hasAssetClassCode := false
+		if report.GroupBy == portfolio.GroupByAssetClass {
+			assetClassCode = g.Label
+			hasAssetClassCode = true
+			label = invAssetClassLabel(g.Label, tr, lang)
+		}
 		gv := invGroupView{
-			Label:           g.Label,
-			Subtitle:        g.Subtitle,
-			MarketValueStr:  invFormatMoneyDec(g.MarketValue, ccy),
-			WeightStr:       invFormatPctDec(g.WeightPct, false),
-			UnrealizedStr:   invFormatSignedMoneyDec(g.UnrealizedGain, ccy),
-			UnrealizedDelta: invDeltaClassDec(g.UnrealizedGain),
-			Table:           invTableViewFrom(g.Positions, ccy, filterQS, g.CostBasis, g.MarketValue, g.UnrealizedGain, g.DividendsNet, g.Fees, g.WeightPct),
+			Key:               g.Key,
+			Label:             label,
+			Subtitle:          g.Subtitle,
+			AssetClassCode:    assetClassCode,
+			HasAssetClassCode: hasAssetClassCode,
+			PositionCount:     len(g.Positions),
+			CostBasisStr:      invFormatMoneyDec(g.CostBasis, ccy),
+			MarketValueStr:    invFormatMoneyDec(g.MarketValue, ccy),
+			WeightStr:         invFormatPctDec(g.WeightPct, false),
+			UnrealizedStr:     invFormatSignedMoneyDec(g.UnrealizedGain, ccy),
+			UnrealizedPctStr:  invFormatPct(g.UnrealizedGainPct, true),
+			HasUnrealizedPct:  g.UnrealizedGainPct != nil,
+			UnrealizedDelta:   invDeltaClassDec(g.UnrealizedGain),
+			Table:             invTableViewFrom(g.Positions, ccy, filterQS, g.CostBasis, g.MarketValue, g.UnrealizedGain, g.DividendsNet, g.Fees, g.WeightPct),
 		}
 		if g.TaxWrapper != nil {
 			gv.TaxWrapper = *g.TaxWrapper
@@ -941,7 +985,7 @@ func invHandleOverview(s *Server, mgr *db.DBManager, w http.ResponseWriter, r *h
 	}
 	filterQS := invBuildQueryString(f.currency, f.accountID, f.taxWrapper, f.groupBy, f.asOfRaw)
 	lang := LangFromContext(r.Context())
-	reportView := invReportViewFrom(report, filterQS)
+	reportView := invReportViewFrom(report, filterQS, s.Translator(), lang)
 	reportView.QuoteFreshness = buildQuoteFreshnessView(report, f.asOf, s.nowTime(), report.LatestPriceDate, s.Translator(), lang, settings.LiveQuotesEnabled, r.URL.RequestURI(), "#investments-workspace")
 	data := map[string]any{
 		"Title":               "PingFin — Investments",

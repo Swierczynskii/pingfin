@@ -28,11 +28,16 @@
       error: {{ t "investments.chart_error" | tojson }},
       valueLabel: {{ t "investments.chart_series_value" "ccy" "__CCY__" | tojson }},
       costLabel: {{ t "investments.chart_series_cost" "ccy" "__CCY__" | tojson }},
+      valueShort: {{ t "investments.chart_value_label" | tojson }},
+      costShort: {{ t "investments.chart_cost_label" | tojson }},
+      plShort: {{ t "investments.chart_pl_label" | tojson }},
+      spreadShort: {{ t "investments.chart_spread_label" | tojson }},
       rangeAll: {{ t "investments.range_all" | tojson }},
       twrPill: {{ t "investments.period_twr_pill" "range" "__RANGE__" | tojson }},
       benchmarkLabel: {{ t "investments.legend_benchmark" | tojson }},
       portfolioTwrLabel: {{ t "investments.benchmark_readout_portfolio" | tojson }},
     };
+    const GROUP_STATE_KEY = "pingfin.investments.collapsedGroups";
     let activeChart = null;
     let unbindResize = null;
     let cachedPayload = null;
@@ -40,6 +45,102 @@
     let activeRange = "ALL";
     let activeBenchmark = "";
     let activeBenchmarkLabel = "";
+
+    function readCollapsedGroups() {
+      try {
+        const raw = window.sessionStorage.getItem(GROUP_STATE_KEY);
+        const parsed = raw ? JSON.parse(raw) : [];
+        return new Set(Array.isArray(parsed) ? parsed : []);
+      } catch (_err) {
+        return new Set();
+      }
+    }
+
+    function writeCollapsedGroups(set) {
+      try {
+        window.sessionStorage.setItem(GROUP_STATE_KEY, JSON.stringify(Array.from(set)));
+      } catch (_err) {
+      }
+    }
+
+    function initCollapsibleGroups() {
+      const container = document.querySelector("[data-groups-container]");
+      if (!container) return;
+      const blocks = Array.from(container.querySelectorAll("details.group-block[data-group-key]"));
+      const collapsed = readCollapsedGroups();
+      blocks.forEach((el) => {
+        const key = el.dataset.groupKey;
+        if (collapsed.has(key)) {
+          el.open = false;
+        }
+        el.addEventListener("toggle", function () {
+          const next = readCollapsedGroups();
+          if (el.open) {
+            next.delete(key);
+          } else {
+            next.add(key);
+          }
+          writeCollapsedGroups(next);
+        });
+      });
+
+      const expandBtn = document.querySelector("[data-groups-expand]");
+      if (expandBtn) {
+        expandBtn.onclick = function () {
+          const next = readCollapsedGroups();
+          blocks.forEach((el) => {
+            el.open = true;
+            next.delete(el.dataset.groupKey);
+          });
+          writeCollapsedGroups(next);
+        };
+      }
+
+      const collapseBtn = document.querySelector("[data-groups-collapse]");
+      if (collapseBtn) {
+        collapseBtn.onclick = function () {
+          const next = readCollapsedGroups();
+          blocks.forEach((el) => {
+            el.open = false;
+            next.add(el.dataset.groupKey);
+          });
+          writeCollapsedGroups(next);
+        };
+      }
+    }
+
+    function syncChartLegend(visibleKeys) {
+      const visible = new Set(visibleKeys || []);
+      document.querySelectorAll("[data-legend-series]").forEach((item) => {
+        item.hidden = !visible.has(item.dataset.legendSeries);
+      });
+    }
+
+    function updatePeriodDelta(points, currency) {
+      const item = document.getElementById("investments-period-delta-item");
+      const deltaEl = document.getElementById("investments-period-delta");
+      const deltaPctEl = document.getElementById("investments-period-delta-pct");
+      if (!item || !deltaEl || !deltaPctEl) return;
+      if (activeMode !== "value" || !points || points.length === 0) {
+        item.hidden = true;
+        return;
+      }
+      const startPt = points[0];
+      const endPt = points[points.length - 1];
+      const deltaAmt = endPt.value - startPt.value;
+      const deltaPct = startPt.value > 0 ? (deltaAmt / startPt.value) * 100 : null;
+      const cls = PingFinCharts.deltaClass(deltaAmt);
+      deltaEl.textContent = PingFinCharts.formatSignedCurrency(deltaAmt, currency);
+      deltaEl.className = "mono privacy-mask" + (cls ? " " + cls : "");
+      if (deltaPct !== null && Number.isFinite(deltaPct)) {
+        deltaPctEl.textContent = "(" + PingFinCharts.formatSignedPct(deltaPct) + ")";
+        deltaPctEl.className = "mono" + (cls ? " " + cls : "");
+      } else {
+        deltaPctEl.textContent = "";
+        deltaPctEl.className = "mono";
+      }
+      item.hidden = false;
+    }
 
     function updateRangeTwrPill(rebased, rangeKey) {
       const pill = document.getElementById("investments-range-twr-pill");
@@ -82,11 +183,121 @@
           return;
         }
         const benchName = activeBenchmarkLabel || I18N.benchmarkLabel;
+        const spread = rebasedTwr.windowTwr - rebasedBench.windowTwr;
         readout.textContent =
           I18N.portfolioTwrLabel + ": " + PingFinCharts.formatSignedPct(rebasedTwr.windowTwr) +
-          " · " + benchName + ": " + PingFinCharts.formatSignedPct(rebasedBench.windowTwr);
+          " · " + benchName + ": " + PingFinCharts.formatSignedPct(rebasedBench.windowTwr) +
+          " · " + I18N.spreadShort + ": " + PingFinCharts.formatSignedPct(spread);
         readout.hidden = false;
       }
+    }
+
+    function updateSummaryVisibility(hasData) {
+      const summary = document.getElementById("investments-chart-summary");
+      const defaultRow = document.getElementById("investments-period-default");
+      const hoverRow = document.getElementById("investments-chart-hover");
+      if (!summary) return;
+      summary.hidden = !hasData;
+      if (defaultRow) defaultRow.hidden = false;
+      if (hoverRow) {
+        hoverRow.hidden = true;
+        hoverRow.textContent = "";
+      }
+    }
+
+    function renderHoverItem(label, valueText, extraClass) {
+      const span = document.createElement("span");
+      span.className = "inv-chart-hover-item";
+      const lbl = document.createElement("span");
+      lbl.className = "inv-chart-hover-label";
+      lbl.textContent = label + ":";
+      const val = document.createElement("strong");
+      val.className = "mono" + (extraClass ? " " + extraClass : "");
+      val.textContent = valueText;
+      span.appendChild(lbl);
+      span.appendChild(val);
+      return span;
+    }
+
+    function bindHoverReadout(chart, mode, currency, pointsByTime, twrByTime, benchByTime) {
+      const defaultRow = document.getElementById("investments-period-default");
+      const hoverRow = document.getElementById("investments-chart-hover");
+      if (!defaultRow || !hoverRow) return;
+
+      chart.subscribeCrosshairMove(function (param) {
+        if (!param || !param.time || !param.point || param.point.x < 0 || param.point.y < 0) {
+          hoverRow.hidden = true;
+          hoverRow.textContent = "";
+          defaultRow.hidden = false;
+          return;
+        }
+        const timeKey = typeof param.time === "string" ? param.time : "";
+        if (!timeKey) return;
+
+        hoverRow.textContent = "";
+        const dateEl = document.createElement("span");
+        dateEl.className = "inv-chart-hover-date";
+        dateEl.textContent = timeKey;
+        hoverRow.appendChild(dateEl);
+
+        if (mode === "twr") {
+          const twrVal = twrByTime.get(timeKey);
+          if (typeof twrVal !== "number") return;
+          hoverRow.appendChild(
+            renderHoverItem(
+              I18N.portfolioTwrLabel,
+              PingFinCharts.formatSignedPct(twrVal),
+              PingFinCharts.deltaClass(twrVal)
+            )
+          );
+          if (benchByTime && benchByTime.has(timeKey)) {
+            const bVal = benchByTime.get(timeKey);
+            const benchName = activeBenchmarkLabel || I18N.benchmarkLabel;
+            hoverRow.appendChild(
+              renderHoverItem(benchName, PingFinCharts.formatSignedPct(bVal), "")
+            );
+            const spread = twrVal - bVal;
+            hoverRow.appendChild(
+              renderHoverItem(
+                I18N.spreadShort,
+                PingFinCharts.formatSignedPct(spread),
+                PingFinCharts.deltaClass(spread)
+              )
+            );
+          }
+        } else {
+          const pt = pointsByTime.get(timeKey);
+          if (!pt) return;
+          const pl = pt.value - pt.cost_basis;
+          const plPct = pt.cost_basis > 0 ? (pl / pt.cost_basis) * 100 : null;
+          const plCls = PingFinCharts.deltaClass(pl);
+          const plText =
+            PingFinCharts.formatSignedCurrency(pl, currency) +
+            (plPct !== null && Number.isFinite(plPct)
+              ? " (" + PingFinCharts.formatSignedPct(plPct) + ")"
+              : "");
+          hoverRow.appendChild(
+            renderHoverItem(
+              I18N.valueShort,
+              PingFinCharts.formatCurrencyValue(pt.value, currency),
+              "privacy-mask"
+            )
+          );
+          hoverRow.appendChild(
+            renderHoverItem(
+              I18N.costShort,
+              PingFinCharts.formatCurrencyValue(pt.cost_basis, currency),
+              "privacy-mask"
+            )
+          );
+          hoverRow.appendChild(
+            renderHoverItem(I18N.plShort, plText, "privacy-mask" + (plCls ? " " + plCls : ""))
+          );
+        }
+
+        defaultRow.hidden = true;
+        hoverRow.hidden = false;
+      });
     }
 
     function buildSeriesUrl(baseUrl, benchmark) {
@@ -110,12 +321,16 @@
       const points = PingFinCharts.filterByRange(allPoints, activeRange);
       if (points.length === 0) {
         container.innerHTML = '<div class="empty-state">' + I18N.empty + '</div>';
+        updatePeriodDelta([], "");
         updateRangeTwrPill(null, activeRange);
         updateBenchmarkLegend(null, null);
+        syncChartLegend([]);
+        updateSummaryVisibility(false);
         return;
       }
 
       const rebased = PingFinCharts.rebaseTwrSeries(points, activeRange === "ALL");
+      updatePeriodDelta(points, payload.currency);
       updateRangeTwrPill(rebased, activeRange);
 
       let rebasedBench = null;
@@ -129,31 +344,63 @@
       }
 
       const tokens = PingFinCharts.readTokens();
-      const chart = PingFinCharts.createChart(container, 300, tokens);
+      const chart = PingFinCharts.createChart(container, container.clientHeight || 340, tokens);
       activeChart = chart;
 
+      const pointsByTime = new Map();
+      points.forEach((pt) => pointsByTime.set(pt.time, pt));
+      const twrByTime = new Map();
+      rebased.points.forEach((pt) => twrByTime.set(pt.time, pt.value));
+      const benchByTime = new Map();
+      if (rebasedBench && rebasedBench.points) {
+        rebasedBench.points.forEach((pt) => benchByTime.set(pt.time, pt.value));
+      }
+
       if (mode === "twr") {
+        syncChartLegend(["twr"]);
         const twrSeries = chart.addSeries(LightweightCharts.LineSeries, {
           color: tokens.seriesCeladon,
           lineWidth: 2,
           title: "TWR (%)",
+          priceFormat: {
+            type: "custom",
+            formatter: PingFinCharts.formatPercentAxis,
+          },
         });
         twrSeries.setData(rebased.points);
+        twrSeries.createPriceLine({
+          price: 0,
+          color: tokens.borderStrong,
+          lineWidth: 1,
+          lineStyle: LightweightCharts.LineStyle.Dashed,
+          axisLabelVisible: false,
+        });
 
         if (rebasedBench && rebasedBench.points.length > 0) {
           const benchSeries = chart.addSeries(LightweightCharts.LineSeries, {
-            color: tokens.seriesSlate,
+            color: tokens.seriesOchre,
             lineWidth: 2,
             lineStyle: 2,
             title: activeBenchmarkLabel || I18N.benchmarkLabel,
+            priceFormat: {
+              type: "custom",
+              formatter: PingFinCharts.formatPercentAxis,
+            },
           });
           benchSeries.setData(rebasedBench.points);
         }
       } else {
-        const valSeries = chart.addSeries(LightweightCharts.LineSeries, {
-          color: tokens.seriesIndigo,
+        syncChartLegend(["value", "cost"]);
+        const valSeries = chart.addSeries(LightweightCharts.AreaSeries, {
+          lineColor: tokens.seriesIndigo,
+          topColor: "rgba(46, 64, 87, 0.16)",
+          bottomColor: "rgba(46, 64, 87, 0.01)",
           lineWidth: 2,
           title: I18N.valueLabel.replace("__CCY__", payload.currency),
+          priceFormat: {
+            type: "custom",
+            formatter: PingFinCharts.formatAxisNumber,
+          },
         });
         valSeries.setData(
           points.map((pt) => ({ time: pt.time, value: pt.value }))
@@ -161,9 +408,13 @@
 
         const costSeries = chart.addSeries(LightweightCharts.LineSeries, {
           color: tokens.seriesSlate,
-          lineWidth: 1,
+          lineWidth: 2,
           lineStyle: 2,
           title: I18N.costLabel.replace("__CCY__", payload.currency),
+          priceFormat: {
+            type: "custom",
+            formatter: PingFinCharts.formatAxisNumber,
+          },
         });
         costSeries.setData(
           points.map((pt) => ({ time: pt.time, value: pt.cost_basis }))
@@ -171,15 +422,19 @@
       }
 
       updateBenchmarkLegend(rebased, rebasedBench);
+      updateSummaryVisibility(true);
+      bindHoverReadout(chart, mode, payload.currency, pointsByTime, twrByTime, benchByTime);
       chart.timeScale().fitContent();
       unbindResize = PingFinCharts.bindResize(() => [{ chart: activeChart, container }]);
     }
 
     function syncModeButtons() {
       const modeButtons = document.querySelectorAll("[data-chart-mode]");
-      modeButtons.forEach((b) =>
-        b.classList.toggle("is-active", b.dataset.chartMode === activeMode)
-      );
+      modeButtons.forEach((b) => {
+        const isActive = b.dataset.chartMode === activeMode;
+        b.classList.toggle("is-active", isActive);
+        b.setAttribute("aria-pressed", isActive ? "true" : "false");
+      });
     }
 
     function loadAndRender(container, baseUrl, rangeButtons) {
@@ -194,8 +449,11 @@
           renderChartSeries(container, payload, activeMode);
         })
         .catch(() => {
+          updatePeriodDelta([], "");
           updateRangeTwrPill(null, activeRange);
           updateBenchmarkLegend(null, null);
+          syncChartLegend([]);
+          updateSummaryVisibility(false);
           container.innerHTML = '<div class="empty-state">' + I18N.error + '</div>';
         });
     }
@@ -260,7 +518,9 @@
 
       const modeButtons = document.querySelectorAll("[data-chart-mode]");
       modeButtons.forEach((btn) => {
-        btn.classList.toggle("is-active", btn.dataset.chartMode === activeMode);
+        const isActive = btn.dataset.chartMode === activeMode;
+        btn.classList.toggle("is-active", isActive);
+        btn.setAttribute("aria-pressed", isActive ? "true" : "false");
         btn.onclick = function () {
           activeMode = btn.dataset.chartMode || "value";
           syncModeButtons();
@@ -288,10 +548,15 @@
       loadAndRender(container, seriesUrl, rangeButtons);
     }
 
-    document.addEventListener("DOMContentLoaded", initPerformanceChart);
+    function initInvestmentsWorkspace() {
+      initCollapsibleGroups();
+      initPerformanceChart();
+    }
+
+    document.addEventListener("DOMContentLoaded", initInvestmentsWorkspace);
     document.body.addEventListener("htmx:afterSwap", function (evt) {
       if (evt.target && evt.target.id === "investments-workspace") {
-        initPerformanceChart();
+        initInvestmentsWorkspace();
       }
     });
   })();
