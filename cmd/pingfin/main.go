@@ -22,7 +22,7 @@ import (
 )
 
 // version is overridden at release time via -ldflags "-X main.version=vX.Y.Z".
-var version = "1.26.0"
+var version = "1.27.0"
 
 const usage = `PingFin - self-hosted personal net worth and investment tracker
 
