@@ -214,18 +214,18 @@
 
   function formatAxisNumber(val) {
     if (typeof val !== "number" || !Number.isFinite(val)) return "";
-    const abs = Math.abs(val);
-    const sign = val < 0 ? "-" : "";
+    const normalized = Object.is(val, -0) ? 0 : val;
+    const abs = Math.abs(normalized);
+    const sign = normalized < 0 ? "-" : "";
     if (abs >= 1000000) {
       return sign + (abs / 1000000).toFixed(2).replace(/\.00$/, "") + "M";
     }
-    if (abs >= 10000) {
+    if (abs >= 1000) {
       return sign + formatGroupedNumber(Math.round(abs), 0);
     }
-    if (abs >= 100) {
-      return sign + formatGroupedNumber(abs, 0);
-    }
-    return sign + abs.toFixed(2);
+    const rounded = Math.round(normalized * 100) / 100;
+    const safe = Object.is(rounded, -0) ? 0 : rounded;
+    return safe.toFixed(2);
   }
 
   function formatPercentAxis(val) {
@@ -245,6 +245,15 @@
     return currency ? sign + absStr + " " + currency : sign + absStr;
   }
 
+  function renderEmptyState(container, message) {
+    if (!container) return;
+    container.textContent = "";
+    const el = document.createElement("div");
+    el.className = "empty-state";
+    el.textContent = message;
+    container.appendChild(el);
+  }
+
   global.PingFinCharts = {
     readTokens,
     createChart,
@@ -260,5 +269,6 @@
     formatAxisNumber,
     formatPercentAxis,
     formatSignedCurrency,
+    renderEmptyState,
   };
 })(window);

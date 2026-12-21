@@ -97,7 +97,7 @@
       <span class="legend-swatch" style="background-color: var(--color-loss);"></span>
       {{ t "investments.price_chart_sell" }}
     </span>
-    <span class="legend-item">
+    <span class="legend-item" id="position-avg-cost-legend">
       <span class="legend-swatch legend-swatch--dashed legend-swatch--ochre"></span>
       {{ t "investments.price_chart_avg_cost" }}
     </span>
@@ -298,6 +298,13 @@
     let cachedPayload = null;
     let activeRange = "ALL";
 
+    function setAvgCostLegendVisible(visible) {
+      const legend = document.getElementById("position-avg-cost-legend");
+      if (legend) {
+        legend.hidden = !visible;
+      }
+    }
+
     function renderPriceReadout(pt, currency, avgCost) {
       const summary = document.getElementById("position-chart-summary");
       const row = document.getElementById("position-chart-hover");
@@ -321,7 +328,7 @@
       priceWrap.appendChild(priceVal);
       row.appendChild(priceWrap);
 
-      if (typeof avgCost === "number" && avgCost > 0) {
+      if (typeof avgCost === "number" && Number.isFinite(avgCost) && avgCost > 0) {
         const diffPct = ((pt.value - avgCost) / avgCost) * 100;
         const cls = PingFinCharts.deltaClass(diffPct);
         const diffWrap = document.createElement("span");
@@ -348,18 +355,20 @@
         unbindResize();
         unbindResize = null;
       }
-      container.innerHTML = "";
+      container.textContent = "";
 
       if (!payload || !payload.prices || payload.prices.length === 0) {
         renderPriceReadout(null, "", null);
-        container.innerHTML = '<div class="empty-state">' + I18N.empty + '</div>';
+        setAvgCostLegendVisible(false);
+        PingFinCharts.renderEmptyState(container, I18N.empty);
         return;
       }
 
       const visiblePrices = PingFinCharts.filterByRange(payload.prices, rangeKey);
       if (visiblePrices.length === 0) {
         renderPriceReadout(null, "", null);
-        container.innerHTML = '<div class="empty-state">' + I18N.empty + '</div>';
+        setAvgCostLegendVisible(false);
+        PingFinCharts.renderEmptyState(container, I18N.empty);
         return;
       }
 
@@ -380,7 +389,9 @@
       });
       priceSeries.setData(visiblePrices.map((pt) => ({ time: pt.time, value: pt.value })));
 
-      if (typeof payload.avg_cost === "number") {
+      const hasAvgCost = typeof payload.avg_cost === "number" && Number.isFinite(payload.avg_cost) && payload.avg_cost > 0;
+      setAvgCostLegendVisible(hasAvgCost);
+      if (hasAvgCost) {
         priceSeries.createPriceLine({
           price: payload.avg_cost,
           color: tokens.seriesOchre,
@@ -465,7 +476,8 @@
         })
         .catch(() => {
           renderPriceReadout(null, "", null);
-          container.innerHTML = '<div class="empty-state">' + I18N.error + '</div>';
+          setAvgCostLegendVisible(false);
+          PingFinCharts.renderEmptyState(container, I18N.error);
         });
     }
 

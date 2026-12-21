@@ -585,6 +585,7 @@
   "investments.group_account": "Account",
   "investments.group_asset_class": "Asset Class",
   "investments.group_position": "Position",
+  "investments.group_positions_few": "{count} positions",
   "investments.group_positions_plural": "{count} positions",
   "investments.group_positions_singular": "{count} position",
   "investments.group_tax_wrapper": "Tax Wrapper",

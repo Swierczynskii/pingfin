@@ -314,6 +314,119 @@ func TestFIFOMultipleBuysPartialSellDividendsReversalsAndFees(t *testing.T) {
 	decEq(t, "asset_class group weight", acReport.Groups[0].WeightPct, "100.00")
 }
 
+func TestGroupByAssetClassAggregationSortingAndEdgeCases(t *testing.T) {
+	t.Run("sorting_tiebreak_multiple_instruments_and_closed_position", func(t *testing.T) {
+		mgr := newTestManager(t)
+		ctx := context.Background()
+		acc := mustAccount(t, mgr, db.AccountInput{Name: "Main", Broker: "XTB", AccountType: "BROKERAGE", TaxWrapper: "STANDARD", Currency: "PLN"})
+
+		etf1 := mustInstrument(t, mgr, db.InstrumentInput{ExchangeMIC: "XWAR", Ticker: "VWCE", Name: "Vanguard All-World", AssetClass: "ETF", Currency: "PLN"})
+		etf2 := mustInstrument(t, mgr, db.InstrumentInput{ExchangeMIC: "XWAR", Ticker: "IWDA", Name: "iShares World", AssetClass: "ETF", Currency: "PLN"})
+		bond := mustInstrument(t, mgr, db.InstrumentInput{ExchangeMIC: "XWAR", Ticker: "AGGH", Name: "Aggregate Bond ETF", AssetClass: "BOND_ETF", Currency: "PLN"})
+		eqOpen := mustInstrument(t, mgr, db.InstrumentInput{ExchangeMIC: "XWAR", Ticker: "PKN", Name: "PKN Orlen", AssetClass: "EQUITY", Currency: "PLN"})
+		eqClosed := mustInstrument(t, mgr, db.InstrumentInput{ExchangeMIC: "XWAR", Ticker: "PZU", Name: "PZU SA", AssetClass: "EQUITY", Currency: "PLN"})
+
+		mustTx(t, mgr, db.TransactionInput{AccountID: acc.ID, InstrumentID: &etf1.ID, TxType: "BUY", TradeDate: "2025-01-10", Quantity: dec("10"), Price: dec("150"), GrossAmount: dec("1500"), Currency: "PLN"})
+		mustTx(t, mgr, db.TransactionInput{AccountID: acc.ID, InstrumentID: &etf2.ID, TxType: "BUY", TradeDate: "2025-01-10", Quantity: dec("10"), Price: dec("100"), GrossAmount: dec("1000"), Currency: "PLN"})
+		mustTx(t, mgr, db.TransactionInput{AccountID: acc.ID, InstrumentID: &bond.ID, TxType: "BUY", TradeDate: "2025-01-10", Quantity: dec("10"), Price: dec("100"), GrossAmount: dec("1000"), Currency: "PLN"})
+		mustTx(t, mgr, db.TransactionInput{AccountID: acc.ID, InstrumentID: &eqOpen.ID, TxType: "BUY", TradeDate: "2025-01-10", Quantity: dec("10"), Price: dec("80"), GrossAmount: dec("800"), Fee: dec("5"), Currency: "PLN"})
+		mustTx(t, mgr, db.TransactionInput{AccountID: acc.ID, InstrumentID: &eqClosed.ID, TxType: "BUY", TradeDate: "2025-01-10", Quantity: dec("10"), Price: dec("50"), GrossAmount: dec("500"), Fee: dec("10"), Currency: "PLN"})
+		mustTx(t, mgr, db.TransactionInput{AccountID: acc.ID, InstrumentID: &eqClosed.ID, TxType: "SELL", TradeDate: "2025-06-01", Quantity: dec("10"), Price: dec("80"), GrossAmount: dec("800"), Fee: dec("15"), Currency: "PLN"})
+		mustTx(t, mgr, db.TransactionInput{AccountID: acc.ID, InstrumentID: &eqClosed.ID, TxType: "DIVIDEND", TradeDate: "2025-07-01", GrossAmount: dec("100"), Tax: dec("19"), Currency: "PLN"})
+		mustTx(t, mgr, db.TransactionInput{AccountID: acc.ID, InstrumentID: &eqClosed.ID, TxType: "FEE", TradeDate: "2025-07-02", Fee: dec("20"), Currency: "PLN"})
+
+		seedMarketPrice(t, mgr, etf1.ID, "2025-12-31", 200_000_000, "PLN")
+		seedMarketPrice(t, mgr, etf2.ID, "2025-12-31", 100_000_000, "PLN")
+		seedMarketPrice(t, mgr, bond.ID, "2025-12-31", 100_000_000, "PLN")
+		seedMarketPrice(t, mgr, eqOpen.ID, "2025-12-31", 100_000_000, "PLN")
+
+		report, err := portfolio.ComputeReport(ctx, mgr.Queries(), portfolio.ReportOptions{
+			ReportingCurrency: "PLN",
+			GroupBy:           "asset_class",
+			AsOfDate:          asOfPtr("2025-12-31"),
+		})
+		if err != nil {
+			t.Fatalf("ComputeReport: %v", err)
+		}
+		if len(report.Groups) != 3 {
+			t.Fatalf("groups len = %d, want 3: %+v", len(report.Groups), report.Groups)
+		}
+		wantOrder := []string{"ETF", "BOND_ETF", "EQUITY"}
+		for i, wantLabel := range wantOrder {
+			if report.Groups[i].Label != wantLabel {
+				t.Errorf("group[%d].Label = %q, want %q", i, report.Groups[i].Label, wantLabel)
+			}
+		}
+
+		etfGroup := report.Groups[0]
+		if len(etfGroup.Positions) != 2 || etfGroup.Positions[0].Ticker != "VWCE" || etfGroup.Positions[1].Ticker != "IWDA" {
+			t.Errorf("ETF positions = %+v, want [VWCE, IWDA]", etfGroup.Positions)
+		}
+		decEq(t, "ETF market_value", etfGroup.MarketValue, "3000.00")
+		decEq(t, "ETF cost_basis", etfGroup.CostBasis, "2500.00")
+		decEq(t, "ETF weight", etfGroup.WeightPct, "60.00")
+
+		eqGroup := report.Groups[2]
+		if len(eqGroup.Positions) != 1 || eqGroup.Positions[0].Ticker != "PKN" {
+			t.Errorf("EQUITY positions = %+v, want [PKN]", eqGroup.Positions)
+		}
+		decEq(t, "EQUITY market_value", eqGroup.MarketValue, "1000.00")
+		decEq(t, "EQUITY cost_basis", eqGroup.CostBasis, "805.00")
+		decEq(t, "EQUITY realized_gain (incl closed)", eqGroup.RealizedGain, "275.00")
+		decEq(t, "EQUITY dividends_net (incl closed)", eqGroup.DividendsNet, "81.00")
+		decEq(t, "EQUITY fees (incl closed)", eqGroup.Fees, "50.00")
+		decEq(t, "EQUITY weight", eqGroup.WeightPct, "20.00")
+	})
+
+	t.Run("empty_lowercase_fallback_and_zero_cost_basis", func(t *testing.T) {
+		mgr := newTestManager(t)
+		ctx := context.Background()
+		acc := mustAccount(t, mgr, db.AccountInput{Name: "Main", Broker: "XTB", AccountType: "BROKERAGE", TaxWrapper: "STANDARD", Currency: "PLN"})
+
+		if _, err := mgr.DB().ExecContext(ctx, "PRAGMA ignore_check_constraints = ON"); err != nil {
+			t.Fatalf("PRAGMA ignore_check_constraints: %v", err)
+		}
+		resEmpty, err := mgr.DB().ExecContext(ctx, "INSERT INTO instruments (exchange_mic, ticker, name, asset_class, currency) VALUES ('XWAR', 'UNKN', 'Unknown Asset', '', 'PLN')")
+		if err != nil {
+			t.Fatalf("insert empty asset_class: %v", err)
+		}
+		emptyID, _ := resEmpty.LastInsertId()
+		resLower, err := mgr.DB().ExecContext(ctx, "INSERT INTO instruments (exchange_mic, ticker, name, asset_class, currency) VALUES ('XWAR', 'LOWR', 'Lower ETF', '  etf  ', 'PLN')")
+		if err != nil {
+			t.Fatalf("insert lower asset_class: %v", err)
+		}
+		lowerID, _ := resLower.LastInsertId()
+
+		mustTx(t, mgr, db.TransactionInput{AccountID: acc.ID, InstrumentID: &emptyID, TxType: "BUY", TradeDate: "2025-01-10", Quantity: dec("10"), Price: dec("0"), GrossAmount: dec("0"), Currency: "PLN"})
+		mustTx(t, mgr, db.TransactionInput{AccountID: acc.ID, InstrumentID: &lowerID, TxType: "BUY", TradeDate: "2025-01-10", Quantity: dec("5"), Price: dec("100"), GrossAmount: dec("500"), Currency: "PLN"})
+
+		seedMarketPrice(t, mgr, emptyID, "2025-12-31", 10_000_000, "PLN")
+		seedMarketPrice(t, mgr, lowerID, "2025-12-31", 100_000_000, "PLN")
+
+		report, err := portfolio.ComputeReport(ctx, mgr.Queries(), portfolio.ReportOptions{
+			ReportingCurrency: "PLN",
+			GroupBy:           "asset_class",
+			AsOfDate:          asOfPtr("2025-12-31"),
+		})
+		if err != nil {
+			t.Fatalf("ComputeReport: %v", err)
+		}
+		if len(report.Groups) != 2 {
+			t.Fatalf("groups len = %d, want 2: %+v", len(report.Groups), report.Groups)
+		}
+		if report.Groups[0].Label != "ETF" || report.Groups[0].Key != "asset_class-ETF" {
+			t.Errorf("group[0] = %+v, want ETF", report.Groups[0])
+		}
+		other := report.Groups[1]
+		if other.Label != "OTHER" || other.Key != "asset_class-OTHER" {
+			t.Errorf("group[1] = %+v, want OTHER", other)
+		}
+		if other.UnrealizedGainPct != nil {
+			t.Errorf("zero cost basis UnrealizedGainPct = %v, want nil", *other.UnrealizedGainPct)
+		}
+	})
+}
+
 func TestFullSellRetainsRealizedGainAndManualPriceOverridesMarket(t *testing.T) {
 	mgr := newTestManager(t)
 	acc := mustAccount(t, mgr, db.AccountInput{Name: "XTB USD", Broker: "XTB", AccountType: "BROKERAGE", TaxWrapper: "STANDARD", Currency: "USD"})

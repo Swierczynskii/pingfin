@@ -28,6 +28,7 @@
       error: {{ t "investments.chart_error" | tojson }},
       valueLabel: {{ t "investments.chart_series_value" "ccy" "__CCY__" | tojson }},
       costLabel: {{ t "investments.chart_series_cost" "ccy" "__CCY__" | tojson }},
+      twrLabel: {{ t "investments.chart_twr" | tojson }},
       valueShort: {{ t "investments.chart_value_label" | tojson }},
       costShort: {{ t "investments.chart_cost_label" | tojson }},
       plShort: {{ t "investments.chart_pl_label" | tojson }},
@@ -40,11 +41,24 @@
     const GROUP_STATE_KEY = "pingfin.investments.collapsedGroups";
     let activeChart = null;
     let unbindResize = null;
+    let activeFetchController = null;
+    let requestSeq = 0;
     let cachedPayload = null;
     let activeMode = "value";
     let activeRange = "ALL";
     let activeBenchmark = "";
     let activeBenchmarkLabel = "";
+
+    function destroyChart() {
+      if (activeChart) {
+        activeChart.remove();
+        activeChart = null;
+      }
+      if (unbindResize) {
+        unbindResize();
+        unbindResize = null;
+      }
+    }
 
     function readCollapsedGroups() {
       try {
@@ -68,12 +82,35 @@
       if (!container) return;
       const blocks = Array.from(container.querySelectorAll("details.group-block[data-group-key]"));
       const collapsed = readCollapsedGroups();
+      let isSyncingGroups = false;
+      let syncTimer = null;
+
+      function runSynced(fn) {
+        if (syncTimer !== null) {
+          clearTimeout(syncTimer);
+          syncTimer = null;
+        }
+        isSyncingGroups = true;
+        fn();
+        syncTimer = setTimeout(function () {
+          isSyncingGroups = false;
+          syncTimer = null;
+        }, 0);
+      }
+
+      runSynced(function () {
+        blocks.forEach((el) => {
+          const key = el.dataset.groupKey;
+          if (collapsed.has(key)) {
+            el.open = false;
+          }
+        });
+      });
+
       blocks.forEach((el) => {
         const key = el.dataset.groupKey;
-        if (collapsed.has(key)) {
-          el.open = false;
-        }
         el.addEventListener("toggle", function () {
+          if (isSyncingGroups || container.dataset.groupSearchActive === "true") return;
           const next = readCollapsedGroups();
           if (el.open) {
             next.delete(key);
@@ -88,9 +125,11 @@
       if (expandBtn) {
         expandBtn.onclick = function () {
           const next = readCollapsedGroups();
-          blocks.forEach((el) => {
-            el.open = true;
-            next.delete(el.dataset.groupKey);
+          runSynced(function () {
+            blocks.forEach((el) => {
+              el.open = true;
+              next.delete(el.dataset.groupKey);
+            });
           });
           writeCollapsedGroups(next);
         };
@@ -100,9 +139,11 @@
       if (collapseBtn) {
         collapseBtn.onclick = function () {
           const next = readCollapsedGroups();
-          blocks.forEach((el) => {
-            el.open = false;
-            next.add(el.dataset.groupKey);
+          runSynced(function () {
+            blocks.forEach((el) => {
+              el.open = false;
+              next.add(el.dataset.groupKey);
+            });
           });
           writeCollapsedGroups(next);
         };
@@ -121,7 +162,7 @@
       const deltaEl = document.getElementById("investments-period-delta");
       const deltaPctEl = document.getElementById("investments-period-delta-pct");
       if (!item || !deltaEl || !deltaPctEl) return;
-      if (activeMode !== "value" || !points || points.length === 0) {
+      if (activeMode !== "value" || !points || points.length < 2) {
         item.hidden = true;
         return;
       }
@@ -224,25 +265,34 @@
       const hoverRow = document.getElementById("investments-chart-hover");
       if (!defaultRow || !hoverRow) return;
 
+      function showDefault() {
+        hoverRow.hidden = true;
+        hoverRow.textContent = "";
+        defaultRow.hidden = false;
+      }
+
       chart.subscribeCrosshairMove(function (param) {
         if (!param || !param.time || !param.point || param.point.x < 0 || param.point.y < 0) {
-          hoverRow.hidden = true;
-          hoverRow.textContent = "";
-          defaultRow.hidden = false;
+          showDefault();
           return;
         }
         const timeKey = typeof param.time === "string" ? param.time : "";
-        if (!timeKey) return;
-
-        hoverRow.textContent = "";
-        const dateEl = document.createElement("span");
-        dateEl.className = "inv-chart-hover-date";
-        dateEl.textContent = timeKey;
-        hoverRow.appendChild(dateEl);
+        if (!timeKey) {
+          showDefault();
+          return;
+        }
 
         if (mode === "twr") {
           const twrVal = twrByTime.get(timeKey);
-          if (typeof twrVal !== "number") return;
+          if (typeof twrVal !== "number") {
+            showDefault();
+            return;
+          }
+          hoverRow.textContent = "";
+          const dateEl = document.createElement("span");
+          dateEl.className = "inv-chart-hover-date";
+          dateEl.textContent = timeKey;
+          hoverRow.appendChild(dateEl);
           hoverRow.appendChild(
             renderHoverItem(
               I18N.portfolioTwrLabel,
@@ -267,7 +317,15 @@
           }
         } else {
           const pt = pointsByTime.get(timeKey);
-          if (!pt) return;
+          if (!pt) {
+            showDefault();
+            return;
+          }
+          hoverRow.textContent = "";
+          const dateEl = document.createElement("span");
+          dateEl.className = "inv-chart-hover-date";
+          dateEl.textContent = timeKey;
+          hoverRow.appendChild(dateEl);
           const pl = pt.value - pt.cost_basis;
           const plPct = pt.cost_basis > 0 ? (pl / pt.cost_basis) * 100 : null;
           const plCls = PingFinCharts.deltaClass(pl);
@@ -307,20 +365,13 @@
     }
 
     function renderChartSeries(container, payload, mode) {
-      if (activeChart) {
-        activeChart.remove();
-        activeChart = null;
-      }
-      if (unbindResize) {
-        unbindResize();
-        unbindResize = null;
-      }
-      container.innerHTML = "";
+      destroyChart();
+      container.textContent = "";
 
       const allPoints = payload && payload.series ? payload.series : [];
       const points = PingFinCharts.filterByRange(allPoints, activeRange);
       if (points.length === 0) {
-        container.innerHTML = '<div class="empty-state">' + I18N.empty + '</div>';
+        PingFinCharts.renderEmptyState(container, I18N.empty);
         updatePeriodDelta([], "");
         updateRangeTwrPill(null, activeRange);
         updateBenchmarkLegend(null, null);
@@ -335,7 +386,12 @@
 
       let rebasedBench = null;
       if (activeBenchmark && Array.isArray(payload.benchmark_series) && payload.benchmark_series.length > 0) {
-        const benchFiltered = PingFinCharts.filterByRange(payload.benchmark_series, activeRange);
+        const minTime = points[0].time;
+        const maxTime = points[points.length - 1].time;
+        const aligned = payload.benchmark_series.filter((pt) => pt.time >= minTime && pt.time <= maxTime);
+        const benchFiltered = aligned.length > 0
+          ? aligned
+          : PingFinCharts.filterByRange(payload.benchmark_series, activeRange);
         rebasedBench = PingFinCharts.rebaseTwrSeries(
           benchFiltered,
           activeRange === "ALL",
@@ -361,7 +417,7 @@
         const twrSeries = chart.addSeries(LightweightCharts.LineSeries, {
           color: tokens.seriesCeladon,
           lineWidth: 2,
-          title: "TWR (%)",
+          title: I18N.twrLabel,
           priceFormat: {
             type: "custom",
             formatter: PingFinCharts.formatPercentAxis,
@@ -438,9 +494,20 @@
     }
 
     function loadAndRender(container, baseUrl, rangeButtons) {
-      fetch(buildSeriesUrl(baseUrl, activeBenchmark))
-        .then((res) => res.json())
+      if (activeFetchController) {
+        activeFetchController.abort();
+      }
+      const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+      activeFetchController = controller;
+      const seq = ++requestSeq;
+      const fetchOpts = controller ? { signal: controller.signal } : undefined;
+      fetch(buildSeriesUrl(baseUrl, activeBenchmark), fetchOpts)
+        .then((res) => {
+          if (!res.ok) throw new Error("http " + res.status);
+          return res.json();
+        })
         .then((payload) => {
+          if (seq !== requestSeq || !container.isConnected) return;
           cachedPayload = payload;
           const allPoints = payload && payload.series ? payload.series : [];
           if (rangeButtons) {
@@ -448,13 +515,15 @@
           }
           renderChartSeries(container, payload, activeMode);
         })
-        .catch(() => {
+        .catch((err) => {
+          if ((err && err.name === "AbortError") || seq !== requestSeq || !container.isConnected) return;
+          destroyChart();
           updatePeriodDelta([], "");
           updateRangeTwrPill(null, activeRange);
           updateBenchmarkLegend(null, null);
           syncChartLegend([]);
           updateSummaryVisibility(false);
-          container.innerHTML = '<div class="empty-state">' + I18N.error + '</div>';
+          PingFinCharts.renderEmptyState(container, I18N.error);
         });
     }
 
@@ -497,6 +566,7 @@
     }
 
     function initPerformanceChart() {
+      destroyChart();
       const container = document.getElementById("investments-performance-chart");
       if (!container || typeof LightweightCharts === "undefined") return;
 
@@ -532,6 +602,9 @@
 
       const benchSelect = document.getElementById("investments-benchmark-select");
       if (benchSelect) {
+        if (activeBenchmark && Array.from(benchSelect.options).some((o) => o.value === activeBenchmark)) {
+          benchSelect.value = activeBenchmark;
+        }
         loadBenchmarkOptions(benchSelect);
         benchSelect.onchange = function () {
           activeBenchmark = benchSelect.value || "";
@@ -554,6 +627,16 @@
     }
 
     document.addEventListener("DOMContentLoaded", initInvestmentsWorkspace);
+    document.body.addEventListener("htmx:beforeSwap", function (evt) {
+      if (evt.target && evt.target.id === "investments-workspace") {
+        if (activeFetchController) {
+          activeFetchController.abort();
+          activeFetchController = null;
+        }
+        requestSeq += 1;
+        destroyChart();
+      }
+    });
     document.body.addEventListener("htmx:afterSwap", function (evt) {
       if (evt.target && evt.target.id === "investments-workspace") {
         initInvestmentsWorkspace();

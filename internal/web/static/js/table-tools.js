@@ -104,6 +104,95 @@
     });
   }
 
+  function findGroupsContainer(tools) {
+    let node = tools.nextElementSibling;
+    while (node) {
+      if (node.hasAttribute && node.hasAttribute("data-groups-container")) return node;
+      if (node.querySelector) {
+        const nested = node.querySelector("[data-groups-container]");
+        if (nested) return nested;
+      }
+      node = node.nextElementSibling;
+    }
+    return null;
+  }
+
+  function initGroupsTools(tools) {
+    if (tools.dataset.groupsToolsInitialized === "true") return;
+    const container = findGroupsContainer(tools);
+    const input = tools.querySelector("[data-groups-search]");
+    if (!container || !input) return;
+    tools.dataset.groupsToolsInitialized = "true";
+    const empty = tools.querySelector("[data-groups-empty]");
+    let savedOpen = null;
+    let clearTimer = null;
+
+    function applyFilter() {
+      const blocks = Array.from(container.querySelectorAll("details.group-block"));
+      const term = input.value.trim().toLocaleLowerCase();
+      if (clearTimer !== null) {
+        clearTimeout(clearTimer);
+        clearTimer = null;
+      }
+      if (term !== "") {
+        if (savedOpen === null) {
+          savedOpen = new Map();
+          blocks.forEach(function (block) {
+            savedOpen.set(block, block.open);
+          });
+        }
+        container.dataset.groupSearchActive = "true";
+        let totalVisible = 0;
+        blocks.forEach(function (block) {
+          const table = block.querySelector("table");
+          const tbody = table ? table.tBodies[0] : null;
+          let groupVisible = 0;
+          if (tbody) {
+            Array.from(tbody.rows).forEach(function (row) {
+              const haystack = (row.dataset.searchText || row.textContent || "").toLocaleLowerCase();
+              const matches = haystack.includes(term);
+              row.hidden = !matches;
+              if (matches) groupVisible += 1;
+            });
+          }
+          block.hidden = groupVisible === 0;
+          if (groupVisible > 0) {
+            block.open = true;
+          }
+          totalVisible += groupVisible;
+        });
+        if (empty) {
+          empty.hidden = totalVisible > 0;
+        }
+        return;
+      }
+
+      blocks.forEach(function (block) {
+        const table = block.querySelector("table");
+        const tbody = table ? table.tBodies[0] : null;
+        if (tbody) {
+          Array.from(tbody.rows).forEach(function (row) {
+            row.hidden = false;
+          });
+        }
+        block.hidden = false;
+        if (savedOpen && savedOpen.has(block)) {
+          block.open = savedOpen.get(block);
+        }
+      });
+      savedOpen = null;
+      clearTimer = setTimeout(function () {
+        delete container.dataset.groupSearchActive;
+        clearTimer = null;
+      }, 0);
+      if (empty) {
+        empty.hidden = true;
+      }
+    }
+
+    input.addEventListener("input", applyFilter);
+  }
+
   function initRoot(root) {
     const scope = root && root.querySelectorAll ? root : document;
     function run(selector, callback) {
@@ -112,6 +201,7 @@
     }
     run("table[data-sortable]", initTable);
     run("[data-table-tools]", initTools);
+    run("[data-groups-tools]", initGroupsTools);
   }
 
   document.addEventListener("DOMContentLoaded", function () {

@@ -540,10 +540,8 @@ type invGroupView struct {
 	TaxWrapper         string
 	HasTaxWrapper      bool
 	TaxWrapperIsExempt bool
-	AssetClassCode     string
-	HasAssetClassCode  bool
 	PositionCount      int
-	CostBasisStr       string
+	PositionCountLabel string
 	MarketValueStr     string
 	WeightStr          string
 	UnrealizedStr      string
@@ -568,9 +566,31 @@ func invAssetClassLabel(code string, tr *Translator, lang string) string {
 		return tr.Translate(lang, "investments.asset_class_reit")
 	case "COMMODITY":
 		return tr.Translate(lang, "investments.asset_class_commodity")
-	default:
+	case "OTHER":
 		return tr.Translate(lang, "investments.asset_class_other")
+	default:
+		return code
 	}
+}
+
+func invGroupPositionsLabel(count int, tr *Translator, lang string) string {
+	if tr == nil {
+		if count == 1 {
+			return "1 position"
+		}
+		return fmt.Sprintf("%d positions", count)
+	}
+	if count == 1 {
+		return tr.Translate(lang, "investments.group_positions_singular", "count", count)
+	}
+	if NormalizeLang(lang) == "pl" {
+		mod10 := count % 10
+		mod100 := count % 100
+		if mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14) {
+			return tr.Translate(lang, "investments.group_positions_few", "count", count)
+		}
+	}
+	return tr.Translate(lang, "investments.group_positions_plural", "count", count)
 }
 
 type invReportView struct {
@@ -612,28 +632,22 @@ func invReportViewFrom(report *portfolio.PortfolioReport, filterQS string, tr *T
 	groups := make([]invGroupView, 0, len(report.Groups))
 	for _, g := range report.Groups {
 		label := g.Label
-		var assetClassCode string
-		hasAssetClassCode := false
 		if report.GroupBy == portfolio.GroupByAssetClass {
-			assetClassCode = g.Label
-			hasAssetClassCode = true
 			label = invAssetClassLabel(g.Label, tr, lang)
 		}
 		gv := invGroupView{
-			Key:               g.Key,
-			Label:             label,
-			Subtitle:          g.Subtitle,
-			AssetClassCode:    assetClassCode,
-			HasAssetClassCode: hasAssetClassCode,
-			PositionCount:     len(g.Positions),
-			CostBasisStr:      invFormatMoneyDec(g.CostBasis, ccy),
-			MarketValueStr:    invFormatMoneyDec(g.MarketValue, ccy),
-			WeightStr:         invFormatPctDec(g.WeightPct, false),
-			UnrealizedStr:     invFormatSignedMoneyDec(g.UnrealizedGain, ccy),
-			UnrealizedPctStr:  invFormatPct(g.UnrealizedGainPct, true),
-			HasUnrealizedPct:  g.UnrealizedGainPct != nil,
-			UnrealizedDelta:   invDeltaClassDec(g.UnrealizedGain),
-			Table:             invTableViewFrom(g.Positions, ccy, filterQS, g.CostBasis, g.MarketValue, g.UnrealizedGain, g.DividendsNet, g.Fees, g.WeightPct),
+			Key:                g.Key,
+			Label:              label,
+			Subtitle:           g.Subtitle,
+			PositionCount:      len(g.Positions),
+			PositionCountLabel: invGroupPositionsLabel(len(g.Positions), tr, lang),
+			MarketValueStr:     invFormatMoneyDec(g.MarketValue, ccy),
+			WeightStr:          invFormatPctDec(g.WeightPct, false),
+			UnrealizedStr:      invFormatSignedMoneyDec(g.UnrealizedGain, ccy),
+			UnrealizedPctStr:   invFormatPct(g.UnrealizedGainPct, true),
+			HasUnrealizedPct:   g.UnrealizedGainPct != nil,
+			UnrealizedDelta:    invDeltaClassDec(g.UnrealizedGain),
+			Table:              invTableViewFrom(g.Positions, ccy, filterQS, g.CostBasis, g.MarketValue, g.UnrealizedGain, g.DividendsNet, g.Fees, g.WeightPct),
 		}
 		if g.TaxWrapper != nil {
 			gv.TaxWrapper = *g.TaxWrapper

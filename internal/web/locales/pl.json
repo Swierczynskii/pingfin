@@ -585,6 +585,7 @@
   "investments.group_account": "Konto",
   "investments.group_asset_class": "Klasa aktywów",
   "investments.group_position": "Pozycja",
+  "investments.group_positions_few": "{count} pozycje",
   "investments.group_positions_plural": "{count} pozycji",
   "investments.group_positions_singular": "{count} pozycja",
   "investments.group_tax_wrapper": "Opakowanie podatkowe",

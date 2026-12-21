@@ -1,14 +1,4 @@
-{{define "positions_table"}}
-<div class="table-tools" data-table-tools>
-  <span class="table-filter-empty" data-table-empty hidden>{{ t "common.table_search_empty" }}</span>
-  <input
-    type="search"
-    class="table-search-input"
-    data-table-search
-    placeholder="{{ t "common.table_search_placeholder" }}"
-    aria-label="{{ t "common.table_search_aria" }}"
-  >
-</div>
+{{define "positions_table_core"}}
 <div class="table-wrap">
   <table class="data-table data-table--sticky-first" data-sortable>
     <thead>
@@ -127,6 +117,19 @@
     </tfoot>
   </table>
 </div>
+{{end}}
+{{define "positions_table"}}
+<div class="table-tools" data-table-tools>
+  <span class="table-filter-empty" data-table-empty hidden>{{ t "common.table_search_empty" }}</span>
+  <input
+    type="search"
+    class="table-search-input"
+    data-table-search
+    placeholder="{{ t "common.table_search_placeholder" }}"
+    aria-label="{{ t "common.table_search_aria" }}"
+  >
+</div>
+{{ template "positions_table_core" . }}
 {{end}}
 {{define "content_workspace"}}
 {{ $s := .Report.Summary }}
@@ -402,6 +405,16 @@
     {{ end }}
   {{ else }}
     {{ if .Report.HasGroups }}
+      <div class="table-tools groups-search-tools" data-groups-tools>
+        <span class="table-filter-empty" data-groups-empty hidden>{{ t "common.table_search_empty" }}</span>
+        <input
+          type="search"
+          class="table-search-input"
+          data-groups-search
+          placeholder="{{ t "common.table_search_placeholder" }}"
+          aria-label="{{ t "common.table_search_aria" }}"
+        >
+      </div>
       <div class="groups-stack" data-groups-container>
       {{ range .Report.Groups }}
       <details class="group-block" open data-group-key="{{ .Key }}">
@@ -412,13 +425,10 @@
             {{ if .HasTaxWrapper }}
             <span class="badge{{ if .TaxWrapperIsExempt }} badge-exempt{{ end }}">{{ .TaxWrapper }}</span>
             {{ end }}
-            {{ if .HasAssetClassCode }}
-            <span class="badge">{{ .AssetClassCode }}</span>
-            {{ end }}
             {{ if .Subtitle }}
             <span class="group-subtitle">{{ .Subtitle }}</span>
             {{ end }}
-            <span class="group-count-pill tabular-nums">{{ if eq .PositionCount 1 }}{{ t "investments.group_positions_singular" "count" .PositionCount }}{{ else }}{{ t "investments.group_positions_plural" "count" .PositionCount }}{{ end }}</span>
+            <span class="group-count-pill tabular-nums">{{ .PositionCountLabel }}</span>
           </div>
           <div class="group-totals">
             <span class="group-total-item">
@@ -436,7 +446,7 @@
           </div>
         </summary>
         <div class="group-body">
-          {{ template "positions_table" .Table }}
+          {{ template "positions_table_core" .Table }}
         </div>
       </details>
       {{ end }}

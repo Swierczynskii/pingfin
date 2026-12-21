@@ -515,6 +515,22 @@ func computeReportFromData(ctx context.Context, q *sqlcdb.Queries, d *reportData
 
 	case GroupByAssetClass:
 		perClass := map[string][]PositionRow{}
+		classRealized := map[string]decimal.Decimal{}
+		classDividends := map[string]decimal.Decimal{}
+		classFees := map[string]decimal.Decimal{}
+		for key, acc := range book.ledgers {
+			inst, ok := instrumentsMap[key.instrumentID]
+			if !ok {
+				continue
+			}
+			cls := strings.ToUpper(strings.TrimSpace(inst.assetClass))
+			if cls == "" {
+				cls = "OTHER"
+			}
+			classRealized[cls] = classRealized[cls].Add(acc.realizedGain)
+			classDividends[cls] = classDividends[cls].Add(acc.dividendsNet)
+			classFees[cls] = classFees[cls].Add(acc.tradeFees).Add(acc.standaloneFees)
+		}
 		for _, pos := range positions {
 			cls := strings.ToUpper(strings.TrimSpace(pos.AssetClass))
 			if cls == "" {
@@ -528,29 +544,19 @@ func computeReportFromData(ctx context.Context, q *sqlcdb.Queries, d *reportData
 		}
 		sort.Strings(classKeys)
 		for _, cls := range classKeys {
-			rowsForCls := make([]PositionRow, len(perClass[cls]))
-			copy(rowsForCls, perClass[cls])
-			weightedRows := withWeights(rowsForCls, totalValue)
-			gCost, gVal, gUnr := groupTotals(weightedRows)
-			gRealized := decZero
-			gDividends := decZero
-			gFees := decZero
-			for _, r := range weightedRows {
-				gRealized = gRealized.Add(r.RealizedGain)
-				gDividends = gDividends.Add(r.DividendsNet)
-				gFees = gFees.Add(r.Fees)
-			}
+			rowsForCls := perClass[cls]
+			gCost, gVal, gUnr := groupTotals(rowsForCls)
 			groups = append(groups, PositionGroup{
 				Key:               "asset_class-" + cls,
 				Label:             cls,
-				Positions:         weightedRows,
+				Positions:         rowsForCls,
 				CostBasis:         quantizeMoney(gCost),
 				MarketValue:       quantizeMoney(gVal),
 				UnrealizedGain:    quantizeMoney(gUnr),
 				UnrealizedGainPct: safePct(gUnr, gCost),
-				RealizedGain:      quantizeMoney(gRealized),
-				DividendsNet:      quantizeMoney(gDividends),
-				Fees:              quantizeMoney(gFees),
+				RealizedGain:      quantizeMoney(classRealized[cls]),
+				DividendsNet:      quantizeMoney(classDividends[cls]),
+				Fees:              quantizeMoney(classFees[cls]),
 				WeightPct:         groupWeight(gVal, totalValue),
 			})
 		}

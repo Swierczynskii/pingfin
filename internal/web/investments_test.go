@@ -622,3 +622,136 @@ func TestInvestmentsChartReadoutAndDynamicLegend(t *testing.T) {
 		}
 	}
 }
+
+func TestInvAssetClassLabelAndGroupPluralization(t *testing.T) {
+	tr := mustTranslator(t)
+
+	enCases := map[string]string{
+		"EQUITY":    "Equities",
+		"ETF":       "ETFs",
+		"BOND_ETF":  "Bond ETFs",
+		"REIT":      "REITs",
+		"COMMODITY": "Commodities",
+		"OTHER":     "Other",
+		"CRYPTO":    "CRYPTO",
+	}
+	for code, want := range enCases {
+		if got := invAssetClassLabel(code, tr, "en"); got != want {
+			t.Errorf("invAssetClassLabel(%q, en) = %q, want %q", code, got, want)
+		}
+	}
+
+	plCases := map[string]string{
+		"EQUITY":    "Akcje",
+		"ETF":       "Fundusze ETF",
+		"BOND_ETF":  "ETF obligacyjne",
+		"REIT":      "REIT",
+		"COMMODITY": "Surowce",
+		"OTHER":     "Pozostałe",
+		"CUSTOM":    "CUSTOM",
+	}
+	for code, want := range plCases {
+		if got := invAssetClassLabel(code, tr, "pl"); got != want {
+			t.Errorf("invAssetClassLabel(%q, pl) = %q, want %q", code, got, want)
+		}
+	}
+
+	if got := invAssetClassLabel("EQUITY", nil, "en"); got != "EQUITY" {
+		t.Errorf("invAssetClassLabel(nil tr) = %q, want EQUITY", got)
+	}
+
+	plPluralCases := []struct {
+		count int
+		want  string
+	}{
+		{0, "0 pozycji"},
+		{1, "1 pozycja"},
+		{2, "2 pozycje"},
+		{3, "3 pozycje"},
+		{4, "4 pozycje"},
+		{5, "5 pozycji"},
+		{12, "12 pozycji"},
+		{14, "14 pozycji"},
+		{22, "22 pozycje"},
+		{25, "25 pozycji"},
+	}
+	for _, tc := range plPluralCases {
+		if got := invGroupPositionsLabel(tc.count, tr, "pl"); got != tc.want {
+			t.Errorf("invGroupPositionsLabel(%d, pl) = %q, want %q", tc.count, got, tc.want)
+		}
+	}
+
+	enPluralCases := []struct {
+		count int
+		want  string
+	}{
+		{0, "0 positions"},
+		{1, "1 position"},
+		{2, "2 positions"},
+		{5, "5 positions"},
+	}
+	for _, tc := range enPluralCases {
+		if got := invGroupPositionsLabel(tc.count, tr, "en"); got != tc.want {
+			t.Errorf("invGroupPositionsLabel(%d, en) = %q, want %q", tc.count, got, tc.want)
+		}
+	}
+	if got := invGroupPositionsLabel(1, nil, "en"); got != "1 position" {
+		t.Errorf("invGroupPositionsLabel(1, nil) = %q, want 1 position", got)
+	}
+	if got := invGroupPositionsLabel(3, nil, "en"); got != "3 positions" {
+		t.Errorf("invGroupPositionsLabel(3, nil) = %q, want 3 positions", got)
+	}
+}
+
+func TestInvestmentsAssetClassEmptyStateGroupedSearchAndPositionDetailChart(t *testing.T) {
+	emptyPath := filepath.Join(t.TempDir(), "empty_ac.db")
+	emptyMgr, _, err := db.OpenInitialized(emptyPath)
+	if err != nil {
+		t.Fatalf("OpenInitialized: %v", err)
+	}
+	t.Cleanup(func() { _ = emptyMgr.Close() })
+	emptySrv, err := NewServer(testConfig(emptyPath), Options{
+		AppVersion: "test-version",
+		RegisterRoutes: func(s *Server) {
+			RegisterInvestmentsRoutes(s, emptyMgr)
+		},
+	})
+	if err != nil {
+		t.Fatalf("NewServer: %v", err)
+	}
+	code, emptyBody := invGet(t, emptySrv.Handler(), "/investments?group_by=asset_class", false)
+	if code != http.StatusOK || !strings.Contains(emptyBody, "No grouped positions") {
+		t.Fatalf("empty asset_class code=%d body=%s", code, emptyBody)
+	}
+
+	ids, _ := invSeedServer(t)
+	code, groupedBody := invGet(t, ids.handler, "/investments?group_by=asset_class&as_of=2025-12-31", false)
+	if code != http.StatusOK {
+		t.Fatalf("grouped asset_class code=%d", code)
+	}
+	for _, want := range []string{"data-groups-tools", "data-groups-search", "data-groups-empty"} {
+		if !strings.Contains(groupedBody, want) {
+			t.Errorf("grouped asset_class body missing %q", want)
+		}
+	}
+	if strings.Contains(groupedBody, "data-table-tools") {
+		t.Errorf("grouped view must not duplicate per-group data-table-tools")
+	}
+	if strings.Contains(groupedBody, `<span class="badge">EQUITY</span>`) || strings.Contains(groupedBody, `<span class="badge">ETF</span>`) {
+		t.Errorf("grouped asset_class view must not render raw enum badge")
+	}
+
+	code, detailBody := invGet(t, ids.handler, fmt.Sprintf("/investments/positions/%d?currency=PLN&as_of=2025-12-31", ids.vwceID), false)
+	if code != http.StatusOK {
+		t.Fatalf("position detail code=%d", code)
+	}
+	for _, want := range []string{
+		`id="position-chart-summary"`,
+		`id="position-chart-hover"`,
+		`id="position-avg-cost-legend"`,
+	} {
+		if !strings.Contains(detailBody, want) {
+			t.Errorf("position detail HTML missing %q", want)
+		}
+	}
+}
