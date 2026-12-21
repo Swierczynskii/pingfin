@@ -27,18 +27,18 @@ func makeGUSPayload(rows []string, pageCount int) []byte {
 
 func TestYearMonthHelpers(t *testing.T) {
 	ym, err := ParseYearMonth("2025-03")
-	if err != nil || ym != (YearMonth{2025, 3}) {
+	if err != nil || ym != (YearMonth{Year: 2025, Month: 3}) {
 		t.Fatalf("parse = %v %v", ym, err)
 	}
 	if ym.String() != "2025-03" || FormatYearMonth(2025, 3) != "2025-03" {
 		t.Fatalf("format = %s", ym.String())
 	}
-	if ShiftYearMonth(ym, 1) != (YearMonth{2025, 4}) ||
-		ShiftYearMonth(ym, -3) != (YearMonth{2024, 12}) ||
-		ShiftYearMonth(YearMonth{2025, 1}, -1) != (YearMonth{2024, 12}) {
+	if ShiftYearMonth(ym, 1) != (YearMonth{Year: 2025, Month: 4}) ||
+		ShiftYearMonth(ym, -3) != (YearMonth{Year: 2024, Month: 12}) ||
+		ShiftYearMonth(YearMonth{Year: 2025, Month: 1}, -1) != (YearMonth{Year: 2024, Month: 12}) {
 		t.Fatal("shift mismatch")
 	}
-	months := IterYearMonths(YearMonth{2024, 11}, YearMonth{2025, 2})
+	months := IterYearMonths(YearMonth{Year: 2024, Month: 11}, YearMonth{Year: 2025, Month: 2})
 	if len(months) != 4 || months[0].String() != "2024-11" || months[3].String() != "2025-02" {
 		t.Fatalf("iter = %v", months)
 	}
@@ -119,7 +119,6 @@ func TestGUSHTTPFetcherRetryViaHTTPTestServer(t *testing.T) {
 		t.Fatalf("attempts=%d sleeps=%v", attempts, sleeps)
 	}
 
-	// 404 -> nil,nil without retries.
 	attempts = 0
 	srv404 := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		attempts++
@@ -148,9 +147,7 @@ func TestParseAndFetchGUSCpiMonthFilteringAndPagination(t *testing.T) {
 		t.Fatalf("record = %+v %v", rec, err)
 	}
 
-	// 2026 COICOP 2018: goods pos 14916914 required.
 	fetcher26 := FetcherFunc(func(_ context.Context, _ string) ([]byte, error) {
-		// 1999 goods pos must be ignored for 2026.
 		return makeGUSPayload([]string{makeGUSRow("104.9"), makeGUSRow2018("103.1")}, 0), nil
 	})
 	rec, err = FetchGUSCpiMonth(ctx, fetcher26, "", 2026, 1)
@@ -158,7 +155,6 @@ func TestParseAndFetchGUSCpiMonthFilteringAndPagination(t *testing.T) {
 		t.Fatalf("2026 record = %+v %v", rec, err)
 	}
 
-	// Absent on all pages -> nil.
 	empty := FetcherFunc(func(_ context.Context, _ string) ([]byte, error) {
 		return makeGUSPayload([]string{noise}, 0), nil
 	})
@@ -212,18 +208,18 @@ func TestResolveDefaultCPIStartMonth(t *testing.T) {
 	q := mgr.Queries()
 	ctx := context.Background()
 	ym, err := ResolveDefaultCPIStartMonth(ctx, q)
-	if err != nil || ym != (YearMonth{2020, 1}) {
+	if err != nil || ym != (YearMonth{Year: 2020, Month: 1}) {
 		t.Fatalf("empty = %v %v", ym, err)
 	}
 	exec(t, mgr, "INSERT INTO accounts (name, broker, account_type) VALUES ('Main','BOSSA','BROKERAGE')")
 	exec(t, mgr, "INSERT INTO transactions (account_id, tx_type, trade_date, currency) VALUES (1,'DEPOSIT','2024-06-10','PLN')")
 	ym, _ = ResolveDefaultCPIStartMonth(ctx, q)
-	if ym != (YearMonth{2024, 6}) {
+	if ym != (YearMonth{Year: 2024, Month: 6}) {
 		t.Fatalf("tx = %v", ym)
 	}
 	exec(t, mgr, "INSERT INTO bond_purchases (emission_code, series_type, purchase_date, quantity, first_period_rate_bps, margin_bps, early_redemption_fee_minor) VALUES ('EDO0333','EDO','2023-03-15',10,725,125,200)")
 	ym, _ = ResolveDefaultCPIStartMonth(ctx, q)
-	if ym != (YearMonth{2023, 3}) {
+	if ym != (YearMonth{Year: 2023, Month: 3}) {
 		t.Fatalf("bond = %v", ym)
 	}
 }
@@ -278,7 +274,6 @@ func TestSyncGusCPIIncrementalLookbackAndPacing(t *testing.T) {
 		t.Fatalf("sleeps = %v want 5 pacing pauses", sleeps)
 	}
 
-	// Run 2: revisions + lookback starts at 2025-03.
 	values["2025/251"] = strPtr2("104.1")
 	values["2025/252"] = strPtr2("104.1")
 	values["2025/253"] = strPtr2("103.1")
@@ -360,8 +355,8 @@ func TestSyncGusCPISpansCoicopTransition(t *testing.T) {
 	q := mgr.Queries()
 	ctx := context.Background()
 	values := map[string]*string{
-		"2025/258": strPtr2("104.0"), // 2025-12 COICOP 1999
-		"2026/247": strPtr2("103.0"), // 2026-01 COICOP 2018
+		"2025/258": strPtr2("104.0"),
+		"2026/247": strPtr2("103.0"),
 	}
 	var requested []string
 	s, err := SyncGUSCPI(ctx, q, CPISyncOptions{

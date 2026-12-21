@@ -12,6 +12,7 @@ import (
 
 	"pingfin/internal/db/sqlcdb"
 	"pingfin/internal/money"
+	"pingfin/internal/sqlutil"
 )
 
 const (
@@ -156,23 +157,15 @@ func scaledNullableInt(value any, scale int64) sql.NullInt64 {
 }
 
 func nullableText(value any) sql.NullString {
-	text := optionalTextValue(value)
-	if text == "" {
-		return sql.NullString{}
-	}
-	return sql.NullString{String: text, Valid: true}
+	return sqlutil.NullStringValue(optionalTextValue(value))
 }
 
 func nullableCurrency(value any) sql.NullString {
-	text := strings.ToUpper(optionalTextValue(value))
-	if text == "" {
-		return sql.NullString{}
-	}
-	return sql.NullString{String: text, Valid: true}
+	return sqlutil.NullStringValue(strings.ToUpper(optionalTextValue(value)))
 }
 
 func missingFundamentalsFields(payload RawFundamentals) []string {
-	missing := make([]string, 0, 14)
+	missing := make([]string, 0, fundamentalsFieldCount)
 	if _, ok := ParseDecimalValue(payload.PeTrailing); !ok {
 		missing = append(missing, "pe_trailing")
 	}
@@ -226,7 +219,7 @@ type fundamentalsTarget struct {
 func SyncFundamentals(ctx context.Context, q *sqlcdb.Queries, opts FundamentalsSyncOptions) (FundamentalsSyncSummary, error) {
 	instrumentRows, err := q.ListInstruments(ctx)
 	if err != nil {
-		if isNoSuchTable(err) {
+		if sqlutil.IsNoSuchTable(err) {
 			return FundamentalsSyncSummary{}, nil
 		}
 		return FundamentalsSyncSummary{}, err
@@ -234,7 +227,7 @@ func SyncFundamentals(ctx context.Context, q *sqlcdb.Queries, opts FundamentalsS
 	existingFetched := map[int64]string{}
 	fundamentalRows, err := q.ListInstrumentFundamentals(ctx)
 	if err != nil {
-		if !isNoSuchTable(err) {
+		if !sqlutil.IsNoSuchTable(err) {
 			return FundamentalsSyncSummary{}, err
 		}
 	} else {
@@ -275,11 +268,7 @@ func SyncFundamentals(ctx context.Context, q *sqlcdb.Queries, opts FundamentalsS
 	}
 	fetcher := opts.Fetcher
 	if fetcher == nil {
-		cmd := strings.TrimSpace(opts.YfinanceCmd)
-		if cmd == "" {
-			cmd = YFinanceCmdFromEnv()
-		}
-		fetcher = &SubprocessYFinanceFetcher{Command: cmd, Log: opts.logWarn}
+		fetcher = &SubprocessYFinanceFetcher{Command: resolveYFinanceCmd(opts.YfinanceCmd), Log: opts.logWarn}
 	}
 	if sub, ok := fetcher.(*SubprocessYFinanceFetcher); ok && sub != nil && sub.Log == nil {
 		cloned := *sub

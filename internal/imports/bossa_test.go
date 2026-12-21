@@ -101,7 +101,6 @@ func TestParseBossaCSVHandlesAllOperationTypes(t *testing.T) {
 		if len(rows) != 20 {
 			t.Fatalf("crlf=%v trailing=%v: len=%d want 20", tc.crlf, tc.trailing, len(rows))
 		}
-		// spot-checks (exercised fully in first variant)
 		if tc.crlf || tc.trailing {
 			continue
 		}
@@ -367,7 +366,6 @@ func TestBossaPreviewCommitIdempotent(t *testing.T) {
 	if countBossaRows(t, mgr, "transactions") != 20 {
 		t.Fatalf("transactions=%d want 20", countBossaRows(t, mgr, "transactions"))
 	}
-	// accounts wrappers
 	rows, err := mgr.DB().Query("SELECT name, tax_wrapper FROM accounts ORDER BY name")
 	if err != nil {
 		t.Fatal(err)
@@ -387,7 +385,6 @@ func TestBossaPreviewCommitIdempotent(t *testing.T) {
 	if err := rows.Close(); err != nil {
 		t.Fatal(err)
 	}
-	// KETY dividend resolves to KTY instrument; IUIT shared across PLN/USD
 	var ktyDivInst, ktyInst int64
 	if err := mgr.DB().QueryRow(`SELECT t.instrument_id FROM transactions t WHERE t.tx_type='DIVIDEND' AND t.currency='PLN'`).Scan(&ktyDivInst); err != nil {
 		t.Fatal(err)
@@ -480,7 +477,6 @@ func TestBossaCommitIntoPythonFixtureDBCopy(t *testing.T) {
 	if res.Inserted != 7 {
 		t.Fatalf("first commit inserted=%d want 7 (%+v)", res.Inserted, res)
 	}
-	// PLKETY000011 already exists in fixture DB -> no new instruments.
 	if res.CreatedInstruments != 0 {
 		t.Fatalf("created instruments=%d want 0", res.CreatedInstruments)
 	}

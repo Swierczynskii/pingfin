@@ -7,6 +7,7 @@ import (
 
 	"pingfin/internal/db"
 	"pingfin/internal/db/sqlcdb"
+	"pingfin/internal/timeutil"
 )
 
 type LiveQuotesOverrides struct {
@@ -66,7 +67,7 @@ func runLiveQuotesLoop(ctx context.Context, opts LiveQuotesLoopOptions) {
 	}
 	sleep := opts.Sleep
 	if sleep == nil {
-		sleep = sleepContext
+		sleep = timeutil.SleepContext
 	}
 	logf := opts.Log
 	if logf == nil {

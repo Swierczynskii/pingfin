@@ -3,49 +3,22 @@ package etl
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
-	"flag"
 	"fmt"
 	"io"
 	"os"
-	"sort"
 	"strings"
 	"time"
 
 	"pingfin/internal/config"
 	"pingfin/internal/db"
 	"pingfin/internal/db/sqlcdb"
+	"pingfin/internal/sqlutil"
 )
 
-// Command -> job_type mapping (cli.py).
-var commandToJobType = map[string]string{
-	"sync":   JobAll,
-	"fx":     JobNBP,
-	"cpi":    JobCPI,
-	"prices": JobPrices,
-	"quotes": JobStooq,
-}
-
-var jobTypeSources = map[string][]string{
-	JobAll:    {"NBP", "CPI", "PRICES", "FUNDAMENTALS"},
-	JobNBP:    {"NBP"},
-	JobCPI:    {"CPI"},
-	JobPrices: {"PRICES", "FUNDAMENTALS"},
-	JobStooq:  {"STOOQ_QUOTES"},
-}
-
-var triggerSourceMap = map[string]string{
-	"cli":       TriggerCLI,
-	"ui":        TriggerUI,
-	"scheduled": TriggerScheduled,
-}
-
-// PricesSyncFunc is the hook for the PRICES source (market_sync).
 type PricesSyncFunc func(ctx context.Context, dbh *sql.DB, q *sqlcdb.Queries, active *ActiveRun, baseRows int64) (summary map[string]any, rowsWritten int64, err error)
 
 type FundamentalsSyncFunc func(ctx context.Context, q *sqlcdb.Queries, opts FundamentalsSyncOptions) (FundamentalsSyncSummary, error)
 
-// CLIOptions carries injectable dependencies for RunCLI (tests).
 type CLIOptions struct {
 	Stdout               io.Writer
 	Stderr               io.Writer
@@ -65,18 +38,6 @@ type CLIOptions struct {
 	LiveQuotesSync       func(ctx context.Context, mgr *db.DBManager, opts LiveQuotesSyncOptions) (LiveQuotesSyncSummary, error)
 }
 
-func summaryToMap(v any) map[string]any {
-	raw, err := json.Marshal(v)
-	if err != nil {
-		return map[string]any{"status": "succeeded"}
-	}
-	var m map[string]any
-	if err := json.Unmarshal(raw, &m); err != nil || m == nil {
-		return map[string]any{"status": "succeeded"}
-	}
-	return m
-}
-
 func (o *CLIOptions) resolve() {
 	if o.Stdout == nil {
 		o.Stdout = os.Stdout
@@ -90,21 +51,16 @@ func (o *CLIOptions) resolve() {
 		yfCmd := o.YfinanceCmd
 		nowFn := o.Now
 		o.PricesSync = func(ctx context.Context, dbh *sql.DB, q *sqlcdb.Queries, active *ActiveRun, baseRows int64) (map[string]any, int64, error) {
-			cmd := yfCmd
-			if strings.TrimSpace(cmd) == "" {
-				cmd = YFinanceCmdFromEnv()
-			}
 			opts := MarketSyncOptions{
 				ActiveRun:          active,
 				BaseRowsWritten:    baseRows,
 				StooqFetcher:       stooqFetcher,
 				YFinanceFetcher:    yfFetcher,
-				YfinanceCmd:        cmd,
+				YfinanceCmd:        resolveYFinanceCmd(yfCmd),
 				MinRequestInterval: DefaultMarketRequestInterval,
 				Max429Retries:      DefaultMarket429Retries,
 				Backoff429:         DefaultMarket429Backoff,
 			}
-			// Injected fetchers (tests) keep runs fast: no polite spacing.
 			if yfFetcher != nil || stooqFetcher != nil {
 				opts.MinRequestInterval = 0
 			}
@@ -141,7 +97,7 @@ func (o *CLIOptions) resolve() {
 					writeWarnLine(stderr, msg, args...)
 				}
 			}
-			if opts.Fetcher == nil && strings.TrimSpace(opts.YfinanceCmd) == "" && YFinanceCmdFromEnv() == "" {
+			if opts.Fetcher == nil && resolveYFinanceCmd(opts.YfinanceCmd) == "" {
 				return FundamentalsSyncSummary{}, nil
 			}
 			return SyncFundamentals(ctx, q, opts)
@@ -149,191 +105,6 @@ func (o *CLIOptions) resolve() {
 	}
 }
 
-func writeWarnLine(w io.Writer, msg string, args ...any) {
-	parts := make([]string, 0, len(args)+1)
-	parts = append(parts, msg)
-	for i := 0; i+1 < len(args); i += 2 {
-		parts = append(parts, fmt.Sprintf("%v=%v", args[i], args[i+1]))
-	}
-	if len(args)%2 == 1 {
-		parts = append(parts, fmt.Sprintf("%v", args[len(args)-1]))
-	}
-	_, _ = fmt.Fprintf(w, "warning: %s\n", strings.Join(parts, " "))
-}
-
-type currencyList []string
-
-func (c *currencyList) String() string { return strings.Join(*c, ",") }
-func (c *currencyList) Set(v string) error {
-	code, err := NormalizeCurrency(v)
-	if err != nil {
-		return err
-	}
-	*c = append(*c, code)
-	return nil
-}
-
-type triggerValue struct{ val string }
-
-func (t *triggerValue) String() string { return t.val }
-func (t *triggerValue) Set(v string) error {
-	normalized := strings.ToLower(strings.TrimSpace(v))
-	mapped, ok := triggerSourceMap[normalized]
-	if !ok {
-		choices := make([]string, 0, len(triggerSourceMap))
-		for k := range triggerSourceMap {
-			choices = append(choices, k)
-		}
-		sort.Strings(choices)
-		return fmt.Errorf("invalid trigger source '%s' (choose from: %s)", v, strings.Join(choices, ", "))
-	}
-	t.val = mapped
-	return nil
-}
-
-type dateValue struct{ val string }
-
-func (d *dateValue) String() string { return d.val }
-func (d *dateValue) Set(v string) error {
-	trimmed := strings.TrimSpace(v)
-	if _, err := parseDate(trimmed); err != nil {
-		return fmt.Errorf("invalid ISO date '%s' (expected YYYY-MM-DD)", v)
-	}
-	d.val = trimmed
-	return nil
-}
-
-type yearMonthValue struct{ val string }
-
-func (y *yearMonthValue) String() string { return y.val }
-func (y *yearMonthValue) Set(v string) error {
-	ym, err := ParseYearMonth(v)
-	if err != nil {
-		return err
-	}
-	y.val = ym.String()
-	return nil
-}
-
-type etlArgs struct {
-	dbPath             string
-	triggerSource      string
-	command            string
-	currencies         currencyList
-	startDate          dateValue
-	endDate            dateValue
-	startMonth         yearMonthValue
-	endMonth           yearMonthValue
-	force              bool
-	marketHoursOnly    bool
-	marketHoursOnlySet bool
-}
-
-const etlUsage = `Usage: pingfin etl [--db PATH] [--trigger-source cli|ui|scheduled] <sync|fx|cpi|prices|quotes> [options]
-
-Run market-data ETL jobs (FX rates, GUS CPI, and instrument prices)
-
-Commands:
-  sync     Run all market-data ETL sources (FX rates, GUS CPI, instrument prices, and fundamentals)
-  fx       Fetch end-of-day NBP exchange rates
-  cpi      Fetch monthly Polish YoY CPI readings from GUS DBW
-  prices   Fetch end-of-day instrument prices, dividends, and splits (with fundamentals)
-  quotes   Fetch intraday quotes for open positions only (STOOQ / yfinance)
-
-Options:
-  --db PATH                 Path to the SQLite database file (defaults to PINGFIN_DB_PATH or pingfin.db)
-  --trigger-source SOURCE   Trigger origin recorded in etl_runs: cli, ui, or scheduled (default: cli)
-  --currency CODE           NBP Table A currency code (repeatable; defaults to DB + USD/EUR/GBP/CHF) [fx, sync]
-  --start-date DATE         Optional backfill start date (YYYY-MM-DD) [fx, sync, cpi]
-  --end-date DATE           Optional backfill end date (YYYY-MM-DD, defaults to today) [fx, sync, cpi]
-  --start-month YYYY-MM     Optional CPI backfill start month (YYYY-MM) [cpi]
-  --end-month YYYY-MM       Optional CPI backfill end month (YYYY-MM, defaults to current month) [cpi]
-  --force                   Bypass the 24h fundamentals staleness gate [prices, sync]
-  --market-hours-only       Skip polling outside exchange hours (default: from settings) [quotes]
-`
-
-// parseETLArgs mirrors the Python argparse layout: shared --db /
-// --trigger-source options are accepted both before and after the
-// subcommand (subcommand values win).
-func parseETLArgs(args []string, stderr io.Writer) (etlArgs, int) {
-	var out etlArgs
-	root := flag.NewFlagSet("etl", flag.ContinueOnError)
-	root.SetOutput(stderr)
-	root.Usage = func() { _, _ = fmt.Fprint(stderr, etlUsage) }
-	rootDB := root.String("db", "", "")
-	rootTrigger := &triggerValue{val: TriggerCLI}
-	root.Var(rootTrigger, "trigger-source", "")
-	if err := root.Parse(args); err != nil {
-		if err == flag.ErrHelp {
-			return out, 0
-		}
-		return out, 2
-	}
-	rest := root.Args()
-	if len(rest) == 0 {
-		_, _ = fmt.Fprint(stderr, etlUsage)
-		return out, 2
-	}
-	command := rest[0]
-	if _, ok := commandToJobType[command]; !ok {
-		_, _ = fmt.Fprintf(stderr, "pingfin etl: unknown command %q\n", command)
-		_, _ = fmt.Fprint(stderr, etlUsage)
-		return out, 2
-	}
-	out.command = command
-	out.dbPath = *rootDB
-	out.triggerSource = rootTrigger.val
-
-	sub := flag.NewFlagSet("etl "+command, flag.ContinueOnError)
-	sub.SetOutput(stderr)
-	sub.Usage = func() { _, _ = fmt.Fprint(stderr, etlUsage) }
-	subDB := sub.String("db", "", "")
-	subTrigger := &triggerValue{val: ""}
-	sub.Var(subTrigger, "trigger-source", "")
-	if command == "sync" || command == "fx" {
-		sub.Var(&out.currencies, "currency", "")
-		sub.Var(&out.startDate, "start-date", "")
-		sub.Var(&out.endDate, "end-date", "")
-	}
-	if command == "cpi" {
-		sub.Var(&out.startMonth, "start-month", "")
-		sub.Var(&out.endMonth, "end-month", "")
-		sub.Var(&out.startDate, "start-date", "")
-		sub.Var(&out.endDate, "end-date", "")
-	}
-	if command == "prices" || command == "sync" {
-		sub.BoolVar(&out.force, "force", false, "")
-	}
-	if command == "quotes" {
-		sub.BoolVar(&out.marketHoursOnly, "market-hours-only", true, "")
-	}
-	if err := sub.Parse(rest[1:]); err != nil {
-		if err == flag.ErrHelp {
-			return out, 0
-		}
-		return out, 2
-	}
-	if len(sub.Args()) > 0 {
-		_, _ = fmt.Fprintf(stderr, "pingfin etl %s: unexpected argument %q\n", command, sub.Arg(0))
-		return out, 2
-	}
-	// Subcommand-level flags override root-level ones when explicitly set.
-	set := map[string]bool{}
-	sub.Visit(func(f *flag.Flag) { set[f.Name] = true })
-	if set["db"] {
-		out.dbPath = *subDB
-	}
-	if set["trigger-source"] {
-		out.triggerSource = subTrigger.val
-	}
-	if command == "quotes" {
-		out.marketHoursOnlySet = set["market-hours-only"]
-	}
-	return out, -1
-}
-
-// ensureETLSchema applies the embedded schema when etl_runs is missing or
-// lacks the 'CPI' check (Python _ensure_etl_schema).
 func ensureETLSchema(ctx context.Context, mgr *db.DBManager) error {
 	var ddl sql.NullString
 	err := mgr.DB().QueryRowContext(ctx,
@@ -349,8 +120,6 @@ func ensureETLSchema(ctx context.Context, mgr *db.DBManager) error {
 	return err
 }
 
-// RunCLI executes `pingfin etl ...` and returns the process exit code
-// (0 success, 1 lock busy or source errors, 2 usage errors).
 func RunCLI(args []string, opts CLIOptions) int {
 	opts.resolve()
 	parsed, code := parseETLArgs(args, opts.Stderr)
@@ -360,7 +129,6 @@ func RunCLI(args []string, opts CLIOptions) int {
 	return runETLCommand(parsed, opts)
 }
 
-// RunETLArgs is RunCLI without injected fetchers (production entry).
 func RunETLArgs(args []string) int {
 	return RunCLI(args, CLIOptions{})
 }
@@ -409,7 +177,7 @@ func runETLCommand(a etlArgs, opts CLIOptions) int {
 	for _, source := range jobTypeSources[jobType] {
 		switch source {
 		case "NBP":
-			_ = active.UpdateProgress(ctx, strPtr("nbp_fx"), &totalRows)
+			_ = active.UpdateProgress(ctx, sqlutil.StrPtr("nbp_fx"), &totalRows)
 			base := totalRows
 			currencies := a.currencies
 			if len(currencies) == 0 {
@@ -428,7 +196,7 @@ func runETLCommand(a etlArgs, opts CLIOptions) int {
 				Now:       now,
 				OnProgress: func(_ string, written int64) {
 					rows := base + written
-					_ = active.UpdateProgress(ctx, strPtr("nbp_fx"), &rows)
+					_ = active.UpdateProgress(ctx, sqlutil.StrPtr("nbp_fx"), &rows)
 				},
 			})
 			if serr != nil {
@@ -441,7 +209,7 @@ func runETLCommand(a etlArgs, opts CLIOptions) int {
 				sourceErrors = append(sourceErrors, fmt.Sprintf("nbp_fx (%s)", formatErrMap(nbpSummary.Errors)))
 			}
 		case "CPI":
-			_ = active.UpdateProgress(ctx, strPtr("gus_cpi"), &totalRows)
+			_ = active.UpdateProgress(ctx, sqlutil.StrPtr("gus_cpi"), &totalRows)
 			base := totalRows
 			cpiSummary, serr := SyncGUSCPI(ctx, q, CPISyncOptions{
 				StartDate:  a.startDate.val,
@@ -453,7 +221,7 @@ func runETLCommand(a etlArgs, opts CLIOptions) int {
 				Now:        now,
 				OnProgress: func(_ string, written int64) {
 					rows := base + written
-					_ = active.UpdateProgress(ctx, strPtr("gus_cpi"), &rows)
+					_ = active.UpdateProgress(ctx, sqlutil.StrPtr("gus_cpi"), &rows)
 				},
 			})
 			if serr != nil {
@@ -466,7 +234,7 @@ func runETLCommand(a etlArgs, opts CLIOptions) int {
 				sourceErrors = append(sourceErrors, fmt.Sprintf("gus_cpi (%s)", formatErrMap(cpiSummary.Errors)))
 			}
 		case "PRICES":
-			_ = active.UpdateProgress(ctx, strPtr(source), &totalRows)
+			_ = active.UpdateProgress(ctx, sqlutil.StrPtr(source), &totalRows)
 			priceSummary, written, perr := opts.PricesSync(ctx, mgr.DB(), q, active, totalRows)
 			if perr != nil {
 				_, _ = fmt.Fprintf(opts.Stderr, "pingfin etl %s: %v\n", a.command, perr)
@@ -475,7 +243,7 @@ func runETLCommand(a etlArgs, opts CLIOptions) int {
 			totalRows += written
 			summary[source] = priceSummary
 		case "FUNDAMENTALS":
-			_ = active.UpdateProgress(ctx, strPtr(source), &totalRows)
+			_ = active.UpdateProgress(ctx, sqlutil.StrPtr(source), &totalRows)
 			fundSummary, ferr := opts.FundamentalsSync(ctx, q, FundamentalsSyncOptions{
 				Force:           a.force,
 				Now:             opts.Now,
@@ -483,7 +251,7 @@ func runETLCommand(a etlArgs, opts CLIOptions) int {
 				BaseRowsWritten: totalRows,
 			})
 			totalRows += fundSummary.RowsWritten
-			_ = active.UpdateProgress(ctx, strPtr(source), &totalRows)
+			_ = active.UpdateProgress(ctx, sqlutil.StrPtr(source), &totalRows)
 			if ferr != nil {
 				_, _ = fmt.Fprintf(opts.Stderr, "pingfin etl %s: warning: fundamentals sync: %v\n", a.command, ferr)
 				failedSummary := summaryToMap(fundSummary)
@@ -597,19 +365,4 @@ func runQuotesCommand(ctx context.Context, a etlArgs, opts CLIOptions, cfg confi
 		dbPath, active.Run.ID, summary.RowsWritten, summary.InstrumentsTotal, summary.InstrumentsFetched,
 		summary.SkippedMarketClosed, summary.MarketClosed, len(summary.Errors))
 	return 0
-}
-
-func strPtr(s string) *string { return &s }
-
-func formatErrMap(errs map[string]string) string {
-	keys := make([]string, 0, len(errs))
-	for k := range errs {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
-	parts := make([]string, 0, len(keys))
-	for _, k := range keys {
-		parts = append(parts, fmt.Sprintf("%s: %s", k, errs[k]))
-	}
-	return strings.Join(parts, "; ")
 }

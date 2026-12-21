@@ -1,9 +1,3 @@
-// Package testxlsx builds minimal .xlsx workbooks with archive/zip for
-// tests, replacing the former excelize-based fixtures. It is imported
-// only by _test.go files, so it never links into the production binary.
-//
-// API mirrors the small excelize subset the tests used: NewFile (here
-// New), SetSheetName, NewSheet, SetCellValue, WriteToBuffer.
 package testxlsx
 
 import (
@@ -19,19 +13,16 @@ import (
 	"github.com/shopspring/decimal"
 )
 
-// Workbook is an in-memory workbook under construction.
 type Workbook struct {
 	sheets []*sheet
 	byName map[string]*sheet
 }
 
 type sheet struct {
-	name string
-	// cells[row][col] = value (1-based)
+	name  string
 	cells map[[2]int]any
 }
 
-// New creates a workbook with one sheet named "Sheet1" (like excelize).
 func New() *Workbook {
 	w := &Workbook{byName: map[string]*sheet{}}
 	s := &sheet{name: "Sheet1", cells: map[[2]int]any{}}
@@ -40,7 +31,6 @@ func New() *Workbook {
 	return w
 }
 
-// SetSheetName renames a sheet.
 func (w *Workbook) SetSheetName(oldName, newName string) error {
 	s, ok := w.byName[oldName]
 	if !ok {
@@ -52,7 +42,6 @@ func (w *Workbook) SetSheetName(oldName, newName string) error {
 	return nil
 }
 
-// NewSheet adds a sheet.
 func (w *Workbook) NewSheet(name string) (int, error) {
 	if _, ok := w.byName[name]; ok {
 		return 0, fmt.Errorf("sheet %q already exists", name)
@@ -63,12 +52,8 @@ func (w *Workbook) NewSheet(name string) (int, error) {
 	return len(w.sheets), nil
 }
 
-// Close is a no-op kept for drop-in compatibility with excelize's API.
 func (w *Workbook) Close() error { return nil }
 
-// SetCellValue sets a cell by A1 reference ("B6") in the named sheet.
-// Supported values: string, bool, time.Time (date-styled serial),
-// float64/float32, ints, decimal.Decimal, nil (ignored).
 func (w *Workbook) SetCellValue(sheetName, ref string, value any) error {
 	s, ok := w.byName[sheetName]
 	if !ok {
@@ -103,8 +88,6 @@ func parseRef(ref string) (col, row int, err error) {
 	return col, row, nil
 }
 
-// ColumnLetter converts a 1-based column number to letters (like
-// excelize.ColumnNumberToName).
 func ColumnLetter(n int) string {
 	s := ""
 	for n > 0 {
@@ -117,9 +100,6 @@ func ColumnLetter(n int) string {
 
 const xmlHeader = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` + "\n"
 
-// WriteToBuffer serializes the workbook as an .xlsx zip archive.
-// Strings go to sharedStrings.xml; time.Time cells become date-styled
-// numeric serials (style index 1, custom format yyyy-mm-dd hh:mm:ss).
 func (w *Workbook) WriteToBuffer() (*bytes.Buffer, error) {
 	sharedIndex := map[string]int{}
 	var shared []string
@@ -132,7 +112,6 @@ func (w *Workbook) WriteToBuffer() (*bytes.Buffer, error) {
 		shared = append(shared, s)
 		return idx
 	}
-	// Pre-register strings in deterministic (sheet,row,col) order.
 	for _, s := range w.sheets {
 		for _, rc := range s.sortedCells() {
 			if str, ok := s.cells[rc].(string); ok {
@@ -152,7 +131,6 @@ func (w *Workbook) WriteToBuffer() (*bytes.Buffer, error) {
 		return err
 	}
 
-	// [Content_Types].xml
 	var ct strings.Builder
 	ct.WriteString(xmlHeader)
 	ct.WriteString(`<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">`)
@@ -169,14 +147,12 @@ func (w *Workbook) WriteToBuffer() (*bytes.Buffer, error) {
 		return nil, err
 	}
 
-	// _rels/.rels
 	if err := write("_rels/.rels", xmlHeader+`<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">`+
 		`<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>`+
 		`</Relationships>`); err != nil {
 		return nil, err
 	}
 
-	// xl/workbook.xml
 	var wb strings.Builder
 	wb.WriteString(xmlHeader)
 	wb.WriteString(`<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">`)
@@ -189,7 +165,6 @@ func (w *Workbook) WriteToBuffer() (*bytes.Buffer, error) {
 		return nil, err
 	}
 
-	// xl/_rels/workbook.xml.rels
 	var rels strings.Builder
 	rels.WriteString(xmlHeader)
 	rels.WriteString(`<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">`)
@@ -203,7 +178,6 @@ func (w *Workbook) WriteToBuffer() (*bytes.Buffer, error) {
 		return nil, err
 	}
 
-	// xl/sharedStrings.xml
 	var ss strings.Builder
 	ss.WriteString(xmlHeader)
 	fmt.Fprintf(&ss, `<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" count="%d" uniqueCount="%d">`, len(shared), len(shared))
@@ -215,7 +189,6 @@ func (w *Workbook) WriteToBuffer() (*bytes.Buffer, error) {
 		return nil, err
 	}
 
-	// xl/styles.xml: xf 0 = General, xf 1 = custom date format (id 164).
 	if err := write("xl/styles.xml", xmlHeader+
 		`<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">`+
 		`<numFmts count="1"><numFmt numFmtId="164" formatCode="yyyy-mm-dd hh:mm:ss"/></numFmts>`+
@@ -226,7 +199,6 @@ func (w *Workbook) WriteToBuffer() (*bytes.Buffer, error) {
 		return nil, err
 	}
 
-	// xl/worksheets/sheetN.xml
 	for i, s := range w.sheets {
 		if err := write(fmt.Sprintf("xl/worksheets/sheet%d.xml", i+1), s.xml(sharedIndex)); err != nil {
 			return nil, err
@@ -252,7 +224,6 @@ func (s *sheet) sortedCells() [][2]int {
 	return rcs
 }
 
-// dateSerial converts a time to an Excel 1900-system serial.
 func dateSerial(t time.Time) float64 {
 	epoch := time.Date(1899, 12, 30, 0, 0, 0, 0, time.UTC)
 	return t.Sub(epoch).Hours() / 24
@@ -326,8 +297,6 @@ func xmlEscape(s string) string {
 }
 
 func xmlEscapeAttr(s string) string {
-	// Attribute values here are sheet names; escape the characters that
-	// would break out of a double-quoted attribute.
 	r := strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;", `"`, "&quot;")
 	return r.Replace(s)
 }

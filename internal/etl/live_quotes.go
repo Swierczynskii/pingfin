@@ -1,36 +1,34 @@
 package etl
 
-import "os"
+import "pingfin/internal/filelock"
 
 func LiveQuoteLockPath(dbPath string) string {
 	return dbPath + ".quotes.lock"
 }
 
 func IsLiveQuoteLockHeld(dbPath string) bool {
-	return isFlockHeld(LiveQuoteLockPath(dbPath))
+	return filelock.IsHeld(LiveQuoteLockPath(dbPath))
 }
 
 type QuoteLock struct {
 	LockPath string
-	file     *os.File
+	lock     *filelock.Lock
 }
 
 func NewQuoteLock(dbPath string) *QuoteLock {
-	return &QuoteLock{LockPath: LiveQuoteLockPath(dbPath)}
+	lockPath := LiveQuoteLockPath(dbPath)
+	return &QuoteLock{LockPath: lockPath, lock: filelock.New(lockPath)}
 }
 
 func (l *QuoteLock) TryAcquire() (bool, error) {
-	if l.file != nil {
-		return true, nil
+	if l.lock == nil {
+		l.lock = filelock.New(l.LockPath)
 	}
-	f, ok, err := tryAcquireFlock(l.LockPath)
-	if err != nil || !ok {
-		return false, err
-	}
-	l.file = f
-	return true, nil
+	return l.lock.TryAcquire()
 }
 
 func (l *QuoteLock) Release() {
-	releaseFlock(&l.file)
+	if l.lock != nil {
+		l.lock.Release()
+	}
 }

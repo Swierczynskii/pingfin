@@ -22,7 +22,7 @@ func TestSingleFlightFlockRejectsConcurrentAcquisition(t *testing.T) {
 		t.Fatalf("acquire first: %v", err)
 	}
 	defer first.Release()
-	if first.file == nil {
+	if !first.acquired {
 		t.Fatal("first lock should be acquired")
 	}
 	if !IsEtlLockHeld(path) {
@@ -35,7 +35,7 @@ func TestSingleFlightFlockRejectsConcurrentAcquisition(t *testing.T) {
 	if !errors.As(err, &already) {
 		t.Fatalf("second acquire error = %v, want AlreadyRunningError", err)
 	}
-	if second.file != nil {
+	if second.acquired {
 		t.Fatal("second lock must not be acquired")
 	}
 
@@ -136,7 +136,6 @@ func TestProgressUpdatesAndCompletionLifecycle(t *testing.T) {
 	if err := active.Finish(ctx, RunSucceeded, FinishOptions{RowsWritten: &finalRows, Summary: summary}); err != nil {
 		t.Fatalf("Finish: %v", err)
 	}
-	// Finish is idempotent.
 	if err := active.Finish(ctx, RunFailed, FinishOptions{}); err != nil {
 		t.Fatalf("second Finish: %v", err)
 	}

@@ -72,7 +72,6 @@ func TestCLIFxUpdatesEtlRunsAndPersistsRates(t *testing.T) {
 		t.Fatalf("per_currency = %v", perCurrency)
 	}
 
-	// Global flags before the subcommand also work (argparse layout).
 	code, _, _ = runCLI(t, []string{
 		"--db", path, "--trigger-source", "ui", "fx",
 		"--currency", "USD", "--start-date", "2025-03-01", "--end-date", "2025-03-05",
@@ -119,7 +118,6 @@ func TestCLIFxPartialErrorReturnsNonzero(t *testing.T) {
 	if nbp == nil || nbp["status"] != "partial" {
 		t.Fatalf("summary = %v", summary)
 	}
-	// USD rate still persisted.
 	if _, err := GetLatestStatusForPath(context.Background(), path); err != nil {
 		t.Fatal(err)
 	}
@@ -141,29 +139,18 @@ func TestCLICpiAndSync(t *testing.T) {
 		t.Fatalf("latest after cpi = %+v", status.LatestRun)
 	}
 
-	// sync runs NBP + CPI + PRICES (stub until pin-hyva).
 	code, _, stderr = runCLI(t, []string{
 		"sync", "--db", path, "--currency", "USD",
 		"--start-date", "2025-03-01", "--end-date", "2025-03-05",
 		"--start-month", "2025-04", "--end-month", "2025-04",
 	}, CLIOptions{CPIFetcher: cpiFetcher})
-	// sync's cpi subcommand options don't include months on fx parser;
-	// the sync parser accepts NBP options only (like Python), so
-	// --start-month is a usage error there. Verify fx-style sync instead:
 	if code != 2 {
-		// If accepted, fall through to the plain sync assertion below.
 		t.Logf("sync with months exit=%d stderr=%q", code, stderr)
 	}
 	code, stdout, stderr = runCLI(t, []string{
 		"sync", "--db", path, "--currency", "USD",
 		"--start-date", "2025-03-03", "--end-date", "2025-03-04",
-	}, CLIOptions{CPIFetcher: cpiFetcher}) // CPI inside sync will use its default range derived from the
-	// bond/tx history (2020-01..today) with this fetcher returning
-	// the same row for every month -- too broad. Constrain by
-	// injecting a fetcher that only answers 2025 months and 404s
-	// the rest, which still requests many months. Instead use
-	// dates: sync shares --start-date/--end-date with CPI via
-	// CPISyncOptions, so the CPI range collapses to 2025-03.
+	}, CLIOptions{CPIFetcher: cpiFetcher})
 
 	if code != 0 {
 		t.Fatalf("sync exit = %d stdout=%q stderr=%q", code, stdout, stderr)
@@ -236,7 +223,6 @@ func TestCLIFlagParsing(t *testing.T) {
 			t.Errorf("%s: exit = %d want 2", c.name, code)
 		}
 	}
-	// --help exits 0.
 	code, _, _ := runCLI(t, []string{"--help"}, CLIOptions{})
 	if code != 0 {
 		t.Errorf("help exit = %d want 0", code)

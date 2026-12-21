@@ -11,34 +11,26 @@ import (
 	"time"
 )
 
-// Fetcher abstracts the HTTP layer so tests run offline against injected
-// fakes / httptest.Server. Returning (nil, nil) signals HTTP 404 (no data
-// published for the range), mirroring the Python HttpFetcher protocol.
 type Fetcher interface {
 	Fetch(ctx context.Context, url string) ([]byte, error)
 }
 
-// FetcherFunc adapts a plain function to Fetcher.
 type FetcherFunc func(ctx context.Context, url string) ([]byte, error)
 
-// Fetch implements Fetcher.
 func (f FetcherFunc) Fetch(ctx context.Context, url string) ([]byte, error) {
 	return f(ctx, url)
 }
 
-// FetchError is a source HTTP/network failure carrying the status code when
-// known (Python NbpFetchError / GusCpiFetchError).
 type FetchError struct {
-	Source     string // "NBP" or "GUS DBW"
+	Source     string
 	URL        string
-	StatusCode int // 0 when not an HTTP status failure
+	StatusCode int
 	Err        error
 }
 
 func (e *FetchError) Error() string { return e.Err.Error() }
 func (e *FetchError) Unwrap() error { return e.Err }
 
-// StatusCodeOf returns the HTTP status carried by err, or 0.
 func StatusCodeOf(err error) int {
 	var fe *FetchError
 	if errors.As(err, &fe) {
@@ -47,9 +39,6 @@ func StatusCodeOf(err error) int {
 	return 0
 }
 
-// HTTPFetcher is the production Fetcher: bounded timeout, Python-identical
-// headers, 404 -> (nil, nil), and optional retries on transient failures
-// (GUS DBW: 429/5xx + network errors; NBP: no retries).
 type HTTPFetcher struct {
 	Source     string
 	Client     *http.Client
@@ -63,12 +52,10 @@ const (
 	defaultRetryBackoff = time.Second
 )
 
-// NewNBPHTTPFetcher returns the NBP fetcher (no retries, like Python).
 func NewNBPHTTPFetcher() *HTTPFetcher {
 	return &HTTPFetcher{Source: "NBP", Client: &http.Client{Timeout: defaultHTTPTimeout}}
 }
 
-// NewGUSHTTPFetcher returns the GUS DBW fetcher (2 retries, like Python).
 func NewGUSHTTPFetcher() *HTTPFetcher {
 	return &HTTPFetcher{
 		Source:     "GUS DBW",
@@ -105,10 +92,9 @@ func retryDelay(attempt int, base time.Duration, retryAfter string) time.Duratio
 			return d
 		}
 	}
-	return base << attempt // base * 2^attempt
+	return base << attempt
 }
 
-// Fetch GETs url. HTTP 404 yields (nil, nil).
 func (f *HTTPFetcher) Fetch(ctx context.Context, url string) ([]byte, error) {
 	client := f.Client
 	if client == nil {

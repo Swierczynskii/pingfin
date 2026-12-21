@@ -2,7 +2,6 @@ package etl
 
 import (
 	"context"
-	"encoding/csv"
 	"errors"
 	"fmt"
 	"io"
@@ -10,15 +9,14 @@ import (
 	"net/url"
 	"strings"
 	"time"
+
+	"pingfin/internal/timeutil"
 )
 
-// DefaultStooqBaseURL mirrors DEFAULT_STOOQ_BASE_URL (app_settings.py).
 const DefaultStooqBaseURL = "https://stooq.com/q/d/l/?s={symbol}&i=d"
 
-// DefaultStooqTimeout is the per-request Stooq timeout (Python default 15s).
 const DefaultStooqTimeout = 15 * time.Second
 
-// DefaultStooq429Retries bounds HTTP 429 retries in StooqProvider.
 const DefaultStooq429Retries = 2
 
 var stooqMICwhoSuffixes = map[string]string{
@@ -48,15 +46,13 @@ var stooqColumnAliases = map[string][]string{
 	"volume": {"volume", "wolumen"},
 }
 
-// StooqFetchError is a Stooq fetch/parse failure (StooqFetchError).
 type StooqFetchError struct {
 	Msg        string
-	StatusCode int // 0 when not an HTTP status failure
+	StatusCode int
 }
 
 func (e *StooqFetchError) Error() string { return e.Msg }
 
-// StatusCodeOfAny extracts an HTTP status from known error types.
 func StatusCodeOfAny(err error) int {
 	var se *StooqFetchError
 	if errors.As(err, &se) && se.StatusCode != 0 {
@@ -69,7 +65,6 @@ func StatusCodeOfAny(err error) int {
 	return StatusCodeOf(err)
 }
 
-// StooqConfig is sourced from SQLite app_settings.
 type StooqConfig struct {
 	Enabled bool
 	BaseURL string
@@ -77,27 +72,21 @@ type StooqConfig struct {
 	Timeout time.Duration
 }
 
-// TextFetcher abstracts Stooq HTTP text fetching for offline tests
-// (StooqHttpFetcher protocol in Python).
 type TextFetcher interface {
 	FetchText(ctx context.Context, url string) (string, error)
 }
 
-// TextFetcherFunc adapts a function to TextFetcher.
 type TextFetcherFunc func(ctx context.Context, url string) (string, error)
 
-// FetchText implements TextFetcher.
 func (f TextFetcherFunc) FetchText(ctx context.Context, url string) (string, error) {
 	return f(ctx, url)
 }
 
-// HTTPTextFetcher is the production Stooq fetcher (stdlib HTTP).
 type HTTPTextFetcher struct {
 	Client  *http.Client
 	Timeout time.Duration
 }
 
-// FetchText GETs url with Stooq headers; non-2xx yields *StooqFetchError.
 func (f *HTTPTextFetcher) FetchText(ctx context.Context, rawURL string) (string, error) {
 	parsed, err := url.Parse(rawURL)
 	if err != nil {
@@ -151,7 +140,6 @@ func quoteKeep(s string, keep string) string {
 	return b.String()
 }
 
-// ResolveStooqSymbol resolves the Stooq symbol for an instrument.
 func ResolveStooqSymbol(instrument MarketInstrument) string {
 	if strings.TrimSpace(instrument.StooqSymbol) != "" {
 		return strings.ToLower(strings.TrimSpace(instrument.StooqSymbol))
@@ -175,7 +163,6 @@ func dateToken(iso string) string {
 	return strings.ReplaceAll(strings.TrimSpace(iso), "-", "")
 }
 
-// BuildStooqURL builds the Stooq download URL mirroring build_stooq_url.
 func BuildStooqURL(config StooqConfig, symbol, startDate, endDate string) (string, error) {
 	template := strings.TrimSpace(config.BaseURL)
 	if template == "" {
@@ -200,7 +187,6 @@ func BuildStooqURL(config StooqConfig, symbol, startDate, endDate string) (strin
 	if parsed.Scheme != "http" && parsed.Scheme != "https" {
 		return "", &StooqFetchError{Msg: fmt.Sprintf("Stooq base URL must use http or https (got %q)", parsed.Scheme)}
 	}
-	// Collect existing query keys (case-insensitive), preserving order.
 	var pairs [][2]string
 	existing := map[string]bool{}
 	if parsed.RawQuery != "" {
@@ -264,34 +250,10 @@ func scaleOptionalOHLC(raw string) *int64 {
 	return &scaled
 }
 
-// ParseStooqCSV parses Stooq CSV text into sorted PriceBars.
 func ParseStooqCSV(csvText, currency, startDate, endDate string) ([]PriceBar, error) {
-	stripped := strings.TrimSpace(csvText)
-	if stripped == "" {
-		return []PriceBar{}, nil
-	}
-	lowerBody := strings.ToLower(stripped)
-	if stooqEmptyMarkers[lowerBody] {
-		return []PriceBar{}, nil
-	}
-	for _, marker := range stooqRateLimitMarkers {
-		if strings.Contains(lowerBody, marker) {
-			first := stripped
-			if idx := strings.Index(first, "\n"); idx >= 0 {
-				first = first[:idx]
-			}
-			if len(first) > 120 {
-				first = first[:120]
-			}
-			return nil, &StooqFetchError{Msg: fmt.Sprintf("Stooq rate limit or access error: %s", first)}
-		}
-	}
-	reader := csv.NewReader(strings.NewReader(stripped))
-	reader.FieldsPerRecord = -1
-	reader.TrimLeadingSpace = true
-	records, err := reader.ReadAll()
+	records, err := parseStooqCSVRecords(csvText, "parse Stooq CSV")
 	if err != nil {
-		return nil, &StooqFetchError{Msg: fmt.Sprintf("parse Stooq CSV: %v", err)}
+		return nil, err
 	}
 	if len(records) == 0 {
 		return []PriceBar{}, nil
@@ -375,17 +337,15 @@ func ParseStooqCSV(csvText, currency, startDate, endDate string) ([]PriceBar, er
 	return sortedByKey(barsByDate), nil
 }
 
-// StooqProvider fetches normalized EOD prices from Stooq CSV downloads.
 type StooqProvider struct {
 	Config     StooqConfig
 	Fetcher    TextFetcher
-	MaxRetries int           // bounded retries on HTTP 429 (0 = default via NewStooqProvider)
-	Backoff    time.Duration // base backoff between 429 retries
+	MaxRetries int
+	Backoff    time.Duration
 	Sleep      func(ctx context.Context, d time.Duration) error
 	retriesSet bool
 }
 
-// NewStooqProvider builds a StooqProvider with bounded 429 retries.
 func NewStooqProvider(config StooqConfig, fetcher TextFetcher) *StooqProvider {
 	if config.BaseURL == "" {
 		config.BaseURL = DefaultStooqBaseURL
@@ -398,22 +358,8 @@ func NewStooqProvider(config StooqConfig, fetcher TextFetcher) *StooqProvider {
 		Fetcher:    fetcher,
 		MaxRetries: DefaultStooq429Retries,
 		Backoff:    time.Second,
-		Sleep:      sleepContext,
+		Sleep:      timeutil.SleepContext,
 		retriesSet: true,
-	}
-}
-
-func sleepContext(ctx context.Context, d time.Duration) error {
-	if d <= 0 {
-		return nil
-	}
-	t := time.NewTimer(d)
-	defer t.Stop()
-	select {
-	case <-ctx.Done():
-		return ctx.Err()
-	case <-t.C:
-		return nil
 	}
 }
 
@@ -426,32 +372,17 @@ func (p *StooqProvider) fetchTextWithRetries(ctx context.Context, urlStr string)
 	if !p.retriesSet && maxRetries == 0 {
 		maxRetries = DefaultStooq429Retries
 	}
-	backoff := p.Backoff
-	if backoff <= 0 {
-		backoff = time.Second
-	}
-	sleep := p.Sleep
-	if sleep == nil {
-		sleep = sleepContext
-	}
-	var csvText string
-	var err error
-	for attempt := 0; ; attempt++ {
-		csvText, err = fetcher.FetchText(ctx, urlStr)
-		if err == nil {
-			return csvText, nil
-		}
-		if StatusCodeOfAny(err) == http.StatusTooManyRequests && attempt < maxRetries {
-			if serr := sleep(ctx, backoff<<attempt); serr != nil {
-				return "", serr
-			}
-			continue
-		}
-		return "", err
-	}
+	return retryWithBackoff(
+		ctx,
+		maxRetries,
+		p.Backoff,
+		p.Sleep,
+		func(err error) bool { return StatusCodeOfAny(err) == http.StatusTooManyRequests },
+		nil,
+		func() (string, error) { return fetcher.FetchText(ctx, urlStr) },
+	)
 }
 
-// Fetch implements MarketProvider.
 func (p *StooqProvider) Fetch(ctx context.Context, instrument MarketInstrument, startDate, endDate string) (ProviderFetchResult, error) {
 	if !p.Config.Enabled {
 		return ProviderFetchResult{}, &StooqFetchError{Msg: "Stooq provider is disabled in app_settings"}

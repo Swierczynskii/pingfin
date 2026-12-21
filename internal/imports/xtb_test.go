@@ -48,9 +48,6 @@ func xtbDate(y int, m time.Month, d, hh, mm int) time.Time {
 	return time.Date(y, m, d, hh, mm, 0, 0, time.UTC)
 }
 
-// xtbBuildSyntheticWorkbook mirrors _build_synthetic_xtb_workbook in
-// tests/test_import_xtb.py. currency nil means Open Positions!D5 is "" when
-// the sheet is included.
 func xtbBuildSyntheticWorkbook(t *testing.T, accountNumber string, currency *string, includeOpen, includeClosed bool, cashRows [][]any, includeTotalFooter bool) []byte {
 	t.Helper()
 	f := testxlsx.New()
@@ -149,7 +146,6 @@ func xtbBuildSyntheticWorkbook(t *testing.T, accountNumber string, currency *str
 	return buf.Bytes()
 }
 
-// xtbDefaultCashRows mirrors default_rows in the Python builder.
 func xtbDefaultCashRows() [][]any {
 	return [][]any{
 		{"Correction", "Acme Corp", "ACME.US", "STOCK", xtbDate(2026, 11, 20, 12, 0), 0.02, "900000020", "corr Sec Fee adj ACME.US 20261119", "My Trades", "800000010"},
@@ -173,7 +169,6 @@ func xtbDefaultCashRows() [][]any {
 	}
 }
 
-// xtbGoldenWorkbook mirrors _xtb_payload in the retired golden exporter.
 func xtbGoldenWorkbook(t *testing.T) []byte {
 	t.Helper()
 	f := testxlsx.New()
@@ -260,7 +255,6 @@ func TestXTBGoldenMaster(t *testing.T) {
 			wantJSON, _ := json.MarshalIndent(want, "", "  ")
 			t.Errorf("row %d mismatch:\n got: %s\nwant: %s", i, gotJSON, wantJSON)
 		}
-		// import_hash verbatim is the critical golden invariant; flag explicitly.
 		if got["import_hash"] != want["import_hash"] {
 			t.Errorf("row %d import_hash = %v, want %v", i, got["import_hash"], want["import_hash"])
 		}
@@ -428,7 +422,6 @@ func TestXTBCurrencyFallbacksAndUnrecognizedTypeWarning(t *testing.T) {
 		t.Errorf("gbp row mic/ticker = %q/%q", parsedGBP.Rows[0].ExchangeMIC, parsedGBP.Rows[0].Ticker)
 	}
 
-	// Missing Cash Operations raises.
 	f := testxlsx.New()
 	buf, _ := f.WriteToBuffer()
 	_ = f.Close()
@@ -637,9 +630,6 @@ func TestXTBPreviewCommitAndIdempotentReimport(t *testing.T) {
 }
 
 func TestXTBReimportIntoPythonPopulatedDBInsertsZero(t *testing.T) {
-	// Simulate a Python-populated DB: copy the golden fixture.db and insert
-	// the golden XTB rows (external_id + import_hash exported by the Python
-	// prototype in testdata/golden/xtb.json) under a matching XTB account.
 	srcPath := filepath.Join("..", "..", "testdata", "golden", "fixture.db")
 	data, err := os.ReadFile(srcPath)
 	if err != nil {
@@ -721,7 +711,6 @@ func TestXTBReimportIntoPythonPopulatedDBInsertsZero(t *testing.T) {
 }
 
 func TestXTBHashMatchesPythonFormula(t *testing.T) {
-	// sha256("xtb|99900001|900000001|BUY|2025-02-10|ACME.US|500000000|200000000|-100000|USD")
 	got := xtbBuildImportHash("99900001", "900000001", "BUY", "2025-02-10", "ACME.US",
 		xtbMustDecimal(t, "5.00000000"), xtbMustDecimal(t, "200.000000"),
 		xtbMustDecimal(t, "-1000.00"), "USD")
@@ -729,7 +718,6 @@ func TestXTBHashMatchesPythonFormula(t *testing.T) {
 	if got != want {
 		t.Errorf("hash = %s, want %s (golden)", got, want)
 	}
-	// Scaled-int sanity via money package.
 	if money.DecimalToScaledInt(xtbMustDecimal(t, "5.00000000"), money.ScaleE8) != 500000000 {
 		t.Errorf("qty_e8 mismatch")
 	}
@@ -748,7 +736,6 @@ func TestXTBParserGuards(t *testing.T) {
 		t.Errorf("oversized err = %v", err)
 	}
 
-	// Zip-bomb: small compressed size, huge uncompressed size.
 	var buf bytes.Buffer
 	zw := zip.NewWriter(&buf)
 	w, err := zw.Create("xl/worksheets/sheet1.xml")
@@ -773,7 +760,6 @@ func TestXTBParserGuards(t *testing.T) {
 }
 
 func TestXTBHelpers(t *testing.T) {
-	// Suffix map spot checks across the full table.
 	cases := map[string][3]string{
 		"ACME.US":   {"ACME", "XNAS", "USD"},
 		"KETY.PL":   {"KETY", "XWAR", "PLN"},

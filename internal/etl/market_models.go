@@ -3,9 +3,6 @@ package etl
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
-	"math"
-	"strconv"
 	"strings"
 	"time"
 
@@ -13,27 +10,23 @@ import (
 
 	"pingfin/internal/db/sqlcdb"
 	"pingfin/internal/money"
+	"pingfin/internal/timeutil"
 )
 
 const (
-	MicrosScale    = int64(money.ScaleMicros)
-	RatioE6Scale   = int64(money.ScaleE6)
-	dateTimeLayout = "2006-01-02T15:04:05Z"
+	MicrosScale  = int64(money.ScaleMicros)
+	RatioE6Scale = int64(money.ScaleE6)
 )
 
-// MarketDataSource identifies the provider that produced a record.
 type MarketDataSource string
 
-// Provider sources.
 const (
 	SourceYFinance MarketDataSource = "YFINANCE"
 	SourceStooq    MarketDataSource = "STOOQ"
 )
 
-// PreferredProvider is the per-instrument provider preference.
 type PreferredProvider string
 
-// Provider preferences.
 const (
 	PreferredAuto     PreferredProvider = "AUTO"
 	PreferredYFinance PreferredProvider = "YFINANCE"
@@ -41,7 +34,6 @@ const (
 	PreferredManual   PreferredProvider = "MANUAL"
 )
 
-// MarketInstrument is the instrument metadata providers need.
 type MarketInstrument struct {
 	ID                int64             `json:"id"`
 	ExchangeMIC       string            `json:"exchange_mic"`
@@ -55,7 +47,6 @@ type MarketInstrument struct {
 	PreferredProvider PreferredProvider `json:"preferred_provider"`
 }
 
-// MarketInstrumentFromRow converts a sqlc Instrument row.
 func MarketInstrumentFromRow(row sqlcdb.Instrument) MarketInstrument {
 	pref := PreferredProvider(strings.ToUpper(strings.TrimSpace(row.PreferredProvider)))
 	if pref == "" {
@@ -86,7 +77,6 @@ func nullStringValue(v sql.NullString) string {
 	return ""
 }
 
-// PriceBar is a normalized EOD OHLCV bar matching market_prices.
 type PriceBar struct {
 	PriceDate   string           `json:"price_date"`
 	OpenMicros  *int64           `json:"open_micros,omitempty"`
@@ -98,7 +88,6 @@ type PriceBar struct {
 	Source      MarketDataSource `json:"source"`
 }
 
-// DividendEvent is a normalized cash dividend matching market_dividends.
 type DividendEvent struct {
 	ExDate       string           `json:"ex_date"`
 	AmountMicros int64            `json:"amount_micros"`
@@ -106,14 +95,12 @@ type DividendEvent struct {
 	Source       MarketDataSource `json:"source"`
 }
 
-// SplitEvent is a normalized stock split matching market_splits.
 type SplitEvent struct {
 	SplitDate string           `json:"split_date"`
 	RatioE6   int64            `json:"ratio_e6"`
 	Source    MarketDataSource `json:"source"`
 }
 
-// ProviderFetchResult bundles prices and corporate actions from a provider.
 type ProviderFetchResult struct {
 	Prices         []PriceBar      `json:"prices"`
 	Dividends      []DividendEvent `json:"dividends"`
@@ -121,49 +108,18 @@ type ProviderFetchResult struct {
 	ResolvedSymbol *string         `json:"resolved_symbol,omitempty"`
 }
 
-// IsEmpty reports whether no prices, dividends, or splits were returned.
 func (r ProviderFetchResult) IsEmpty() bool {
 	return len(r.Prices) == 0 && len(r.Dividends) == 0 && len(r.Splits) == 0
 }
 
-// MarketProvider is the common interface implemented by market providers.
 type MarketProvider interface {
 	Fetch(ctx context.Context, instrument MarketInstrument, startDate, endDate string) (ProviderFetchResult, error)
 }
 
-// ParseDecimalValue converts a numeric/string value to a finite decimal,
-// mirroring parse_decimal (None for missing/NaN/bool/null markers).
 func ParseDecimalValue(value any) (decimal.Decimal, bool) {
 	switch v := value.(type) {
-	case nil:
+	case nil, bool:
 		return decimal.Zero, false
-	case bool:
-		return decimal.Zero, false
-	case decimal.Decimal:
-		return v, true
-	case json.Number:
-		d, err := decimal.NewFromString(v.String())
-		if err != nil {
-			return decimal.Zero, false
-		}
-		return d, true
-	case float64:
-		if math.IsNaN(v) || math.IsInf(v, 0) {
-			return decimal.Zero, false
-		}
-		d, err := decimal.NewFromString(strconv.FormatFloat(v, 'f', -1, 64))
-		if err != nil {
-			return decimal.Zero, false
-		}
-		return d, true
-	case float32:
-		return ParseDecimalValue(float64(v))
-	case int:
-		return decimal.NewFromInt(int64(v)), true
-	case int64:
-		return decimal.NewFromInt(v), true
-	case int32:
-		return decimal.NewFromInt(int64(v)), true
 	case uint64:
 		return decimal.NewFromInt(int64(v)), true
 	case string:
@@ -178,7 +134,7 @@ func ParseDecimalValue(value any) (decimal.Decimal, bool) {
 		}
 		return d, true
 	default:
-		return decimal.Zero, false
+		return money.ParseDecimalAny(value)
 	}
 }
 
@@ -194,12 +150,10 @@ func DecimalToScaledInt(d decimal.Decimal, scale int64, allowZero bool) (int64, 
 	return scaled, true
 }
 
-// ScaleDecimalToMicros is DecimalToScaledInt at the micros scale.
 func ScaleDecimalToMicros(d decimal.Decimal, allowZero bool) (int64, bool) {
 	return DecimalToScaledInt(d, MicrosScale, allowZero)
 }
 
-// ParseOptionalVolume parses an optional non-negative volume.
 func ParseOptionalVolume(value any) *int64 {
 	dec, ok := ParseDecimalValue(value)
 	if !ok {
@@ -233,7 +187,6 @@ func dateInRange(isoDate, startDate, endDate string) bool {
 	return true
 }
 
-// extractISODate mirrors _extract_iso_date for string/date-like values.
 func extractISODate(raw any) (string, bool) {
 	switch v := raw.(type) {
 	case string:
@@ -246,7 +199,7 @@ func extractISODate(raw any) (string, bool) {
 		}
 		return cleaned, true
 	case time.Time:
-		return formatDate(v), true
+		return timeutil.FormatISODate(v), true
 	default:
 		return "", false
 	}

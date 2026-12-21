@@ -18,7 +18,7 @@ import (
 )
 
 type fakeYFFetcher struct {
-	responses map[string]any // RawYFinanceHistory | error
+	responses map[string]any
 	calls     [][3]string
 }
 
@@ -39,18 +39,16 @@ func (f *fakeYFFetcher) FetchHistory(_ context.Context, symbol, start, end strin
 }
 
 type fakeStooqFetcher struct {
-	responses map[string]any // string | error
+	responses map[string]any
 	urls      []string
 }
 
 func (f *fakeStooqFetcher) FetchText(_ context.Context, url string) (string, error) {
 	f.urls = append(f.urls, url)
-	// Deterministic: iterate tokens in sorted order via insertion-independent check.
 	keys := make([]string, 0, len(f.responses))
 	for k := range f.responses {
 		keys = append(keys, k)
 	}
-	// tokens are mutually exclusive in tests
 	for _, token := range keys {
 		if strings.Contains(url, token) {
 			switch v := f.responses[token].(type) {
@@ -133,7 +131,6 @@ func TestResolveSymbols(t *testing.T) {
 			t.Errorf("stooq %s/%s = %q want %q", c.mic, c.ticker, got, c.want)
 		}
 	}
-	// EU ETF candidates.
 	inst := MarketInstrument{ExchangeMIC: "XWAR", Ticker: "VUAA", ISIN: "IE00BFMXXD54", AssetClass: "ETF"}
 	cands := CandidateYFinanceSymbols(inst)
 	if len(cands) < 2 || cands[0] != "VUAA.WA" || cands[1] != "VUAA.L" {
@@ -223,7 +220,6 @@ func TestStooqURLAndCSVParser(t *testing.T) {
 		!strings.Contains(err.Error(), "rate limit") {
 		t.Errorf("rate limit err = %v", err)
 	}
-	// Polish headers.
 	bars2, err := ParseStooqCSV("Data,Otwarcie,Najwyzszy,Najnizszy,Zamkniecie,Wolumen\n2026-12-01,1,2,0.5,1.5,10\n", "PLN", "", "")
 	if err != nil || len(bars2) != 1 || bars2[0].CloseMicros != 1_500_000 {
 		t.Errorf("polish bars = %+v err=%v", bars2, err)
@@ -251,7 +247,6 @@ func TestStooqProviderHTTPServer(t *testing.T) {
 	if len(result.Prices) != 1 || result.Prices[0].CloseMicros != 184_750_000 {
 		t.Errorf("result = %+v", result.Prices)
 	}
-	// Disabled provider.
 	disabled := NewStooqProvider(StooqConfig{Enabled: false}, nil)
 	if _, err := disabled.Fetch(context.Background(), inst, "", ""); err == nil {
 		t.Errorf("disabled provider should error")
@@ -309,7 +304,6 @@ func TestYFinanceSubprocessFetcher(t *testing.T) {
 	if len(raw.Prices) != 1 || raw.Currency != "USD" {
 		t.Errorf("raw = %+v", raw)
 	}
-	// Provider over subprocess normalizes.
 	inst := MarketInstrument{ExchangeMIC: "XNAS", Ticker: "AAPL", Currency: "USD", AssetClass: "EQUITY"}
 	provider := &YFinanceProvider{Fetcher: fetcher}
 	result, err := provider.Fetch(context.Background(), inst, "", "")
@@ -319,12 +313,10 @@ func TestYFinanceSubprocessFetcher(t *testing.T) {
 	if len(result.Prices) != 1 || result.Prices[0].CloseMicros != 10_500_000 || len(result.Dividends) != 1 {
 		t.Errorf("result = %+v", result)
 	}
-	// Failing subprocess surfaces stderr, bounded.
 	if _, err := fetcher.FetchHistory(context.Background(), "FAIL", "", ""); err == nil ||
 		!strings.Contains(err.Error(), "boom") {
 		t.Errorf("fail err = %v", err)
 	}
-	// Unset command => clear error + unavailable.
 	empty := &SubprocessYFinanceFetcher{}
 	if empty.Available() {
 		t.Errorf("empty cmd should be unavailable")
@@ -608,7 +600,6 @@ func TestResolveProviderChainModes(t *testing.T) {
 	if chain := ResolveProviderChain(manual, db.MarketDataSettings{}, true); len(chain) != 0 {
 		t.Errorf("manual chain = %v", chain)
 	}
-	// Explicit overrides are always honored, independent of the global mode.
 	stooqOverride := MarketInstrument{PreferredProvider: PreferredStooq}
 	if chain := ResolveProviderChain(stooqOverride, db.MarketDataSettings{MarketDataProvider: db.ProviderYfinance}, false); len(chain) != 1 || chain[0] != SourceStooq {
 		t.Errorf("stooq override chain = %v", chain)
@@ -629,7 +620,6 @@ func TestSyncPreferredStooqOverrideWithYfinanceMode(t *testing.T) {
 	autoID := insertInstrument(t, mgr, "XNAS", "AAPL", "Apple Inc.", "USD")
 	for _, kv := range [][2]string{
 		{"market_data_provider", db.ProviderYfinance},
-		// Contradictory legacy row: provider mode must win.
 		{"stooq_enabled", "0"},
 		{"stooq_base_url", "https://stooq.test/q/d/l/?s={symbol}&i=d"},
 		{"reporting_currency", "PLN"},
