@@ -512,6 +512,54 @@ func computeReportFromData(ctx context.Context, q *sqlcdb.Queries, d *reportData
 			}
 			return groups[i].Label < groups[j].Label
 		})
+
+	case GroupByAssetClass:
+		perClass := map[string][]PositionRow{}
+		for _, pos := range positions {
+			cls := strings.ToUpper(strings.TrimSpace(pos.AssetClass))
+			if cls == "" {
+				cls = "OTHER"
+			}
+			perClass[cls] = append(perClass[cls], pos)
+		}
+		classKeys := make([]string, 0, len(perClass))
+		for cls := range perClass {
+			classKeys = append(classKeys, cls)
+		}
+		sort.Strings(classKeys)
+		for _, cls := range classKeys {
+			rowsForCls := make([]PositionRow, len(perClass[cls]))
+			copy(rowsForCls, perClass[cls])
+			weightedRows := withWeights(rowsForCls, totalValue)
+			gCost, gVal, gUnr := groupTotals(weightedRows)
+			gRealized := decZero
+			gDividends := decZero
+			gFees := decZero
+			for _, r := range weightedRows {
+				gRealized = gRealized.Add(r.RealizedGain)
+				gDividends = gDividends.Add(r.DividendsNet)
+				gFees = gFees.Add(r.Fees)
+			}
+			groups = append(groups, PositionGroup{
+				Key:               "asset_class-" + cls,
+				Label:             cls,
+				Positions:         weightedRows,
+				CostBasis:         quantizeMoney(gCost),
+				MarketValue:       quantizeMoney(gVal),
+				UnrealizedGain:    quantizeMoney(gUnr),
+				UnrealizedGainPct: safePct(gUnr, gCost),
+				RealizedGain:      quantizeMoney(gRealized),
+				DividendsNet:      quantizeMoney(gDividends),
+				Fees:              quantizeMoney(gFees),
+				WeightPct:         groupWeight(gVal, totalValue),
+			})
+		}
+		sort.SliceStable(groups, func(i, j int) bool {
+			if !groups[i].MarketValue.Equal(groups[j].MarketValue) {
+				return groups[i].MarketValue.GreaterThan(groups[j].MarketValue)
+			}
+			return groups[i].Label < groups[j].Label
+		})
 	}
 
 	// Performance metrics: XIRR, CAGR, TWR.

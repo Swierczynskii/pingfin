@@ -44,6 +44,7 @@ const (
 	GroupByPosition   GroupByMode = "position"
 	GroupByAccount    GroupByMode = "account"
 	GroupByTaxWrapper GroupByMode = "tax_wrapper"
+	GroupByAssetClass GroupByMode = "asset_class"
 )
 
 // PriceSourceLabel identifies where a valuation price came from.
@@ -422,6 +423,8 @@ func normalizeGroupBy(raw string) GroupByMode {
 		return GroupByAccount
 	case "tax_wrapper":
 		return GroupByTaxWrapper
+	case "asset_class":
+		return GroupByAssetClass
 	default:
 		return GroupByPosition
 	}

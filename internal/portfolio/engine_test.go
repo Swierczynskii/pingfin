@@ -299,6 +299,19 @@ func TestFIFOMultipleBuysPartialSellDividendsReversalsAndFees(t *testing.T) {
 	if len(wReport.Groups) != 1 || wReport.Groups[0].Subtitle != "Tax-exempt wrapper" {
 		t.Errorf("wrapper groups = %+v, want one tax-exempt group", wReport.Groups)
 	}
+	byAssetClass := opts
+	byAssetClass.GroupBy = "asset_class"
+	acReport, err := portfolio.ComputeReport(ctx, mgr.Queries(), byAssetClass)
+	if err != nil {
+		t.Fatalf("ComputeReport(asset_class): %v", err)
+	}
+	if acReport.GroupBy != portfolio.GroupByAssetClass {
+		t.Errorf("asset_class group_by = %q, want asset_class", acReport.GroupBy)
+	}
+	if len(acReport.Groups) != 1 || acReport.Groups[0].Key != "asset_class-ETF" || acReport.Groups[0].Label != "ETF" {
+		t.Errorf("asset_class groups = %+v, want one ETF group", acReport.Groups)
+	}
+	decEq(t, "asset_class group weight", acReport.Groups[0].WeightPct, "100.00")
 }
 
 func TestFullSellRetainsRealizedGainAndManualPriceOverridesMarket(t *testing.T) {
