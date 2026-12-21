@@ -1,0 +1,276 @@
+{{define "overview_content"}}
+{{if .error_message}}
+<div class="banner banner-error" role="alert">
+  <div class="banner-body">
+    <div class="banner-title">{{t "common.validation_error"}}</div>
+    <div class="banner-message">{{.error_message}}</div>
+  </div>
+</div>
+{{end}}
+
+{{if .missing_cpi_months}}
+<div class="banner banner-warning" role="status" style="margin-bottom: var(--space-5);">
+  <div class="banner-body">
+    <div class="banner-title">{{t "bonds.cpi_missing_title"}}</div>
+    <div class="banner-message">
+      {{t "bonds.cpi_missing_prefix"}}
+      {{range .missing_cpi_months}}
+        <span class="badge badge-warning">{{.}}</span>
+      {{end}}
+      &mdash; <a href="/transactions/bonds?as_of={{$.as_of}}&amp;cpi=1">{{t "bonds.manage_purchases_cpi_link"}}</a>.
+      {{t "bonds.cpi_missing_overview_suffix"}}
+    </div>
+  </div>
+</div>
+{{end}}
+
+<section class="hero-metric" aria-labelledby="bonds-net-heading">
+  <div id="bonds-net-heading" class="hero-label">{{t "bonds.hero_label"}}</div>
+  <div class="hero-value privacy-mask">{{.total_net_fmt}}</div>
+  <div class="hero-sub">
+    {{t "bonds.col_net_profit"}}
+    <span class="mono {{.total_net_profit_class}}">
+      <span class="privacy-mask">{{.total_net_profit_fmt}}</span>
+      {{if .total_net_return_pct}}({{ .total_net_return_pct }}){{end}}
+    </span>
+    &middot;
+    {{t "bonds.gross_accrued"}}
+    <span class="mono privacy-mask">{{.total_gross_fmt}}</span>
+  </div>
+</section>
+
+<section class="summary-strip" aria-label="{{t "bonds.metrics_aria"}}">
+  <div class="summary-item">
+    <span class="summary-label">{{t "bonds.cost_basis"}}</span>
+    <span class="summary-value privacy-mask">{{.total_cost_fmt}}</span>
+  </div>
+  <div class="summary-item">
+    <span class="summary-label">{{t "bonds.gross_accrued"}}</span>
+    <span class="summary-value privacy-mask">{{.total_gross_fmt}}</span>
+  </div>
+  <div class="summary-item">
+    <span class="summary-label">{{t "bonds.summary_early_net"}}</span>
+    <span class="summary-value privacy-mask">{{.total_net_fmt}}</span>
+  </div>
+  <div class="summary-item">
+    <span class="summary-label">{{t "bonds.col_net_profit"}}</span>
+    <span class="summary-value {{.total_net_profit_class}} privacy-mask">
+      {{.total_net_profit_fmt}}
+    </span>
+    {{if .total_net_return_pct}}
+    <span class="summary-sub {{.total_net_profit_class}}">
+      {{.total_net_return_pct}}
+    </span>
+    {{end}}
+  </div>
+  <div class="summary-item">
+    <span class="summary-label">{{t "bonds.summary_active_lots"}}</span>
+    <span class="summary-value">{{.active_lots_count}}</span>
+    {{if ne .total_lots_count .active_lots_count}}
+    <span class="summary-sub">{{t "bonds.summary_of_total_lots" "total" .total_lots_count}}</span>
+    {{end}}
+  </div>
+</section>
+
+<section class="section" aria-label="{{t "bonds.portfolio_chart_aria"}}">
+  <div class="section-header">
+    <h2 class="section-title">{{t "bonds.portfolio_chart_title"}}</h2>
+    <span class="section-note">{{t "bonds.portfolio_chart_note"}}</span>
+  </div>
+  <div
+    id="bonds-portfolio-chart"
+    class="chart-container"
+    data-series-url="{{.portfolio_series_url}}"
+  ></div>
+  <div class="chart-legend">
+    <span class="legend-item">
+      <span class="legend-swatch" style="background-color: var(--color-series-indigo);"></span>
+      {{t "bonds.chart_series_net"}}
+    </span>
+    <span class="legend-item">
+      <span class="legend-swatch" style="background-color: var(--color-series-slate);"></span>
+      {{t "bonds.chart_series_cost"}}
+    </span>
+  </div>
+</section>
+
+<section class="section" aria-label="{{t "bonds.cpi_chart_aria"}}">
+  <div class="section-header">
+    <h2 class="section-title">{{t "bonds.cpi_chart_title"}}</h2>
+    <div class="chart-controls-row">
+      <span class="section-note tabular-nums">
+        {{if .latest_cpi}}
+          {{t "bonds.cpi_chart_latest" "ym" .latest_cpi.YearMonth "rate" .latest_cpi.YoyFmt}}
+        {{else}}
+          {{t "bonds.cpi_chart_note"}}
+        {{end}}
+      </span>
+      <div class="chart-control-group" role="group" aria-label="{{t "bonds.cpi_range_aria"}}">
+        <button type="button" class="chart-mode-btn" data-cpi-range="1M">1M</button>
+        <button type="button" class="chart-mode-btn" data-cpi-range="3M">3M</button>
+        <button type="button" class="chart-mode-btn" data-cpi-range="1Y">1Y</button>
+        <button type="button" class="chart-mode-btn" data-cpi-range="SINCE_FIRST_BOND">{{t "bonds.cpi_range_since_first_bond"}}</button>
+        <button type="button" class="chart-mode-btn is-active" data-cpi-range="ALL">{{t "bonds.cpi_range_all"}}</button>
+      </div>
+    </div>
+  </div>
+  <div
+    id="bonds-cpi-chart"
+    class="chart-container chart-container--compact"
+  ></div>
+  <div class="chart-legend">
+    <span class="legend-item">
+      <span class="legend-swatch" style="background-color: var(--color-series-ochre);"></span>
+      {{t "bonds.cpi_chart_series"}}
+    </span>
+  </div>
+</section>
+
+<section class="section" aria-labelledby="holdings-heading">
+  <div class="section-header">
+    <h2 id="holdings-heading" class="section-title">{{t "bonds.series_summary_title"}}</h2>
+    <span class="section-note tabular-nums">
+      {{if eq .total_lots_count 1}}{{t "bonds.lot_singular" "count" .total_lots_count}}{{else}}{{t "bonds.lot_plural" "count" .total_lots_count}}{{end}}
+    </span>
+  </div>
+
+  {{if .series_summaries}}
+  <div class="table-tools" data-table-tools>
+    <span class="table-filter-empty" data-table-empty hidden>{{t "common.table_search_empty"}}</span>
+    <input
+      type="search"
+      class="table-search-input"
+      data-table-search
+      placeholder="{{t "common.table_search_placeholder"}}"
+      aria-label="{{t "common.table_search_aria"}}"
+    >
+  </div>
+  <div class="table-wrap">
+    <table class="data-table data-table--sticky-first data-table--sticky-last" data-sortable>
+      <thead>
+        <tr>
+          <th scope="col" data-sort-key="series" data-sort-type="text" aria-sort="none">
+            <button type="button" class="sort-btn" aria-label="{{t "common.sort_column" "column" (t "bonds.col_series")}}">
+              <span class="sort-label">{{t "bonds.col_series"}}</span>
+              <span class="sort-arrow" aria-hidden="true"></span>
+            </button>
+          </th>
+          <th scope="col" class="num" data-sort-key="active_lots" data-sort-type="number" aria-sort="none">
+            <button type="button" class="sort-btn" aria-label="{{t "common.sort_column" "column" (t "bonds.series_summary_col_active_lots")}}">
+              <span class="sort-label">{{t "bonds.series_summary_col_active_lots"}}</span>
+              <span class="sort-arrow" aria-hidden="true"></span>
+            </button>
+          </th>
+          <th scope="col" class="num" data-sort-key="quantity" data-sort-type="number" aria-sort="none">
+            <button type="button" class="sort-btn" aria-label="{{t "common.sort_column" "column" (t "bonds.series_summary_col_qty")}}">
+              <span class="sort-label">{{t "bonds.series_summary_col_qty"}}</span>
+              <span class="sort-arrow" aria-hidden="true"></span>
+            </button>
+          </th>
+          <th scope="col" class="num" data-sort-key="cost_basis" data-sort-type="number" aria-sort="none">
+            <button type="button" class="sort-btn" aria-label="{{t "common.sort_column" "column" (t "investments.cost_basis")}}">
+              <span class="sort-label">{{t "investments.cost_basis"}}</span>
+              <span class="sort-arrow" aria-hidden="true"></span>
+            </button>
+          </th>
+          <th scope="col" class="num" data-sort-key="gross" data-sort-type="number" aria-sort="none">
+            <button type="button" class="sort-btn" aria-label="{{t "common.sort_column" "column" (t "bonds.gross_accrued")}}">
+              <span class="sort-label">{{t "bonds.gross_accrued"}}</span>
+              <span class="sort-arrow" aria-hidden="true"></span>
+            </button>
+          </th>
+          <th scope="col" class="num" data-sort-key="net" data-sort-type="number" aria-sort="none">
+            <button type="button" class="sort-btn" aria-label="{{t "common.sort_column" "column" (t "bonds.col_early_red_net")}}">
+              <span class="sort-label">{{t "bonds.col_early_red_net"}}</span>
+              <span class="sort-arrow" aria-hidden="true"></span>
+            </button>
+          </th>
+          <th scope="col" class="num" data-sort-key="net_profit" data-sort-type="number" aria-sort="none">
+            <button type="button" class="sort-btn" aria-label="{{t "common.sort_column" "column" (t "bonds.col_net_profit")}}">
+              <span class="sort-label">{{t "bonds.col_net_profit"}}</span>
+              <span class="sort-arrow" aria-hidden="true"></span>
+            </button>
+          </th>
+          <th scope="col" class="num" data-sort-key="return" data-sort-type="number" aria-sort="none">
+            <button type="button" class="sort-btn" aria-label="{{t "common.sort_column" "column" (t "bonds.series_summary_col_return")}}">
+              <span class="sort-label">{{t "bonds.series_summary_col_return"}}</span>
+              <span class="sort-arrow" aria-hidden="true"></span>
+            </button>
+          </th>
+          <th scope="col" class="num" data-sort-key="weight" data-sort-type="number" aria-sort="none">
+            <button type="button" class="sort-btn" aria-label="{{t "common.sort_column" "column" (t "bonds.series_summary_col_weight")}}">
+              <span class="sort-label">{{t "bonds.series_summary_col_weight"}}</span>
+              <span class="sort-arrow" aria-hidden="true"></span>
+            </button>
+          </th>
+          <th scope="col">{{t "bonds.series_summary_col_lots"}}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {{range .series_summaries}}
+        <tr data-search-text="{{.Series}} {{t .LabelKey}}">
+          <td data-sort-value="{{.SeriesSort}}">
+            <a class="bond-emission-link" href="{{.TransactionsURL}}" aria-label="{{t "bonds.series_summary_view_lots"}}: {{.Series}}">
+              <span class="badge badge-series">{{.Series}}</span>
+              {{if .LabelKey}}<span class="text-subtle">{{t .LabelKey}}</span>{{end}}
+            </a>
+          </td>
+          <td class="num" data-sort-value="{{.ActiveLots}}">{{.ActiveLots}}</td>
+          <td class="num" data-sort-value="{{.RemainingQuantity}}">{{.RemainingQuantity}}</td>
+          <td class="num privacy-mask" data-sort-value="{{.CostBasisMinor}}">{{.CostBasisFmt}}</td>
+          <td class="num privacy-mask" data-sort-value="{{.GrossMinor}}">{{.GrossFmt}}</td>
+          <td class="num privacy-mask" data-sort-value="{{.NetMinor}}"><strong>{{.NetFmt}}</strong></td>
+          <td class="num {{.NetProfitClass}} privacy-mask" data-sort-value="{{.NetProfitMinor}}">
+            {{.NetProfitFmt}}
+          </td>
+          <td class="num {{.NetProfitClass}}" data-sort-value="{{.ReturnPctSort}}">{{.ReturnPctFmt}}</td>
+          <td class="num" data-sort-value="{{.WeightPctSort}}">{{.WeightPctFmt}}</td>
+          <td>
+            <a class="view-lots-link" href="{{.TransactionsURL}}" aria-label="{{t "bonds.series_summary_view_lots"}}: {{.Series}}"><span>{{t "bonds.series_summary_view_lots"}}</span><span class="view-lots-arrow" aria-hidden="true">&rarr;</span></a>
+          </td>
+        </tr>
+        {{end}}
+      </tbody>
+      <tfoot>
+        <tr>
+          <td>{{t "bonds.subtotal"}}</td>
+          <td class="num">{{$.active_lots_count}}</td>
+          <td class="num">{{$.total_quantity}}</td>
+          <td class="num privacy-mask">{{$.total_cost_fmt}}</td>
+          <td class="num privacy-mask">{{$.total_gross_fmt}}</td>
+          <td class="num privacy-mask"><strong>{{$.total_net_fmt}}</strong></td>
+          <td class="num {{$.total_net_profit_class}} privacy-mask">
+            {{$.total_net_profit_fmt}}
+          </td>
+          <td class="num {{$.total_net_profit_class}}">{{$.total_net_return_pct}}</td>
+          <td class="num">{{$.total_weight_fmt}}</td>
+          <td></td>
+        </tr>
+      </tfoot>
+    </table>
+  </div>
+  {{else}}
+  <div class="empty-state">
+    <div class="empty-state-title">{{t "bonds.empty_title"}}</div>
+    <p>
+      {{t "bonds.empty_overview_prefix"}}
+      <a href="/transactions/bonds?as_of={{.as_of}}">{{t "nav.transactions"}}</a>
+      {{t "bonds.empty_overview_suffix"}}
+    </p>
+  </div>
+  {{end}}
+
+  <div class="freshness-bar">
+    <span>
+      {{t "bonds.latest_cpi_label"}}
+      <strong class="mono">
+        {{if .latest_cpi}}{{.latest_cpi.YearMonth}} ({{.latest_cpi.YoyFmt}}){{else}}&mdash;{{end}}
+      </strong>
+    </span>
+    <span>{{t "bonds.valuation_date_label"}} <strong class="mono">{{.as_of}}</strong></span>
+    <span>
+      <a href="/transactions/bonds?as_of={{.as_of}}">{{t "bonds.manage_purchases_cpi_link"}} &rarr;</a>
+    </span>
+  </div>
+</section>
+{{end}}

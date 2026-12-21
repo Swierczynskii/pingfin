@@ -1,0 +1,75 @@
+{{ define "etl_status" }}
+{{ if .IsRunning }}
+<div
+  id="etl-status"
+  hx-get="/etl/status"
+  hx-trigger="every 2s"
+  hx-swap="outerHTML"
+>
+  <div class="banner banner-{{ if .Conflict }}warning{{ else }}info{{ end }}" role="{{ if .Conflict }}alert{{ else }}status{{ end }}">
+    <div class="banner-body">
+      <div class="banner-title">
+        <span class="etl-spinner" aria-hidden="true"></span>
+        {{ if .Conflict }}
+          {{ t "etl.already_running" }}
+        {{ else }}
+          {{ t "etl.running" }}
+        {{ end }}
+      </div>
+      <div class="banner-message">
+        {{ t "etl.job" }} <span class="mono">{{ .JobType }}</span>
+        {{ if .CurrentSource }}
+          &middot; {{ t "etl.source" }} <span class="mono">{{ .CurrentSource }}</span>
+        {{ else if .JustTriggered }}
+          &middot; {{ t "etl.starting" }}
+        {{ end }}
+        &middot; {{ t "etl.rows_written" }} <span class="mono">{{ .RowsWritten }}</span>
+      </div>
+    </div>
+  </div>
+</div>
+{{ else if .LatestRun }}
+<div id="etl-status">
+  {{ if eq .LatestRun.Status "succeeded" }}
+  <div class="banner banner-success" role="status">
+    <div class="banner-body">
+      <div class="banner-title">{{ t "etl.completed" }}</div>
+      <div class="banner-message">
+        {{ t "etl.job" }} <span class="mono">{{ .LatestRun.JobType }}</span>
+        &middot; {{ t "etl.rows_written" }} <span class="mono">{{ .LatestRun.RowsWritten }}</span>
+        {{ if .LatestRun.FinishedAt }}
+          &middot; {{ t "etl.finished" }} <span class="mono">{{ .LatestRun.FinishedAt }}</span>
+        {{ end }}
+      </div>
+    </div>
+    <button
+      type="button"
+      class="banner-dismiss"
+      aria-label="{{ t "common.dismiss_notification" }}"
+      onclick="this.closest('.banner').remove()"
+    >&times;</button>
+  </div>
+  {{ else if eq .LatestRun.Status "failed" }}
+  <div class="banner banner-error" role="alert">
+    <div class="banner-body">
+      <div class="banner-title">{{ t "etl.failed" }}</div>
+      <div class="banner-message">
+        {{ t "etl.job" }} <span class="mono">{{ .LatestRun.JobType }}</span>
+        {{ if .LatestRun.ErrorMessage }}
+          &middot; {{ .LatestRun.ErrorMessage }}
+        {{ end }}
+      </div>
+    </div>
+    <button
+      type="button"
+      class="banner-dismiss"
+      aria-label="{{ t "common.dismiss_notification" }}"
+      onclick="this.closest('.banner').remove()"
+    >&times;</button>
+  </div>
+  {{ end }}
+</div>
+{{ else }}
+<div id="etl-status"></div>
+{{ end }}
+{{ end }}

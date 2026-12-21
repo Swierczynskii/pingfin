@@ -1,0 +1,506 @@
+{{define "head_extra"}}
+<link rel="stylesheet" href="/static/css/dashboard.css?v={{ .AppVersion }}">
+{{end}}
+{{define "content"}}
+<header class="page-header">
+  <h1 class="page-title">{{ t "dashboard.title" }}</h1>
+  <span class="page-meta">{{ t "dashboard.subtitle" }}</span>
+</header>
+
+<div id="dashboard-content">
+  {{ template "content_dashboard" . }}
+</div>
+{{end}}
+{{define "scripts"}}
+<script>
+  document.body.addEventListener("htmx:beforeSwap", function (evt) {
+    if (evt.detail.xhr.status === 422) {
+      evt.detail.shouldSwap = true;
+      evt.detail.isError = false;
+    }
+  });
+</script>
+<script src="/static/vendor/lightweight-charts.standalone.production.js?v={{ .AppVersion }}"></script>
+<script src="/static/js/charts.js?v={{ .AppVersion }}"></script>
+<script>
+  (function () {
+    const I18N = {
+      empty: {{ t "dashboard.chart_empty" | tojson }},
+      error: {{ t "dashboard.chart_error" | tojson }},
+      investments: {{ t "dashboard.legend_investments" | tojson }},
+      bonds: {{ t "dashboard.legend_bonds" | tojson }},
+      cash: {{ t "dashboard.legend_cash_short" | tojson }},
+      netWorth: {{ t "dashboard.net_worth" | tojson }},
+      costBasis: {{ t "dashboard.legend_cost_basis" "ccy" "__CCY__" | tojson }},
+      realCostBasis: {{ t "dashboard.legend_real_cost_basis" "ccy" "__CCY__" | tojson }},
+      cpiPillarsDisabled: {{ t "dashboard.cpi_pillars_disabled" | tojson }},
+    };
+    let activeChart = null;
+    let unbindResize = null;
+    let cachedPayload = null;
+    let activeRange = "ALL";
+    let activeMode = "total";
+    let showInflation = false;
+    let savedShowInflation = null;
+
+    function syncInflationToggleForMode() {
+      const inflationBtn = document.querySelector("[data-inflation-toggle]");
+      const cpiNote = document.getElementById("dashboard-cpi-note");
+      if (activeMode === "pillars") {
+        if (savedShowInflation === null) {
+          savedShowInflation = showInflation;
+        }
+        showInflation = false;
+        if (inflationBtn) {
+          inflationBtn.disabled = true;
+          inflationBtn.setAttribute("aria-disabled", "true");
+          inflationBtn.setAttribute("aria-pressed", "false");
+          inflationBtn.classList.remove("is-active");
+          inflationBtn.title =
+            inflationBtn.dataset.cpiDisabledTitle || I18N.cpiPillarsDisabled || "";
+        }
+        if (cpiNote) {
+          cpiNote.style.display = "none";
+        }
+      } else {
+        if (savedShowInflation !== null) {
+          showInflation = savedShowInflation;
+          savedShowInflation = null;
+        }
+        if (inflationBtn) {
+          inflationBtn.disabled = false;
+          inflationBtn.setAttribute("aria-disabled", "false");
+          inflationBtn.removeAttribute("title");
+          inflationBtn.classList.toggle("is-active", showInflation);
+          inflationBtn.setAttribute("aria-pressed", showInflation ? "true" : "false");
+        }
+      }
+    }
+
+    function lookupCpiBps(cpiMonthly, sortedMonths, isoDate) {
+      if (!sortedMonths || sortedMonths.length === 0) return null;
+      const ym = isoDate.slice(0, 7);
+      if (Object.prototype.hasOwnProperty.call(cpiMonthly, ym)) {
+        return cpiMonthly[ym];
+      }
+      let chosen = sortedMonths[0];
+      for (let i = 0; i < sortedMonths.length; i++) {
+        if (sortedMonths[i] <= ym) {
+          chosen = sortedMonths[i];
+        } else {
+          break;
+        }
+      }
+      return cpiMonthly[chosen];
+    }
+
+    function pointCostBasis(pt) {
+      return typeof pt.cost_basis === "number" ? pt.cost_basis : pt.total;
+    }
+
+    function computeInflationAdjustedCostBasisSeries(points, cpiMonthly) {
+      const sortedMonths = Object.keys(cpiMonthly || {}).sort();
+      if (sortedMonths.length === 0 || points.length === 0) {
+        return null;
+      }
+      const out = [];
+      let prevCostBasis = pointCostBasis(points[0]);
+      let realCost = prevCostBasis;
+      let prevMs = Date.parse(points[0].time + "T00:00:00Z");
+      for (let i = 0; i < points.length; i++) {
+        const pt = points[i];
+        const curMs = Date.parse(pt.time + "T00:00:00Z");
+        const curCostBasis = pointCostBasis(pt);
+        if (i > 0) {
+          const dtDays = Math.max(0, (curMs - prevMs) / 86400000);
+          const yoyBps = lookupCpiBps(cpiMonthly, sortedMonths, pt.time);
+          if (yoyBps !== null && dtDays > 0) {
+            const annualRate = yoyBps / 10000.0;
+            if (1 + annualRate > 0) {
+              realCost *= Math.pow(1 + annualRate, dtDays / 365.25);
+            }
+          }
+          const deltaCost = curCostBasis - prevCostBasis;
+          realCost = Math.max(0, realCost + deltaCost);
+        }
+        prevCostBasis = curCostBasis;
+        prevMs = curMs;
+        out.push({
+          time: pt.time,
+          value: Math.round(realCost * 100) / 100,
+        });
+      }
+      return out;
+    }
+
+    function filterByRange(series, rangeKey) {
+      return PingFinCharts.filterByRange(series, rangeKey);
+    }
+
+    function updatePeriodSummary(points, currency, rangeKey) {
+      const wrap = document.getElementById("dashboard-period-summary");
+      const deltaEl = document.getElementById("dashboard-period-delta");
+      const deltaPctEl = document.getElementById("dashboard-period-delta-pct");
+      const twrEl = document.getElementById("dashboard-period-twr");
+      if (!wrap || !deltaEl || !deltaPctEl || !twrEl) return;
+
+      if (!points || points.length === 0) {
+        wrap.hidden = true;
+        return;
+      }
+
+      const startPt = points[0];
+      const endPt = points[points.length - 1];
+      const deltaAmt = endPt.total - startPt.total;
+      const deltaPct = startPt.total > 0 ? (deltaAmt / startPt.total) * 100 : null;
+      const amtCls = PingFinCharts.deltaClass(deltaAmt);
+
+      deltaEl.textContent = PingFinCharts.formatSignedCurrency(deltaAmt, currency);
+      deltaEl.className = "mono privacy-mask" + (amtCls ? " " + amtCls : "");
+
+      if (deltaPct !== null && Number.isFinite(deltaPct)) {
+        deltaPctEl.textContent = "(" + PingFinCharts.formatSignedPct(deltaPct) + ")";
+        deltaPctEl.className = "mono" + (amtCls ? " " + amtCls : "");
+      } else {
+        deltaPctEl.textContent = "";
+        deltaPctEl.className = "mono";
+      }
+
+      const rebased = PingFinCharts.rebaseTwrSeries(points, rangeKey === "ALL");
+      const twrCls = PingFinCharts.deltaClass(rebased.windowTwr);
+      twrEl.textContent = PingFinCharts.formatSignedPct(rebased.windowTwr);
+      twrEl.className = "chart-return-pill mono" + (twrCls ? " " + twrCls : "");
+
+      wrap.hidden = false;
+    }
+
+    function syncChartLegend(visibleKeys) {
+      const visible = new Set(visibleKeys || []);
+      document.querySelectorAll("[data-legend-series]").forEach((item) => {
+        item.hidden = !visible.has(item.dataset.legendSeries);
+      });
+    }
+
+    function renderHistoryChart(container, payload) {
+      if (activeChart) {
+        activeChart.remove();
+        activeChart = null;
+      }
+      if (unbindResize) {
+        unbindResize();
+        unbindResize = null;
+      }
+      container.innerHTML = "";
+
+      const allPoints = payload && payload.series ? payload.series : [];
+      const points = filterByRange(allPoints, activeRange);
+      updatePeriodSummary(points, payload ? payload.currency : "", activeRange);
+      if (points.length === 0) {
+        container.innerHTML =
+          '<div class="empty-state" style="border:0;height:100%;display:flex;flex-direction:column;justify-content:center;">' + I18N.empty + '</div>';
+        syncChartLegend([]);
+        return;
+      }
+
+      const tokens = PingFinCharts.readTokens();
+      const seriesIndigo = tokens.seriesIndigo;
+      const chart = PingFinCharts.createChart(container, container.clientHeight || 300, tokens);
+      activeChart = chart;
+
+      const cpiNote = document.getElementById("dashboard-cpi-note");
+      if (cpiNote) {
+        cpiNote.style.display = "none";
+      }
+
+      const renderedSeries = [];
+      if (activeMode === "pillars") {
+        renderedSeries.push("investments", "bonds", "cash");
+        const invSeries = chart.addSeries(LightweightCharts.LineSeries, {
+          color: seriesIndigo,
+          lineWidth: 2,
+          title: I18N.investments,
+        });
+        invSeries.setData(points.map((pt) => ({ time: pt.time, value: pt.investments })));
+
+        const bondSeries = chart.addSeries(LightweightCharts.LineSeries, {
+          color: tokens.seriesPlum,
+          lineWidth: 2,
+          title: I18N.bonds,
+        });
+        bondSeries.setData(points.map((pt) => ({ time: pt.time, value: pt.bonds })));
+
+        const cashSeries = chart.addSeries(LightweightCharts.LineSeries, {
+          color: tokens.seriesOchre,
+          lineWidth: 2,
+          title: I18N.cash,
+        });
+        cashSeries.setData(points.map((pt) => ({ time: pt.time, value: pt.cash })));
+      } else {
+        renderedSeries.push("total");
+        const totalSeries = chart.addSeries(LightweightCharts.AreaSeries, {
+          lineColor: seriesIndigo,
+          topColor: "rgba(46, 64, 87, 0.14)",
+          bottomColor: "rgba(46, 64, 87, 0.01)",
+          lineWidth: 2,
+          title: I18N.netWorth + " (" + payload.currency + ")",
+        });
+        totalSeries.setData(points.map((pt) => ({ time: pt.time, value: pt.total })));
+
+        if (points.some((pt) => typeof pt.cost_basis === "number")) {
+          renderedSeries.push("cost");
+          const costSeries = chart.addSeries(LightweightCharts.LineSeries, {
+            color: tokens.seriesSlate,
+            lineWidth: 1,
+            lineStyle: 2,
+            title: I18N.costBasis.replace("__CCY__", payload.currency),
+          });
+          costSeries.setData(points.map((pt) => ({ time: pt.time, value: pt.cost_basis })));
+        }
+
+        if (showInflation && activeMode !== "pillars") {
+          const fullRealData = computeInflationAdjustedCostBasisSeries(
+            allPoints,
+            payload.cpi_monthly
+          );
+          const realData = fullRealData ? filterByRange(fullRealData, activeRange) : null;
+          if (realData && realData.length > 0) {
+            renderedSeries.push("real");
+            const realSeries = chart.addSeries(LightweightCharts.LineSeries, {
+              color: tokens.loss,
+              lineWidth: 2,
+              lineStyle: 1,
+              title: I18N.realCostBasis.replace("__CCY__", payload.currency),
+            });
+            realSeries.setData(realData);
+          } else if (cpiNote) {
+            cpiNote.style.display = "block";
+          }
+        }
+      }
+
+      syncChartLegend(renderedSeries);
+      chart.timeScale().fitContent();
+      unbindResize = PingFinCharts.bindResize(() => [{ chart: activeChart, container }]);
+    }
+
+    function initDashboardChart() {
+      const container = document.getElementById("dashboard-history-chart");
+      if (!container || typeof LightweightCharts === "undefined") return;
+
+      const historyUrl = container.dataset.historyUrl;
+      if (!historyUrl) return;
+
+      const rangeButtons = Array.from(document.querySelectorAll("[data-range]"));
+      rangeButtons.forEach((btn) => {
+        btn.onclick = function () {
+          if (btn.disabled) return;
+          activeRange = btn.dataset.range || "ALL";
+          const allPoints = cachedPayload && cachedPayload.series ? cachedPayload.series : [];
+          activeRange = PingFinCharts.syncRangeButtons(rangeButtons, allPoints, activeRange);
+          if (cachedPayload) {
+            renderHistoryChart(container, cachedPayload);
+          }
+        };
+      });
+
+      const modeButtons = document.querySelectorAll("[data-series-mode]");
+      modeButtons.forEach((btn) => {
+        btn.classList.toggle("is-active", btn.dataset.seriesMode === activeMode);
+        btn.onclick = function () {
+          activeMode = btn.dataset.seriesMode || "total";
+          modeButtons.forEach((b) =>
+            b.classList.toggle("is-active", b.dataset.seriesMode === activeMode)
+          );
+          syncInflationToggleForMode();
+          if (cachedPayload) {
+            renderHistoryChart(container, cachedPayload);
+          }
+        };
+      });
+
+      syncInflationToggleForMode();
+
+      const inflationBtn = document.querySelector("[data-inflation-toggle]");
+      if (inflationBtn) {
+        inflationBtn.onclick = function () {
+          if (
+            inflationBtn.disabled ||
+            inflationBtn.getAttribute("aria-disabled") === "true" ||
+            activeMode === "pillars"
+          ) {
+            return;
+          }
+          showInflation = !showInflation;
+          inflationBtn.classList.toggle("is-active", showInflation);
+          inflationBtn.setAttribute("aria-pressed", showInflation ? "true" : "false");
+          if (cachedPayload) {
+            renderHistoryChart(container, cachedPayload);
+          }
+        };
+      }
+
+      fetch(historyUrl)
+        .then((res) => res.json())
+        .then((payload) => {
+          cachedPayload = payload;
+          const allPoints = payload && payload.series ? payload.series : [];
+          activeRange = PingFinCharts.syncRangeButtons(rangeButtons, allPoints, activeRange);
+          renderHistoryChart(container, payload);
+        })
+        .catch(() => {
+          container.innerHTML = '<div class="empty-state">' + I18N.error + '</div>';
+          syncChartLegend([]);
+          updatePeriodSummary([], "", activeRange);
+        });
+    }
+
+    const ALLOCATION_VIEW_KEY = "pingfin.allocationView";
+    const ALLOCATION_MODE_KEY = "pingfin.allocationMode";
+    const ALLOCATION_MODES = ["assets", "pillars", "currency", "wrapper"];
+    let activeAllocationView = "treemap";
+    let activeAllocationMode = "assets";
+    try {
+      const savedView = window.localStorage.getItem(ALLOCATION_VIEW_KEY);
+      if (savedView === "treemap" || savedView === "donut") {
+        activeAllocationView = savedView;
+      }
+      const savedMode = window.localStorage.getItem(ALLOCATION_MODE_KEY);
+      if (ALLOCATION_MODES.includes(savedMode)) {
+        activeAllocationMode = savedMode;
+      }
+    } catch (_err) {
+    }
+
+    function applyAllocationView(view) {
+      const target = view === "donut" ? "donut" : "treemap";
+      activeAllocationView = target;
+      const tabButtons = document.querySelectorAll("[data-allocation-view]");
+      tabButtons.forEach((btn) => {
+        const isSelected = btn.dataset.allocationView === target;
+        btn.classList.toggle("is-active", isSelected);
+        btn.setAttribute("aria-selected", isSelected ? "true" : "false");
+      });
+      const panels = document.querySelectorAll("[data-allocation-panel]");
+      panels.forEach((panel) => {
+        panel.hidden = panel.dataset.allocationPanel !== target;
+      });
+      try {
+        window.localStorage.setItem(ALLOCATION_VIEW_KEY, target);
+      } catch (_err) {
+      }
+    }
+
+    function applyAllocationMode(mode) {
+      const target = ALLOCATION_MODES.includes(mode) ? mode : "assets";
+      activeAllocationMode = target;
+      const modeButtons = document.querySelectorAll("[data-allocation-mode]");
+      modeButtons.forEach((btn) => {
+        const isSelected = btn.dataset.allocationMode === target;
+        btn.classList.toggle("is-active", isSelected);
+        btn.setAttribute("aria-selected", isSelected ? "true" : "false");
+      });
+      const modePanels = document.querySelectorAll("[data-allocation-mode-panel]");
+      modePanels.forEach((panel) => {
+        panel.hidden = panel.dataset.allocationModePanel !== target;
+      });
+      const viewGroup = document.querySelector("[data-allocation-view-group]");
+      if (viewGroup) {
+        viewGroup.hidden = target !== "assets";
+      }
+      if (target === "assets") {
+        applyAllocationView(activeAllocationView);
+      }
+      try {
+        window.localStorage.setItem(ALLOCATION_MODE_KEY, target);
+      } catch (_err) {
+      }
+    }
+
+    function initAllocationView() {
+      const tabButtons = document.querySelectorAll("[data-allocation-view]");
+      tabButtons.forEach((btn) => {
+        btn.onclick = function () {
+          applyAllocationView(btn.dataset.allocationView || "treemap");
+        };
+      });
+      if (tabButtons.length > 0) {
+        applyAllocationView(activeAllocationView);
+      }
+
+      const donutCards = document.querySelectorAll(".donut-card");
+      donutCards.forEach((card) => {
+        const donutCenter = card.querySelector("[data-donut-center]");
+        const donutSvg = card.querySelector(".donut-svg");
+        const labelEl = card.querySelector("[data-donut-center-label]");
+        const valueEl = card.querySelector("[data-donut-center-value]");
+        const weightEl = card.querySelector("[data-donut-center-weight]");
+        if (!donutCenter || !donutSvg || !labelEl || !valueEl || !weightEl) return;
+
+        const sliceLinks = Array.from(card.querySelectorAll("[data-donut-slice]"));
+        const legendRows = Array.from(card.querySelectorAll("[data-donut-legend]"));
+
+        function highlightSlice(sliceId, el) {
+          donutSvg.classList.add("has-highlight");
+          sliceLinks.forEach((node) => {
+            node.classList.toggle("is-highlighted", node.dataset.donutSlice === sliceId);
+          });
+          legendRows.forEach((node) => {
+            node.classList.toggle("is-highlighted", node.dataset.donutLegend === sliceId);
+          });
+          labelEl.textContent = el.dataset.sliceLabel || donutCenter.dataset.defaultLabel || "";
+          valueEl.textContent = el.dataset.sliceValue || donutCenter.dataset.defaultValue || "";
+          weightEl.textContent = el.dataset.sliceWeight || donutCenter.dataset.defaultWeight || "";
+        }
+
+        function clearHighlight() {
+          donutSvg.classList.remove("has-highlight");
+          sliceLinks.forEach((node) => node.classList.remove("is-highlighted"));
+          legendRows.forEach((node) => node.classList.remove("is-highlighted"));
+          labelEl.textContent = donutCenter.dataset.defaultLabel || "";
+          valueEl.textContent = donutCenter.dataset.defaultValue || "";
+          weightEl.textContent = donutCenter.dataset.defaultWeight || "";
+        }
+
+        sliceLinks.forEach((node) => {
+          const sliceId = node.dataset.donutSlice || "";
+          node.onmouseenter = function () { highlightSlice(sliceId, node); };
+          node.onfocus = function () { highlightSlice(sliceId, node); };
+          node.onmouseleave = clearHighlight;
+          node.onblur = clearHighlight;
+        });
+
+        legendRows.forEach((node) => {
+          const sliceId = node.dataset.donutLegend || "";
+          node.onmouseenter = function () { highlightSlice(sliceId, node); };
+          node.onfocus = function () { highlightSlice(sliceId, node); };
+          node.onmouseleave = clearHighlight;
+          node.onblur = clearHighlight;
+        });
+      });
+    }
+
+    function initAllocationMode() {
+      const modeButtons = document.querySelectorAll("[data-allocation-mode]");
+      modeButtons.forEach((btn) => {
+        btn.onclick = function () {
+          applyAllocationMode(btn.dataset.allocationMode || "assets");
+        };
+      });
+      applyAllocationMode(activeAllocationMode);
+    }
+
+    function initDashboardAll() {
+      initAllocationView();
+      initAllocationMode();
+      initDashboardChart();
+    }
+
+    document.addEventListener("DOMContentLoaded", initDashboardAll);
+    document.body.addEventListener("htmx:afterSwap", function (evt) {
+      if (evt.target && evt.target.id === "dashboard-content") {
+        initDashboardAll();
+      }
+    });
+  })();
+</script>
+{{end}}

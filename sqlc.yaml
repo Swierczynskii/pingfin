@@ -1,0 +1,23 @@
+version: "2"
+sql:
+  - engine: "sqlite"
+    queries:
+      - "internal/db/queries/accounts.sql"
+      - "internal/db/queries/instruments.sql"
+      - "internal/db/queries/transactions.sql"
+      - "internal/db/queries/cash_balances.sql"
+      - "internal/db/queries/manual_prices.sql"
+      - "internal/db/queries/prices.sql"
+      - "internal/db/queries/bonds.sql"
+      - "internal/db/queries/cpi.sql"
+      - "internal/db/queries/etl_runs.sql"
+      - "internal/db/queries/app_settings.sql"
+      - "internal/db/queries/portfolio.sql"
+      - "internal/db/queries/fx_rates.sql"
+      - "internal/db/queries/live_quotes.sql"
+      - "internal/db/queries/instrument_fundamentals.sql"
+    schema: "internal/db/schema.sql"
+    gen:
+      go:
+        package: "sqlcdb"
+        out: "internal/db/sqlcdb"

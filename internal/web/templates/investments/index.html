@@ -1,0 +1,299 @@
+{{define "head_extra"}}
+<link rel="stylesheet" href="/static/css/investments.css?v={{ .AppVersion }}">
+{{end}}
+{{define "content"}}
+<header class="page-header">
+  <div>
+    <h1 class="page-title">{{ t "investments.title" }}</h1>
+    <p class="page-meta">{{ t "investments.subtitle" }}</p>
+  </div>
+  <div class="page-header-actions">
+    <span class="page-meta">{{ t "common.as_of" }} <span class="mono">{{ .Report.AsOfDateStr }}</span></span>
+    <a href="/transactions" class="btn btn-sm">{{ t "investments.manage_in_transactions" }}</a>
+  </div>
+</header>
+
+<div id="investments-workspace">
+  {{ template "content_workspace" . }}
+</div>
+{{end}}
+{{define "scripts"}}
+<script src="/static/vendor/lightweight-charts.standalone.production.js?v={{ .AppVersion }}"></script>
+<script src="/static/js/charts.js?v={{ .AppVersion }}"></script>
+<script src="/static/js/table-tools.js?v={{ .AppVersion }}"></script>
+<script>
+  (function () {
+    const I18N = {
+      empty: {{ t "investments.chart_empty" | tojson }},
+      error: {{ t "investments.chart_error" | tojson }},
+      valueLabel: {{ t "investments.chart_series_value" "ccy" "__CCY__" | tojson }},
+      costLabel: {{ t "investments.chart_series_cost" "ccy" "__CCY__" | tojson }},
+      rangeAll: {{ t "investments.range_all" | tojson }},
+      twrPill: {{ t "investments.period_twr_pill" "range" "__RANGE__" | tojson }},
+      benchmarkLabel: {{ t "investments.legend_benchmark" | tojson }},
+      portfolioTwrLabel: {{ t "investments.benchmark_readout_portfolio" | tojson }},
+    };
+    let activeChart = null;
+    let unbindResize = null;
+    let cachedPayload = null;
+    let activeMode = "value";
+    let activeRange = "ALL";
+    let activeBenchmark = "";
+    let activeBenchmarkLabel = "";
+
+    function updateRangeTwrPill(rebased, rangeKey) {
+      const pill = document.getElementById("investments-range-twr-pill");
+      if (!pill) return;
+      if (!rebased || rebased.windowTwr === null) {
+        pill.hidden = true;
+        pill.textContent = "";
+        pill.className = "chart-return-pill mono";
+        return;
+      }
+      const rangeLabel = rangeKey === "ALL" ? I18N.rangeAll : rangeKey;
+      const prefix = I18N.twrPill.replace("__RANGE__", rangeLabel);
+      const cls = PingFinCharts.deltaClass(rebased.windowTwr);
+      pill.textContent = prefix + ": " + PingFinCharts.formatSignedPct(rebased.windowTwr);
+      pill.className = "chart-return-pill mono" + (cls ? " " + cls : "");
+      pill.hidden = false;
+    }
+
+    function updateBenchmarkLegend(rebasedTwr, rebasedBench) {
+      const legendItem = document.getElementById("benchmark-legend-item");
+      const legendLabel = document.getElementById("benchmark-legend-label");
+      const readout = document.getElementById("benchmark-readout");
+      const hasBenchmark =
+        activeMode === "twr" &&
+        activeBenchmark !== "" &&
+        rebasedBench &&
+        Array.isArray(rebasedBench.points) &&
+        rebasedBench.points.length > 0;
+
+      if (legendItem) {
+        legendItem.hidden = !hasBenchmark;
+      }
+      if (legendLabel && hasBenchmark) {
+        legendLabel.textContent = activeBenchmarkLabel || I18N.benchmarkLabel;
+      }
+      if (readout) {
+        if (!hasBenchmark || !rebasedTwr || rebasedTwr.windowTwr === null || rebasedBench.windowTwr === null) {
+          readout.hidden = true;
+          readout.textContent = "";
+          return;
+        }
+        const benchName = activeBenchmarkLabel || I18N.benchmarkLabel;
+        readout.textContent =
+          I18N.portfolioTwrLabel + ": " + PingFinCharts.formatSignedPct(rebasedTwr.windowTwr) +
+          " · " + benchName + ": " + PingFinCharts.formatSignedPct(rebasedBench.windowTwr);
+        readout.hidden = false;
+      }
+    }
+
+    function buildSeriesUrl(baseUrl, benchmark) {
+      if (!benchmark) return baseUrl;
+      const sep = baseUrl.indexOf("?") === -1 ? "?" : "&";
+      return baseUrl + sep + "benchmark=" + encodeURIComponent(benchmark);
+    }
+
+    function renderChartSeries(container, payload, mode) {
+      if (activeChart) {
+        activeChart.remove();
+        activeChart = null;
+      }
+      if (unbindResize) {
+        unbindResize();
+        unbindResize = null;
+      }
+      container.innerHTML = "";
+
+      const allPoints = payload && payload.series ? payload.series : [];
+      const points = PingFinCharts.filterByRange(allPoints, activeRange);
+      if (points.length === 0) {
+        container.innerHTML = '<div class="empty-state">' + I18N.empty + '</div>';
+        updateRangeTwrPill(null, activeRange);
+        updateBenchmarkLegend(null, null);
+        return;
+      }
+
+      const rebased = PingFinCharts.rebaseTwrSeries(points, activeRange === "ALL");
+      updateRangeTwrPill(rebased, activeRange);
+
+      let rebasedBench = null;
+      if (activeBenchmark && Array.isArray(payload.benchmark_series) && payload.benchmark_series.length > 0) {
+        const benchFiltered = PingFinCharts.filterByRange(payload.benchmark_series, activeRange);
+        rebasedBench = PingFinCharts.rebaseTwrSeries(
+          benchFiltered,
+          activeRange === "ALL",
+          (pt) => pt.value
+        );
+      }
+
+      const tokens = PingFinCharts.readTokens();
+      const chart = PingFinCharts.createChart(container, 300, tokens);
+      activeChart = chart;
+
+      if (mode === "twr") {
+        const twrSeries = chart.addSeries(LightweightCharts.LineSeries, {
+          color: tokens.seriesCeladon,
+          lineWidth: 2,
+          title: "TWR (%)",
+        });
+        twrSeries.setData(rebased.points);
+
+        if (rebasedBench && rebasedBench.points.length > 0) {
+          const benchSeries = chart.addSeries(LightweightCharts.LineSeries, {
+            color: tokens.seriesSlate,
+            lineWidth: 2,
+            lineStyle: 2,
+            title: activeBenchmarkLabel || I18N.benchmarkLabel,
+          });
+          benchSeries.setData(rebasedBench.points);
+        }
+      } else {
+        const valSeries = chart.addSeries(LightweightCharts.LineSeries, {
+          color: tokens.seriesIndigo,
+          lineWidth: 2,
+          title: I18N.valueLabel.replace("__CCY__", payload.currency),
+        });
+        valSeries.setData(
+          points.map((pt) => ({ time: pt.time, value: pt.value }))
+        );
+
+        const costSeries = chart.addSeries(LightweightCharts.LineSeries, {
+          color: tokens.seriesSlate,
+          lineWidth: 1,
+          lineStyle: 2,
+          title: I18N.costLabel.replace("__CCY__", payload.currency),
+        });
+        costSeries.setData(
+          points.map((pt) => ({ time: pt.time, value: pt.cost_basis }))
+        );
+      }
+
+      updateBenchmarkLegend(rebased, rebasedBench);
+      chart.timeScale().fitContent();
+      unbindResize = PingFinCharts.bindResize(() => [{ chart: activeChart, container }]);
+    }
+
+    function syncModeButtons() {
+      const modeButtons = document.querySelectorAll("[data-chart-mode]");
+      modeButtons.forEach((b) =>
+        b.classList.toggle("is-active", b.dataset.chartMode === activeMode)
+      );
+    }
+
+    function loadAndRender(container, baseUrl, rangeButtons) {
+      fetch(buildSeriesUrl(baseUrl, activeBenchmark))
+        .then((res) => res.json())
+        .then((payload) => {
+          cachedPayload = payload;
+          const allPoints = payload && payload.series ? payload.series : [];
+          if (rangeButtons) {
+            activeRange = PingFinCharts.syncRangeButtons(rangeButtons, allPoints, activeRange);
+          }
+          renderChartSeries(container, payload, activeMode);
+        })
+        .catch(() => {
+          updateRangeTwrPill(null, activeRange);
+          updateBenchmarkLegend(null, null);
+          container.innerHTML = '<div class="empty-state">' + I18N.error + '</div>';
+        });
+    }
+
+    let cachedBenchmarkOptions = null;
+
+    function populateBenchmarkOptions(selectEl, options) {
+      if (!selectEl || !Array.isArray(options)) return;
+      const existing = new Set(Array.from(selectEl.options).map((o) => o.value));
+      for (const opt of options) {
+        if (!opt || !opt.key || existing.has(opt.key)) continue;
+        const el = document.createElement("option");
+        el.value = opt.key;
+        el.textContent = opt.label || opt.ticker || opt.key;
+        selectEl.appendChild(el);
+        existing.add(opt.key);
+      }
+      if (activeBenchmark && existing.has(activeBenchmark)) {
+        selectEl.value = activeBenchmark;
+      } else if (activeBenchmark && !existing.has(activeBenchmark)) {
+        activeBenchmark = "";
+        activeBenchmarkLabel = "";
+      }
+    }
+
+    function loadBenchmarkOptions(selectEl) {
+      if (!selectEl) return;
+      if (cachedBenchmarkOptions !== null) {
+        populateBenchmarkOptions(selectEl, cachedBenchmarkOptions);
+        return;
+      }
+      const url = selectEl.dataset.benchmarksUrl;
+      if (!url) return;
+      fetch(url)
+        .then((res) => res.json())
+        .then((data) => {
+          cachedBenchmarkOptions = Array.isArray(data && data.benchmarks) ? data.benchmarks : [];
+          populateBenchmarkOptions(selectEl, cachedBenchmarkOptions);
+        })
+        .catch(() => {});
+    }
+
+    function initPerformanceChart() {
+      const container = document.getElementById("investments-performance-chart");
+      if (!container || typeof LightweightCharts === "undefined") return;
+
+      const seriesUrl = container.dataset.seriesUrl;
+      if (!seriesUrl) return;
+
+      const rangeButtons = Array.from(document.querySelectorAll("[data-range]"));
+      rangeButtons.forEach((btn) => {
+        btn.onclick = function () {
+          if (btn.disabled) return;
+          activeRange = btn.dataset.range || "ALL";
+          const allPoints = cachedPayload && cachedPayload.series ? cachedPayload.series : [];
+          activeRange = PingFinCharts.syncRangeButtons(rangeButtons, allPoints, activeRange);
+          if (cachedPayload) {
+            renderChartSeries(container, cachedPayload, activeMode);
+          }
+        };
+      });
+
+      const modeButtons = document.querySelectorAll("[data-chart-mode]");
+      modeButtons.forEach((btn) => {
+        btn.classList.toggle("is-active", btn.dataset.chartMode === activeMode);
+        btn.onclick = function () {
+          activeMode = btn.dataset.chartMode || "value";
+          syncModeButtons();
+          if (cachedPayload) {
+            renderChartSeries(container, cachedPayload, activeMode);
+          }
+        };
+      });
+
+      const benchSelect = document.getElementById("investments-benchmark-select");
+      if (benchSelect) {
+        loadBenchmarkOptions(benchSelect);
+        benchSelect.onchange = function () {
+          activeBenchmark = benchSelect.value || "";
+          const selectedOpt = benchSelect.options[benchSelect.selectedIndex];
+          activeBenchmarkLabel = activeBenchmark && selectedOpt ? selectedOpt.textContent.trim() : "";
+          if (activeBenchmark && activeMode !== "twr") {
+            activeMode = "twr";
+            syncModeButtons();
+          }
+          loadAndRender(container, seriesUrl, rangeButtons);
+        };
+      }
+
+      loadAndRender(container, seriesUrl, rangeButtons);
+    }
+
+    document.addEventListener("DOMContentLoaded", initPerformanceChart);
+    document.body.addEventListener("htmx:afterSwap", function (evt) {
+      if (evt.target && evt.target.id === "investments-workspace") {
+        initPerformanceChart();
+      }
+    });
+  })();
+</script>
+{{end}}

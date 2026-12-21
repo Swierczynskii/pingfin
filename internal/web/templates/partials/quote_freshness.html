@@ -1,0 +1,23 @@
+{{define "quote_freshness"}}
+<div class="quote-freshness" data-quote-freshness>
+  {{ if .IsLive }}
+  <span class="quote-freshness-pill quote-freshness-pill--live" role="status" title="{{ .QuotedAtTitle }}">
+    <span class="quote-freshness-dot" aria-hidden="true"></span>
+    <strong>{{ .LiveText }}</strong>
+    <span class="quote-freshness-sep" aria-hidden="true">&middot;</span>
+    <time datetime="{{ .QuotedAtISO }}">{{ .DetailText }}</time>
+  </span>
+  {{ else }}
+  <span class="quote-freshness-pill quote-freshness-pill--eod" role="status">
+    {{ .EODText }}
+  </span>
+  {{ end }}
+  <button
+    type="button"
+    class="btn btn-sm quote-refresh-btn"
+    hx-post="/etl/quotes/refresh"
+    hx-target="{{ .Target }}"
+    hx-swap="innerHTML"
+  >{{ .RefreshLabel }}</button>
+</div>
+{{end}}

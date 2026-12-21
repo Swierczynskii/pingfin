@@ -1,0 +1,160 @@
+{{define "crud_accounts_section"}}
+<section aria-labelledby="accounts-list-heading">
+  <details
+    id="accounts-form-panel"
+    class="crud-panel crud-collapsible{{if .edit_id}} crud-panel--editing{{end}}"
+    {{if .open_form}}open{{end}}
+    {{if .edit_id}}data-crud-editing{{end}}
+  >
+    <summary class="crud-collapsible-summary">
+      <span class="crud-collapsible-heading">
+        <span class="crud-collapsible-plus" aria-hidden="true">+</span>
+        <span id="accounts-form-heading" class="crud-panel-title">
+          {{if .edit_id}}{{t "crud.accounts_edit" "id" .edit_id}}{{else}}{{t "crud.accounts_new"}}{{end}}
+        </span>
+        {{if .edit_id}}<span class="badge badge-manual">{{t "crud.editing_badge"}}</span>{{end}}
+      </span>
+      <span class="section-note">{{t "crud.accounts_note"}}</span>
+    </summary>
+    <div class="crud-collapsible-body">
+      <form
+        {{if .edit_id}}hx-put="/accounts/{{.edit_id}}" action="/accounts/{{.edit_id}}" data-crud-editing-form{{else}}hx-post="/accounts" action="/accounts"{{end}}
+        method="post" hx-target="#crud-workspace" hx-swap="outerHTML">
+        {{range $k, $v := .pagination.Hidden}}<input type="hidden" name="f_{{$k}}" value="{{$v}}">{{end}}
+        <div class="form-grid">
+          <div class="form-field">
+            <label class="form-label" for="account-name">{{t "crud.field_name"}}</label>
+            <input id="account-name" name="name" type="text" class="form-input{{with index .errors "name"}} is-invalid{{end}}" value="{{.form_values.Get "name"}}" placeholder="{{t "crud.placeholder_account_name"}}" required>
+            {{with index .errors "name"}}{{range .}}<span class="field-error">{{.}}</span>{{end}}{{end}}
+          </div>
+          <div class="form-field">
+            <label class="form-label" for="account-broker">{{t "crud.field_broker"}}</label>
+            <input id="account-broker" name="broker" type="text" class="form-input{{with index .errors "broker"}} is-invalid{{end}}" value="{{.form_values.Get "broker"}}" placeholder="{{t "crud.placeholder_broker"}}" required>
+            {{with index .errors "broker"}}{{range .}}<span class="field-error">{{.}}</span>{{end}}{{end}}
+          </div>
+          <div class="form-field">
+            <label class="form-label" for="account-type">{{t "crud.field_account_type"}}</label>
+            <select id="account-type" name="account_type" class="form-select{{with index .errors "account_type"}} is-invalid{{end}}">
+              {{$sel := .form_values.Or "account_type" "BROKERAGE"}}
+              {{range .account_types}}<option value="{{.}}"{{if eq $sel .}} selected{{end}}>{{.}}</option>{{end}}
+            </select>
+            {{with index .errors "account_type"}}{{range .}}<span class="field-error">{{.}}</span>{{end}}{{end}}
+          </div>
+          <div class="form-field">
+            <label class="form-label" for="account-tax-wrapper">{{t "common.tax_wrapper"}}</label>
+            <select id="account-tax-wrapper" name="tax_wrapper" class="form-select{{with index .errors "tax_wrapper"}} is-invalid{{end}}">
+              {{$sel := .form_values.Or "tax_wrapper" "STANDARD"}}
+              {{range .tax_wrappers}}<option value="{{.}}"{{if eq $sel .}} selected{{end}}>{{.}}</option>{{end}}
+            </select>
+            {{with index .errors "tax_wrapper"}}{{range .}}<span class="field-error">{{.}}</span>{{end}}{{end}}
+          </div>
+          <div class="form-field">
+            <label class="form-label" for="account-currency">{{t "common.currency"}}</label>
+            <input id="account-currency" name="currency" type="text" maxlength="3" class="form-input form-input-mono{{with index .errors "currency"}} is-invalid{{end}}" value="{{.form_values.Or "currency" "PLN"}}" placeholder="PLN" required>
+            {{with index .errors "currency"}}{{range .}}<span class="field-error">{{.}}</span>{{end}}{{end}}
+          </div>
+          <div class="form-field">
+            <label class="form-checkbox-row" for="account-active">
+              <input type="hidden" name="active" value="false">
+              <input id="account-active" name="active" type="checkbox" value="true"{{if .active_checked}} checked{{end}}>
+              <span>{{t "crud.field_active_account"}}</span>
+            </label>
+          </div>
+          <div class="form-field form-field-wide">
+            <label class="form-label" for="account-notes">{{t "common.notes"}}</label>
+            <input id="account-notes" name="notes" type="text" class="form-input{{with index .errors "notes"}} is-invalid{{end}}" value="{{.form_values.Get "notes"}}" placeholder="{{t "crud.placeholder_optional_notes"}}">
+          </div>
+        </div>
+        <div class="form-actions">
+          <button type="submit" class="btn btn-primary">{{if .edit_id}}{{t "common.save_changes"}}{{else}}{{t "crud.btn_add_account"}}{{end}}</button>
+          {{if .edit_id}}<a class="btn" href="/accounts?{{.pagination.QueryString}}" hx-get="/accounts?{{.pagination.QueryString}}" hx-target="#crud-workspace" hx-swap="outerHTML">{{t "common.cancel"}}</a>{{end}}
+        </div>
+      </form>
+    </div>
+  </details>
+
+  <div class="section">
+    <div class="section-header">
+      <div class="crud-section-heading">
+        <h2 id="accounts-list-heading" class="section-title">{{t "crud.accounts_heading" "count" .pagination.Total}}</h2>
+        {{if gt .pagination.ActiveFilterCount 0}}
+        <span class="crud-filter-badge">{{if eq .pagination.ActiveFilterCount 1}}{{t "crud.filters_active_singular" "count" .pagination.ActiveFilterCount}}{{else}}{{t "crud.filters_active_plural" "count" .pagination.ActiveFilterCount}}{{end}}</span>
+        {{end}}
+      </div>
+    </div>
+
+    <form class="crud-filters{{if gt .pagination.ActiveFilterCount 0}} crud-filters--active{{end}}" method="get" action="/accounts" hx-get="/accounts" hx-target="#crud-workspace" hx-swap="outerHTML" hx-push-url="true">
+      <div class="crud-filters-row">
+        <div class="form-field crud-filter-search">
+          <label class="form-label" for="acc-search">{{t "crud.filter_search"}}</label>
+          <input id="acc-search" name="search" type="search" class="form-input" value="{{index .filter_values "search"}}" placeholder="{{t "crud.pagination.search_placeholder"}}">
+        </div>
+        <div class="form-field">
+          <label class="form-label" for="acc-type-f">{{t "crud.field_account_type"}}</label>
+          <select id="acc-type-f" name="account_type" class="form-select">
+            <option value="">{{t "crud.pagination.all"}}</option>
+            {{range .account_types}}<option value="{{.}}"{{if eq (index $.filter_values "account_type") .}} selected{{end}}>{{.}}</option>{{end}}
+          </select>
+        </div>
+        <div class="form-field crud-filter-per-page">
+          <label class="form-label" for="acc-per-page">{{t "crud.pagination.per_page"}}</label>
+          <select id="acc-per-page" name="per_page" class="form-select">
+            <option value="10"{{if eq .pagination.PerPage 10}} selected{{end}}>10</option>
+            <option value="25"{{if eq .pagination.PerPage 25}} selected{{end}}>25</option>
+            <option value="50"{{if eq .pagination.PerPage 50}} selected{{end}}>50</option>
+            <option value="100"{{if eq .pagination.PerPage 100}} selected{{end}}>100</option>
+          </select>
+        </div>
+        <div class="crud-filters-actions">
+          <button type="submit" class="btn btn-primary">{{t "crud.pagination.filter_submit"}}</button>
+          <a class="btn" href="/accounts" hx-get="/accounts" hx-target="#crud-workspace" hx-swap="outerHTML" hx-push-url="true">{{t "crud.pagination.clear_filters"}}</a>
+        </div>
+      </div>
+    </form>
+
+    {{if .accounts}}
+    <div class="table-wrap"><table class="data-table">
+      <thead><tr>
+        <th scope="col">{{t "crud.field_name"}}</th>
+        <th scope="col">{{t "crud.field_broker"}}</th>
+        <th scope="col">{{t "common.type"}}</th>
+        <th scope="col">{{t "common.tax_wrapper"}}</th>
+        <th scope="col">{{t "common.currency"}}</th>
+        <th scope="col">{{t "common.status"}}</th>
+        <th scope="col">{{t "common.notes"}}</th>
+        <th scope="col" class="num">{{t "common.actions"}}</th>
+      </tr></thead>
+      <tbody>
+        {{range .accounts}}
+        <tr{{if eq $.edit_id .ID}} class="is-editing"{{end}}>
+          <td><strong>{{.Name}}</strong></td>
+          <td>{{.Broker}}</td>
+          <td><span class="badge">{{.AccountType}}</span></td>
+          <td><span class="badge{{if or (eq .TaxWrapper "IKE") (eq .TaxWrapper "IKZE")}} badge-exempt{{end}}">{{.TaxWrapper}}</span></td>
+          <td class="mono">{{.Currency}}</td>
+          <td>{{if .Active}}<span class="status-pill status-pill-ok">{{t "common.active"}}</span>{{else}}<span class="status-pill status-pill-muted">{{t "common.archived"}}</span>{{end}}</td>
+          <td class="text-muted table-notes" title="{{.Notes}}">{{if .Notes}}{{.Notes}}{{else}}<span class="text-subtle">&mdash;</span>{{end}}</td>
+          <td class="num"><span class="table-actions">
+            <button type="button" class="btn btn-sm{{if eq $.edit_id .ID}} btn-edit-active{{end}}" hx-get="/accounts/{{.ID}}/edit?{{$.pagination.QueryString}}" hx-target="#crud-workspace" hx-swap="outerHTML">{{t "common.edit"}}</button>
+            <button type="button" class="btn btn-sm btn-danger-quiet" hx-delete="/accounts/{{.ID}}?{{$.pagination.QueryString}}" hx-target="#crud-workspace" hx-swap="outerHTML" hx-confirm="{{t "crud.confirm_delete_account" "name" .Name}}">{{t "common.delete"}}</button>
+          </span></td>
+        </tr>
+        {{end}}
+      </tbody>
+    </table></div>
+    {{template "crud_pagination" .pagination}}
+    {{else}}
+    {{template "crud_pagination" .pagination}}
+    <div class="empty-state">
+      {{if gt .pagination.ActiveFilterCount 0}}
+        <div class="empty-state-title">{{t "crud.empty_filtered_title"}}</div>
+        <p>{{t "crud.empty_filtered_body"}}</p>
+      {{else}}
+        <div class="empty-state-title">{{t "crud.empty_accounts_title"}}</div>
+        <p>{{t "crud.empty_accounts_body"}}</p>
+      {{end}}
+    </div>
+    {{end}}
+  </div>
+</section>
+{{end}}

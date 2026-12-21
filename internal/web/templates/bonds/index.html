@@ -1,0 +1,206 @@
+{{define "head_extra"}}
+<link rel="stylesheet" href="/static/css/bonds.css?v={{ .AppVersion }}">
+{{end}}
+
+{{define "content"}}
+<header class="page-header">
+  <div>
+    <h1 class="page-title">{{t "bonds.title"}}</h1>
+    <p class="page-meta">{{t "bonds.subtitle"}}</p>
+  </div>
+  <div class="page-header-actions">
+    <span class="page-meta">{{t "common.as_of"}} <span class="mono">{{.as_of}}</span></span>
+    <a href="/transactions/bonds?as_of={{.as_of}}" class="btn btn-sm">{{t "bonds.manage_in_transactions"}}</a>
+  </div>
+</header>
+
+<div id="bonds-overview-content">
+  {{template "overview_content" .}}
+</div>
+{{end}}
+
+{{define "scripts"}}
+<script src="/static/vendor/lightweight-charts.standalone.production.js?v={{ .AppVersion }}"></script>
+<script src="/static/js/charts.js?v={{ .AppVersion }}"></script>
+<script src="/static/js/table-tools.js?v={{ .AppVersion }}"></script>
+<script>
+  (function () {
+    const I18N = {
+      portfolioEmpty: {{t "bonds.portfolio_chart_empty" | tojson}},
+      cpiEmpty: {{t "bonds.cpi_chart_empty" | tojson}},
+      error: {{t "bonds.chart_error" | tojson}},
+      netLabel: {{t "bonds.chart_series_net" | tojson}},
+      costLabel: {{t "bonds.chart_series_cost" | tojson}},
+      cpiLabel: {{t "bonds.cpi_chart_series" | tojson}},
+      sinceFirstBondDisabled: {{t "bonds.cpi_range_since_first_bond_disabled" | tojson}},
+    };
+
+    let activePortfolioChart = null;
+    let activeCpiChart = null;
+    let unbindResize = null;
+    let activeCpiRange = "ALL";
+
+    function destroyCharts() {
+      if (activePortfolioChart) {
+        activePortfolioChart.remove();
+        activePortfolioChart = null;
+      }
+      if (activeCpiChart) {
+        activeCpiChart.remove();
+        activeCpiChart = null;
+      }
+      if (unbindResize) {
+        unbindResize();
+        unbindResize = null;
+      }
+    }
+
+    function renderPortfolioChart(container, series, tokens) {
+      container.innerHTML = "";
+      if (!series || series.length === 0) {
+        container.innerHTML = '<div class="empty-state">' + I18N.portfolioEmpty + "</div>";
+        return null;
+      }
+      const chart = PingFinCharts.createChart(container, 300, tokens);
+      const netSeries = chart.addSeries(LightweightCharts.LineSeries, {
+        color: tokens.seriesIndigo,
+        lineWidth: 2,
+        title: I18N.netLabel,
+      });
+      netSeries.setData(series.map((pt) => ({ time: pt.time, value: pt.net_value })));
+      const costSeries = chart.addSeries(LightweightCharts.LineSeries, {
+        color: tokens.seriesSlate,
+        lineWidth: 1,
+        lineStyle: 2,
+        title: I18N.costLabel,
+      });
+      costSeries.setData(series.map((pt) => ({ time: pt.time, value: pt.cost_basis })));
+      chart.timeScale().fitContent();
+      return chart;
+    }
+
+    function renderCpiChart(container, cpiSeries, tokens) {
+      container.innerHTML = "";
+      if (!cpiSeries || cpiSeries.length === 0) {
+        container.innerHTML = '<div class="empty-state">' + I18N.cpiEmpty + "</div>";
+        return null;
+      }
+      const chart = PingFinCharts.createChart(container, 220, tokens);
+      const cpiLine = chart.addSeries(LightweightCharts.LineSeries, {
+        color: tokens.seriesOchre,
+        lineWidth: 2,
+        title: I18N.cpiLabel,
+      });
+      cpiLine.setData(cpiSeries.map((pt) => ({ time: pt.time, value: pt.value })));
+      chart.timeScale().fitContent();
+      return chart;
+    }
+
+    function cpiCutoffForRange(cpiSeries, rangeKey, firstBondDate) {
+      if (rangeKey === "SINCE_FIRST_BOND") {
+        // Monthly CPI is keyed by YYYY-MM-01; include the purchase month.
+        return firstBondDate ? firstBondDate.slice(0, 7) + "-01" : null;
+      }
+      return PingFinCharts.rangeCutoffIso(cpiSeries[cpiSeries.length - 1].time, rangeKey);
+    }
+
+    // Monthly CPI points are sparse: short windows can hold one point or
+    // none. Anchor the window with the last point at/before the cutoff so
+    // 1M/3M still render a real line instead of an empty or one-point plot.
+    function filterCpiSeriesByRange(cpiSeries, rangeKey, firstBondDate) {
+      if (!cpiSeries || cpiSeries.length === 0) return [];
+      const cutoffIso = cpiCutoffForRange(cpiSeries, rangeKey, firstBondDate);
+      if (!cutoffIso) return cpiSeries;
+      const inside = cpiSeries.filter((pt) => pt.time >= cutoffIso);
+      const before = cpiSeries.filter((pt) => pt.time < cutoffIso);
+      if (inside.length < 2 && before.length > 0) {
+        inside.unshift(...before.slice(-(2 - inside.length)));
+      }
+      return inside.length > 0 ? inside : cpiSeries.slice(-2);
+    }
+
+    function applyCpiRange(cpiContainer, payload, tokens) {
+      if (!cpiContainer) return;
+      if (activeCpiRange === "SINCE_FIRST_BOND" && !payload.first_bond_date) {
+        activeCpiRange = "ALL";
+      }
+      if (activeCpiChart) {
+        activeCpiChart.remove();
+        activeCpiChart = null;
+      }
+      const series = filterCpiSeriesByRange(
+        payload.cpi_series || [],
+        activeCpiRange,
+        payload.first_bond_date || ""
+      );
+      activeCpiChart = renderCpiChart(cpiContainer, series, tokens);
+    }
+
+    function syncCpiRangeButtons(buttons, hasFirstBond) {
+      buttons.forEach((btn) => {
+        const isSinceFirstBond = btn.dataset.cpiRange === "SINCE_FIRST_BOND";
+        if (isSinceFirstBond) {
+          btn.disabled = !hasFirstBond;
+          btn.setAttribute("aria-disabled", hasFirstBond ? "false" : "true");
+          if (hasFirstBond) {
+            btn.removeAttribute("title");
+          } else {
+            btn.title = I18N.sinceFirstBondDisabled;
+          }
+        }
+        btn.classList.toggle("is-active", btn.dataset.cpiRange === activeCpiRange);
+      });
+    }
+
+    function initBondsCharts() {
+      const portfolioContainer = document.getElementById("bonds-portfolio-chart");
+      const cpiContainer = document.getElementById("bonds-cpi-chart");
+      if (!portfolioContainer || typeof LightweightCharts === "undefined") return;
+      const seriesUrl = portfolioContainer.dataset.seriesUrl;
+      if (!seriesUrl) return;
+      destroyCharts();
+      const tokens = PingFinCharts.readTokens();
+      fetch(seriesUrl)
+        .then((res) => res.json())
+        .then((payload) => {
+          activePortfolioChart = renderPortfolioChart(
+            portfolioContainer,
+            payload.series || [],
+            tokens
+          );
+          const hasFirstBond = Boolean(payload.first_bond_date);
+          const cpiRangeButtons = Array.from(
+            document.querySelectorAll("[data-cpi-range]")
+          );
+          applyCpiRange(cpiContainer, payload, tokens);
+          syncCpiRangeButtons(cpiRangeButtons, hasFirstBond);
+          cpiRangeButtons.forEach((btn) => {
+            btn.onclick = function () {
+              if (btn.disabled) return;
+              activeCpiRange = btn.dataset.cpiRange || "ALL";
+              syncCpiRangeButtons(cpiRangeButtons, hasFirstBond);
+              applyCpiRange(cpiContainer, payload, tokens);
+            };
+          });
+          unbindResize = PingFinCharts.bindResize(() => [
+            { chart: activePortfolioChart, container: portfolioContainer },
+            { chart: activeCpiChart, container: cpiContainer },
+          ]);
+        })
+        .catch(() => {
+          portfolioContainer.innerHTML = '<div class="empty-state">' + I18N.error + "</div>";
+          if (cpiContainer) {
+            cpiContainer.innerHTML = '<div class="empty-state">' + I18N.error + "</div>";
+          }
+        });
+    }
+
+    document.addEventListener("DOMContentLoaded", initBondsCharts);
+    document.body.addEventListener("htmx:afterSwap", function (evt) {
+      if (evt.target && evt.target.id === "bonds-overview-content") {
+        initBondsCharts();
+      }
+    });
+  })();
+</script>
+{{end}}

@@ -1,0 +1,302 @@
+{{define "detail_content"}}
+{{if .error_message}}
+<div class="banner banner-error" role="alert">
+  <div class="banner-body">
+    <div class="banner-title">{{t "common.validation_error"}}</div>
+    <div class="banner-message">{{.error_message}}</div>
+  </div>
+</div>
+{{end}}
+
+{{if .valuation.HasMissingCPI}}
+<div class="banner banner-warning" role="status">
+  <div class="banner-body">
+    <div class="banner-title">{{t "bonds.detail_cpi_frozen_title" "date" $.val_effective_date_fmt}}</div>
+    <div class="banner-message">
+      {{t "bonds.detail_cpi_missing_prefix"}}
+      {{range .valuation.MissingCPIPeriods}}
+        <span class="badge badge-warning">{{t "bonds.detail_period_badge" "period_no" .PeriodNo "ym" .RequiredYearMonth}}</span>
+      {{end}}
+      &mdash; <a href="/transactions/bonds?as_of={{$.as_of}}&amp;cpi=1">{{t "bonds.detail_add_cpi_link"}}</a>.
+    </div>
+  </div>
+</div>
+{{end}}
+
+<section class="hero-metric" aria-labelledby="lot-net-heading">
+  <div id="lot-net-heading" class="hero-label">{{t "bonds.detail_hero_label" "remaining" .valuation.RemainingQuantity "total" .lot.Quantity}}</div>
+  <div class="hero-value privacy-mask">{{.val_net_fmt}}</div>
+  <div class="hero-sub">
+    <span class="{{.val_net_profit_class}} mono privacy-mask">
+      {{.val_net_profit_fmt}}
+    </span>
+    <span class="text-subtle">
+      &middot; {{t "bonds.cost_basis"}} <span class="mono privacy-mask">{{.val_cost_fmt}}</span>
+      {{if .val_has_projected}}
+        &middot; {{t "bonds.detail_projected_maturity"}} <span class="mono privacy-mask">{{.val_projected_fmt}}</span>
+      {{else}}
+        &middot; {{t "bonds.detail_projected_maturity_label"}} <span class="badge badge-warning">{{t "bonds.detail_pending_future_cpi"}}</span>
+      {{end}}
+    </span>
+  </div>
+</section>
+
+<section class="section" aria-labelledby="waterfall-heading">
+  <div class="section-header">
+    <h2 id="waterfall-heading" class="section-title">{{t "bonds.waterfall_title"}}</h2>
+    <span class="section-note">{{t "bonds.waterfall_note"}}</span>
+  </div>
+
+  <div class="table-wrap">
+    <table class="data-table waterfall-table">
+      <thead>
+        <tr>
+          <th scope="col">{{t "bonds.col_component"}}</th>
+          <th scope="col">{{t "common.notes"}}</th>
+          <th scope="col" class="num">{{t "bonds.col_amount_pln"}}</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td class="waterfall-label">{{t "bonds.wf_cost_basis"}}</td>
+          <td class="text-muted">{{.valuation.RemainingQuantity}} &times; <span class="privacy-mask">{{.lot_purchase_price_fmt}}</span></td>
+          <td class="num privacy-mask">{{.val_cost_fmt}}</td>
+        </tr>
+        <tr>
+          <td class="waterfall-label">{{t "bonds.wf_nominal_value"}}</td>
+          <td class="text-muted">{{.valuation.RemainingQuantity}} &times; 100,00 PLN</td>
+          <td class="num privacy-mask">{{.val_nominal_fmt}}</td>
+        </tr>
+        <tr>
+          <td class="waterfall-label">{{t "bonds.wf_gross_interest"}}</td>
+          <td class="text-muted"><span class="privacy-mask">{{t "bonds.wf_per_bond" "amount" .val_unpaid_per_bond_fmt}}</span></td>
+          <td class="num delta-gain privacy-mask">+{{.val_gross_accrued_fmt}}</td>
+        </tr>
+        <tr>
+          <td class="waterfall-label">{{t "bonds.wf_gross_value"}}</td>
+          <td class="text-muted">{{t "bonds.wf_nominal_plus_interest"}}</td>
+          <td class="num privacy-mask">{{.val_gross_value_fmt}}</td>
+        </tr>
+        {{if gt .valuation.ForfeitedInterestMinor 0}}
+        <tr>
+          <td class="waterfall-label">{{t "bonds.wf_ots_forfeiture"}}</td>
+          <td class="text-muted">{{t "bonds.wf_ots_forfeiture_note"}}</td>
+          <td class="num delta-loss privacy-mask">-{{.val_forfeited_fmt}}</td>
+        </tr>
+        {{else}}
+        <tr>
+          <td class="waterfall-label">{{t "bonds.wf_early_fee"}}</td>
+          <td class="text-muted"><span class="privacy-mask">{{t "bonds.wf_early_fee_note" "effective" .val_effective_fee_per_bond_fmt "nominal" .lot_early_fee_fmt}}</span></td>
+          <td class="num delta-loss privacy-mask">-{{.val_effective_fee_fmt}}</td>
+        </tr>
+        {{end}}
+        <tr>
+          <td class="waterfall-label">{{t "bonds.wf_belka_tax"}}</td>
+          <td class="text-muted">
+            {{if or (eq .lot.TaxWrapper "IKE") (eq .lot.TaxWrapper "IKZE")}}
+              {{t "bonds.wf_exempt" "wrapper" .lot.TaxWrapper}}
+            {{else}}
+              <span class="privacy-mask">{{t "bonds.wf_tax_base" "amount" .val_tax_base_fmt}}</span>
+              {{if gt .valuation.RolloverDiscountMinor 0}}
+                <span class="privacy-mask">{{t "bonds.wf_rollover_discount" "amount" .val_rollover_fmt}}</span>
+              {{end}}
+            {{end}}
+          </td>
+          <td class="num delta-loss privacy-mask">-{{.val_belka_fmt}}</td>
+        </tr>
+        <tr class="waterfall-row-total">
+          <td>{{t "bonds.wf_early_net"}}</td>
+          <td class="text-muted">{{t "bonds.wf_liquid_contribution"}}</td>
+          <td class="num privacy-mask">{{.val_net_fmt}}</td>
+        </tr>
+        <tr>
+          <td class="waterfall-label">{{t "bonds.wf_projected_maturity"}}</td>
+          <td class="text-muted">{{t "bonds.wf_at_maturity" "date" .val_maturity_date_fmt}}</td>
+          <td class="num">
+            {{if .val_has_projected}}
+              <span class="privacy-mask">{{.val_projected_fmt}}</span>
+            {{else}}
+              <span class="badge badge-warning">{{t "bonds.wf_pending_cpi"}}</span>
+            {{end}}
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="section" aria-labelledby="chart-heading">
+  <div class="section-header">
+    <h2 id="chart-heading" class="section-title">{{t "bonds.chart_title"}}</h2>
+    <span class="section-note">{{t "bonds.chart_note" "start" .lot_purchase_date_fmt "end" .as_of}}</span>
+  </div>
+  <div
+    id="bond-value-chart"
+    class="chart-container"
+    data-series-url="/bonds/{{.lot.ID}}/series.json?as_of={{.as_of}}"
+  ></div>
+  <div class="chart-legend">
+    <span><span class="swatch" style="background-color: #2a6f5b;"></span>{{t "bonds.wf_early_net"}}</span>
+    <span><span class="swatch" style="background-color: #435b7c;"></span>{{t "bonds.wf_gross_value"}}</span>
+    <span><span class="swatch" style="background-color: #9a8f82;"></span>{{t "bonds.wf_cost_basis"}}</span>
+  </div>
+</section>
+
+<section class="section" aria-labelledby="schedule-heading">
+  <div class="section-header">
+    <h2 id="schedule-heading" class="section-title">{{t "bonds.schedule_title"}}</h2>
+    <span class="section-note">{{t "bonds.schedule_note"}}</span>
+  </div>
+
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th scope="col">{{t "bonds.col_period"}}</th>
+          <th scope="col">{{t "bonds.col_span"}}</th>
+          <th scope="col" class="num">{{t "bonds.col_days"}}</th>
+          <th scope="col" class="num">{{t "bonds.col_rate"}}</th>
+          <th scope="col">{{t "bonds.col_source"}}</th>
+          <th scope="col" class="num">{{t "bonds.col_start_base"}}</th>
+          <th scope="col" class="num">{{t "bonds.col_interest"}}</th>
+          <th scope="col" class="num">{{t "bonds.col_end_base"}}</th>
+          <th scope="col">{{t "common.status"}}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {{range .periods}}
+        <tr>
+          <td class="mono">Y{{.PeriodNo}}</td>
+          <td class="mono">{{.StartDateFmt}} &rarr; {{.EndDateFmt}}</td>
+          <td class="num">{{.ElapsedDays}} / {{.PeriodDays}}</td>
+          <td class="num">{{.RateFmt}}</td>
+          <td>
+            {{if eq .RateSource "CPI"}}
+              <span class="mono">CPI {{.RequiredYM}} ({{.CpiYoyFmt}}) + {{.MarginFmt}}</span>
+            {{else if eq .RateSource "MISSING"}}
+              <span class="badge badge-warning">{{t "bonds.source_missing_cpi" "ym" .RequiredYM}}</span>
+            {{else if eq .RateSource "OVERRIDE"}}
+              <span class="badge">{{t "bonds.source_override"}}</span>
+            {{else}}
+              <span class="text-muted">{{t "bonds.source_fixed"}}</span>
+            {{end}}
+          </td>
+          <td class="num privacy-mask">{{.StartingBaseFmt}}</td>
+          <td class="num privacy-mask">{{.AccruedFmt}}</td>
+          <td class="num privacy-mask">{{.EndingBaseFmt}}</td>
+          <td>
+            {{if eq .Status "MISSING_CPI"}}
+              <span class="badge badge-warning">{{t "bonds.period_missing_cpi"}}</span>
+            {{else if eq .Status "COMPLETED"}}
+              <span class="badge badge-matured">{{t "bonds.period_completed"}}</span>
+            {{else if eq .Status "IN_PROGRESS"}}
+              <span class="badge badge-series">{{t "bonds.period_accruing"}}</span>
+            {{else}}
+              <span class="badge">{{t "bonds.period_future"}}</span>
+            {{end}}
+          </td>
+        </tr>
+        {{end}}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="section" aria-labelledby="redemptions-heading">
+  <div class="section-header">
+    <h2 id="redemptions-heading" class="section-title">{{t "bonds.redemptions_title"}}</h2>
+    <span class="section-note">{{t "bonds.bonds_remaining" "count" .valuation.RemainingQuantity}}</span>
+  </div>
+
+  {{if .lot_redemptions}}
+  <div class="table-wrap" style="margin-bottom: var(--space-4);">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th scope="col">{{t "common.date"}}</th>
+          <th scope="col">{{t "common.type"}}</th>
+          <th scope="col" class="num">{{t "common.quantity"}}</th>
+          <th scope="col" class="num">{{t "bonds.col_net_payout"}}</th>
+          <th scope="col">{{t "common.notes"}}</th>
+          <th scope="col" class="num">{{t "common.actions"}}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {{range .lot_redemptions}}
+        <tr>
+          <td class="mono">{{.DateFmt}}</td>
+          <td><span class="badge">{{.Redemption.RedemptionType}}</span></td>
+          <td class="num">{{.Redemption.Quantity}}</td>
+          <td class="num privacy-mask">{{.PayoutFmt}}</td>
+          <td class="text-muted">{{.Redemption.Notes}}</td>
+          <td class="num">
+            <form
+              class="inline-form"
+              method="post"
+              action="/bonds/redemptions/{{.Redemption.ID}}/delete?as_of={{$.as_of}}"
+              hx-delete="/bonds/redemptions/{{.Redemption.ID}}?as_of={{$.as_of}}"
+              hx-target="#bond-detail-content"
+              hx-swap="innerHTML"
+            >
+              <button type="submit" class="btn btn-sm btn-danger">{{t "common.delete"}}</button>
+            </form>
+          </td>
+        </tr>
+        {{end}}
+      </tbody>
+    </table>
+  </div>
+  {{end}}
+
+  {{if gt .valuation.RemainingQuantity 0}}
+  <form
+    method="post"
+    action="/bonds/purchases/{{.lot.ID}}/redemptions"
+    hx-post="/bonds/purchases/{{.lot.ID}}/redemptions"
+    hx-target="#bond-detail-content"
+    hx-swap="innerHTML"
+  >
+    <input type="hidden" name="as_of" value="{{.as_of}}">
+    <div class="form-grid">
+      <div class="form-field">
+        <label for="redemption_date">{{t "bonds.field_redemption_date"}}</label>
+        <input id="redemption_date" name="redemption_date" type="date" value="{{.as_of}}" required>
+      </div>
+      <div class="form-field">
+        <label for="redemption_type">{{t "common.type"}}</label>
+        <select id="redemption_type" name="redemption_type">
+          <option value="EARLY">{{t "bonds.redemption_early"}}</option>
+          <option value="MATURITY">{{t "bonds.redemption_maturity"}}</option>
+        </select>
+      </div>
+      <div class="form-field">
+        <label for="redemption_quantity">{{t "bonds.field_redemption_qty" "max_qty" .valuation.RemainingQuantity}}</label>
+        <input
+          id="redemption_quantity"
+          name="quantity"
+          type="number"
+          min="1"
+          max="{{.valuation.RemainingQuantity}}"
+          class="mono"
+          value="{{.valuation.RemainingQuantity}}"
+          required
+        >
+      </div>
+      <div class="form-field">
+        <label for="payout_net">{{t "bonds.field_net_payout"}}</label>
+        <input id="payout_net" name="payout_net" class="mono" placeholder="{{t "bonds.placeholder_auto_calc"}}">
+      </div>
+      <div class="form-field">
+        <label for="redemption_notes">{{t "common.notes"}}</label>
+        <input id="redemption_notes" name="notes" placeholder="{{t "common.optional"}}">
+      </div>
+      <div class="form-field">
+        <button type="submit" class="btn btn-primary">{{t "bonds.btn_record_redemption"}}</button>
+      </div>
+    </div>
+  </form>
+  {{else}}
+  <p class="text-muted" style="font-size: var(--text-sm);">{{t "bonds.fully_redeemed"}}</p>
+  {{end}}
+</section>
+{{end}}

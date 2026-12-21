@@ -1,0 +1,660 @@
+{{define "crud_bonds_section"}}
+<section aria-labelledby="bonds-crud-heading">
+  <nav class="bonds-subnav" aria-label="{{t "bonds.subnav_aria"}}">
+    <div class="bonds-subnav-links">
+      <a class="bonds-subnav-link" href="#bond-lots">
+        <span>{{t "bonds.nav_lots"}}</span>
+        <span class="badge">{{.pagination.Total}}</span>
+      </a>
+      <a class="bonds-subnav-link" href="#bond-redemptions">
+        <span>{{t "bonds.nav_redemptions"}}</span>
+        <span class="badge">{{.redemption_pagination.Total}}</span>
+      </a>
+      <a class="bonds-subnav-link" href="#cpi-overrides" data-open-panel="bond-cpi-panel">
+        <span>{{t "bonds.nav_cpi"}}</span>
+        <span class="badge{{if .missing_cpi_months}} badge-warning{{end}}">{{.cpi_pagination.Total}}</span>
+      </a>
+    </div>
+    <span class="bonds-asof-pill">
+      <span>{{t "common.as_of"}}</span>
+      <strong class="mono">{{.as_of}}</strong>
+    </span>
+  </nav>
+
+  {{if .missing_cpi_months}}
+  <div class="crud-notice">
+    <div class="banner banner-warning" role="status">
+      <div class="banner-body">
+        <div class="banner-title">{{t "bonds.cpi_missing_title"}}</div>
+        <div class="banner-message">
+          {{t "bonds.cpi_missing_prefix"}}
+          {{range .missing_cpi_months}}
+            <button type="button" class="badge badge-warning badge-btn" data-prefill-cpi="{{.}}">{{.}}</button>
+          {{end}}
+          {{t "bonds.cpi_missing_suffix"}}
+          <span class="text-subtle">{{t "bonds.cpi_missing_click_hint"}}</span>
+        </div>
+      </div>
+    </div>
+  </div>
+  {{end}}
+
+  <div class="crud-card-section" id="bond-lots">
+    <div class="section-header">
+      <div class="crud-section-heading">
+        <h2 id="bonds-crud-heading" class="section-title">{{t "bonds.lots_title"}}</h2>
+        <span class="badge">{{if eq .pagination.Total 1}}{{t "bonds.lot_singular" "count" .pagination.Total}}{{else}}{{t "bonds.lot_plural" "count" .pagination.Total}}{{end}}</span>
+        {{if gt .pagination.ActiveFilterCount 0}}
+        <span class="crud-filter-badge">{{if eq .pagination.ActiveFilterCount 1}}{{t "crud.filters_active_singular" "count" .pagination.ActiveFilterCount}}{{else}}{{t "crud.filters_active_plural" "count" .pagination.ActiveFilterCount}}{{end}}</span>
+        {{end}}
+      </div>
+    </div>
+
+    {{$selSeries := upper (.form_values.Or "series_type" "EDO")}}
+    {{$selWrapper := upper (.form_values.Or "tax_wrapper" "STANDARD")}}
+    <details
+      id="bond-add-purchase-panel"
+      class="crud-panel crud-collapsible crud-collapsible--inset"
+      {{if .open_purchase_form}}open{{end}}
+    >
+      <summary class="crud-collapsible-summary">
+        <span class="crud-collapsible-heading">
+          <span class="crud-collapsible-plus" aria-hidden="true">+</span>
+          <span class="crud-panel-title">{{t "bonds.add_purchase_title"}}</span>
+        </span>
+        <span class="section-note">{{t "bonds.add_purchase_note"}}</span>
+      </summary>
+
+      <div class="crud-collapsible-body">
+        <form
+          method="post"
+          action="/bonds/purchases"
+          hx-post="/bonds/purchases"
+          hx-target="#crud-workspace"
+          hx-swap="outerHTML"
+        >
+          <input type="hidden" name="as_of" value="{{.as_of}}">
+          {{range $k, $v := .pagination.Hidden}}<input type="hidden" name="f_{{$k}}" value="{{$v}}">{{end}}{{range $k, $v := .cpi_pagination.Hidden}}<input type="hidden" name="f_{{$k}}" value="{{$v}}">{{end}}{{range $k, $v := .redemption_pagination.Hidden}}<input type="hidden" name="f_{{$k}}" value="{{$v}}">{{end}}
+          <input type="hidden" name="view" value="crud">
+
+          <div class="form-group">
+            <div class="form-group-title">{{t "bonds.group_lot"}}</div>
+            <div class="form-grid">
+              <div class="form-field">
+                <label class="form-label" for="crud-bond-emission">{{t "bonds.field_emission_code"}}</label>
+                <input
+                  id="crud-bond-emission"
+                  name="emission_code"
+                  class="form-input form-input-mono"
+                  value="{{.form_values.Get "emission_code"}}"
+                  placeholder="EDO0334"
+                  required
+                >
+              </div>
+              <div class="form-field">
+                <label class="form-label" for="crud-bond-series">{{t "bonds.field_series"}}</label>
+                <select
+                  id="crud-bond-series"
+                  name="series_type"
+                  class="form-select"
+                  data-bond-series-select
+                  required
+                >
+                  <option value="EDO" {{if eq $selSeries "EDO"}}selected{{end}}>{{t "bonds.series_edo"}}</option>
+                  <option value="TOS" {{if eq $selSeries "TOS"}}selected{{end}}>{{t "bonds.series_tos"}}</option>
+                  <option value="OTS" {{if eq $selSeries "OTS"}}selected{{end}}>{{t "bonds.series_ots"}}</option>
+                </select>
+              </div>
+              <div class="form-field">
+                <label class="form-label" for="crud-bond-date">{{t "bonds.field_purchase_date"}}</label>
+                <input
+                  id="crud-bond-date"
+                  name="purchase_date"
+                  type="date"
+                  class="form-input form-input-mono"
+                  value="{{.form_values.Or "purchase_date" .as_of}}"
+                  required
+                >
+              </div>
+              <div class="form-field">
+                <label class="form-label" for="crud-bond-qty">{{t "bonds.field_quantity"}}</label>
+                <input
+                  id="crud-bond-qty"
+                  name="quantity"
+                  type="number"
+                  min="1"
+                  step="1"
+                  class="form-input form-input-mono"
+                  value="{{.form_values.Or "quantity" "10"}}"
+                  required
+                >
+              </div>
+              <div class="form-field">
+                <label class="form-label" for="crud-bond-price">{{t "bonds.field_price"}}</label>
+                <input
+                  id="crud-bond-price"
+                  name="purchase_price"
+                  class="form-input form-input-mono"
+                  value="{{.form_values.Or "purchase_price" "100.00"}}"
+                  placeholder="{{t "bonds.price_placeholder"}}"
+                >
+              </div>
+              <div class="form-field">
+                <label class="form-label" for="crud-bond-wrapper">{{t "common.tax_wrapper"}}</label>
+                <select id="crud-bond-wrapper" name="tax_wrapper" class="form-select">
+                  <option value="STANDARD" {{if eq $selWrapper "STANDARD"}}selected{{end}}>{{t "bonds.wrapper_standard"}}</option>
+                  <option value="IKE" {{if eq $selWrapper "IKE"}}selected{{end}}>{{t "bonds.wrapper_ike"}}</option>
+                  <option value="IKZE" {{if eq $selWrapper "IKZE"}}selected{{end}}>{{t "bonds.wrapper_ikze"}}</option>
+                  <option value="OKI" {{if eq $selWrapper "OKI"}}selected{{end}}>OKI</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <div class="form-group-title">{{t "bonds.group_terms"}}</div>
+            <div class="form-grid">
+              <div class="form-field">
+                <label class="form-label" for="crud-bond-first-rate">{{t "bonds.field_first_rate"}}</label>
+                <input
+                  id="crud-bond-first-rate"
+                  name="first_period_rate"
+                  class="form-input form-input-mono"
+                  value="{{.form_values.Get "first_period_rate"}}"
+                  placeholder="6.80"
+                  required
+                >
+              </div>
+              <div
+                class="form-field"
+                data-bond-margin-field
+                {{if ne $selSeries "EDO"}}hidden{{end}}
+              >
+                <label class="form-label" for="crud-bond-margin">{{t "bonds.field_margin"}}</label>
+                <input
+                  id="crud-bond-margin"
+                  name="margin"
+                  class="form-input form-input-mono"
+                  value="{{.form_values.Or "margin" "2.00"}}"
+                  placeholder="2.00"
+                  {{if ne $selSeries "EDO"}}disabled{{end}}
+                >
+              </div>
+              <div class="form-field">
+                <label class="form-label" for="crud-bond-fee">{{t "bonds.field_early_fee"}}</label>
+                <input
+                  id="crud-bond-fee"
+                  name="early_redemption_fee"
+                  class="form-input form-input-mono"
+                  value="{{.form_values.Get "early_redemption_fee"}}"
+                  placeholder="{{t "bonds.placeholder_auto"}}"
+                >
+              </div>
+              <div class="form-field form-field-wide">
+                <label class="form-label" for="crud-bond-notes">{{t "common.notes"}}</label>
+                <input
+                  id="crud-bond-notes"
+                  name="notes"
+                  class="form-input"
+                  value="{{.form_values.Get "notes"}}"
+                  placeholder="{{t "common.optional"}}"
+                >
+              </div>
+            </div>
+          </div>
+
+          <div class="form-actions">
+            <button type="submit" class="btn btn-primary">{{t "bonds.btn_add_purchase"}}</button>
+          </div>
+        </form>
+      </div>
+    </details>
+
+    <form class="crud-filters{{if gt .pagination.ActiveFilterCount 0}} crud-filters--active{{end}}" method="get" action="/transactions/bonds" hx-get="/transactions/bonds" hx-target="#crud-workspace" hx-swap="outerHTML" hx-push-url="true">
+      <input type="hidden" name="as_of" value="{{.as_of}}">
+      <div class="crud-filters-row">
+        <div class="form-field">
+          <label class="form-label" for="bond-series-f">{{t "bonds.field_series"}}</label>
+          <select id="bond-series-f" name="series" class="form-select">
+            <option value="">{{t "crud.pagination.all"}}</option>
+            <option value="EDO"{{if eq (index .filter_values "series") "EDO"}} selected{{end}}>EDO</option>
+            <option value="TOS"{{if eq (index .filter_values "series") "TOS"}} selected{{end}}>TOS</option>
+            <option value="OTS"{{if eq (index .filter_values "series") "OTS"}} selected{{end}}>OTS</option>
+          </select>
+        </div>
+        <div class="form-field">
+          <label class="form-label" for="bond-wrapper-f">{{t "common.wrapper"}}</label>
+          <select id="bond-wrapper-f" name="wrapper" class="form-select">
+            <option value="">{{t "crud.pagination.all"}}</option>
+            <option value="STANDARD"{{if eq (index .filter_values "wrapper") "STANDARD"}} selected{{end}}>STANDARD</option>
+            <option value="IKE"{{if eq (index .filter_values "wrapper") "IKE"}} selected{{end}}>IKE</option>
+            <option value="IKZE"{{if eq (index .filter_values "wrapper") "IKZE"}} selected{{end}}>IKZE</option>
+            <option value="OKI"{{if eq (index .filter_values "wrapper") "OKI"}} selected{{end}}>OKI</option>
+          </select>
+        </div>
+        <div class="form-field">
+          <label class="form-label" for="bond-status-f">{{t "common.status"}}</label>
+          <select id="bond-status-f" name="status" class="form-select">
+            <option value="">{{t "crud.pagination.all"}}</option>
+            <option value="active"{{if eq (index .filter_values "status") "active"}} selected{{end}}>{{t "bonds.status_active"}}</option>
+            <option value="redeemed"{{if eq (index .filter_values "status") "redeemed"}} selected{{end}}>{{t "bonds.status_redeemed"}}</option>
+            <option value="matured"{{if eq (index .filter_values "status") "matured"}} selected{{end}}>{{t "bonds.status_matured"}}</option>
+            <option value="cpi_missing"{{if eq (index .filter_values "status") "cpi_missing"}} selected{{end}}>{{t "bonds.status_cpi_missing" "months" ""}}</option>
+          </select>
+        </div>
+        <div class="form-field crud-filter-search">
+          <label class="form-label" for="bond-search-f">{{t "bonds.field_emission_code"}}</label>
+          <input id="bond-search-f" name="search" type="search" class="form-input form-input-mono" value="{{index .filter_values "search"}}" placeholder="{{t "crud.pagination.search_placeholder"}}">
+        </div>
+        <div class="form-field crud-filter-per-page">
+          <label class="form-label" for="bond-per-page">{{t "crud.pagination.per_page"}}</label>
+          <select id="bond-per-page" name="per_page" class="form-select">
+            <option value="10"{{if eq .pagination.PerPage 10}} selected{{end}}>10</option>
+            <option value="25"{{if eq .pagination.PerPage 25}} selected{{end}}>25</option>
+            <option value="50"{{if eq .pagination.PerPage 50}} selected{{end}}>50</option>
+            <option value="100"{{if eq .pagination.PerPage 100}} selected{{end}}>100</option>
+          </select>
+        </div>
+        <div class="crud-filters-actions">
+          <button type="submit" class="btn btn-primary">{{t "crud.pagination.filter_submit"}}</button>
+          <a class="btn" href="/transactions/bonds?as_of={{.as_of}}" hx-get="/transactions/bonds?as_of={{.as_of}}" hx-target="#crud-workspace" hx-swap="outerHTML" hx-push-url="true">{{t "crud.pagination.clear_filters"}}</a>
+        </div>
+      </div>
+    </form>
+
+    {{if .rows}}
+    <div class="table-wrap">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th scope="col">{{t "bonds.col_emission"}}</th>
+            <th scope="col">{{t "bonds.col_series"}}</th>
+            <th scope="col">{{t "common.wrapper"}}</th>
+            <th scope="col">{{t "bonds.col_purchase_date"}}</th>
+            <th scope="col" class="num">{{t "common.qty"}}</th>
+            <th scope="col" class="num">{{t "bonds.col_rate_margin"}}</th>
+            <th scope="col" class="num">{{t "bonds.col_early_red_net"}}</th>
+            <th scope="col">{{t "common.status"}}</th>
+            <th scope="col" class="num">{{t "common.actions"}}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {{range .rows}}
+          {{$lot := .Lot}}
+          {{$val := .Valuation}}
+          <tr>
+            <td>
+              <a href="/bonds/{{$lot.ID}}?as_of={{$.as_of}}" class="mono"><strong>{{$lot.EmissionCode}}</strong></a>
+            </td>
+            <td><span class="badge badge-series">{{$lot.SeriesType}}</span></td>
+            <td>
+              <span class="badge {{if or (eq $lot.TaxWrapper "IKE") (eq $lot.TaxWrapper "IKZE")}}badge-exempt{{end}}">
+                {{$lot.TaxWrapper}}
+              </span>
+            </td>
+            <td class="mono">{{.PurchaseDateFmt}}</td>
+            <td class="num">{{$val.RemainingQuantity}} / {{$lot.Quantity}}</td>
+            <td class="num">
+              {{.FirstRateFmt}}
+              {{if eq $lot.SeriesType "EDO"}}
+                <span class="text-muted">+ {{.MarginFmt}}</span>
+              {{end}}
+            </td>
+            <td class="num"><strong>{{.NetValueFmt}}</strong></td>
+            <td>
+              {{if eq $val.RemainingQuantity 0}}
+                <span class="badge badge-muted">{{t "bonds.status_redeemed"}}</span>
+              {{else if $val.HasMissingCPI}}
+                <span class="badge badge-warning">
+                  {{t "bonds.status_cpi_missing" "months" .MissingMonths}}
+                </span>
+              {{else if $val.IsMatured}}
+                <span class="badge badge-matured">{{t "bonds.status_matured"}}</span>
+              {{else}}
+                <span class="status-pill status-pill-ok">{{t "bonds.status_active"}}</span>
+              {{end}}
+            </td>
+            <td class="num">
+              <span class="table-actions">
+                <a href="/bonds/{{$lot.ID}}?as_of={{$.as_of}}" class="btn btn-sm">{{t "bonds.details"}}</a>
+                <form
+                  class="inline-form"
+                  method="post"
+                  action="/bonds/purchases/{{$lot.ID}}/delete?as_of={{$.as_of}}&amp;view=crud&amp;{{$.pagination.QueryString}}"
+                  hx-delete="/bonds/purchases/{{$lot.ID}}?as_of={{$.as_of}}&amp;view=crud&amp;{{$.pagination.QueryString}}"
+                  hx-target="#crud-workspace"
+                  hx-swap="outerHTML"
+                  hx-confirm="{{t "bonds.confirm_delete_lot" "code" $lot.EmissionCode "date" .PurchaseDateFmt}}"
+                >
+                  <button type="submit" class="btn btn-sm btn-danger-quiet">{{t "common.delete"}}</button>
+                </form>
+              </span>
+            </td>
+          </tr>
+          {{end}}
+        </tbody>
+      </table>
+    </div>
+    {{template "crud_pagination" .pagination}}
+    {{else}}
+    {{template "crud_pagination" .pagination}}
+    <div class="empty-state">
+      {{if gt .pagination.ActiveFilterCount 0}}
+        <div class="empty-state-title">{{t "crud.empty_filtered_title"}}</div>
+        <p>{{t "crud.empty_filtered_body"}}</p>
+      {{else}}
+        <div class="empty-state-title">{{t "bonds.empty_title"}}</div>
+        <p>{{t "bonds.empty_body"}}</p>
+      {{end}}
+    </div>
+    {{end}}
+  </div>
+
+  <div class="crud-card-section" id="bond-redemptions">
+    <div class="section-header">
+      <div class="crud-section-heading">
+        <h2 class="section-title">{{t "bonds.redemptions_title"}}</h2>
+        <span class="badge">{{if eq .redemption_pagination.Total 1}}{{t "bonds.redemption_count_singular" "count" .redemption_pagination.Total}}{{else}}{{t "bonds.redemption_count_plural" "count" .redemption_pagination.Total}}{{end}}</span>
+      </div>
+      <span class="section-note">{{t "bonds.redemption_panel_note"}}</span>
+    </div>
+
+    {{$selRtype := upper (.redemption_form_values.Or "redemption_type" "EARLY")}}
+    {{if .active_rows}}
+    <details
+      id="bond-add-redemption-panel"
+      class="crud-panel crud-collapsible crud-collapsible--inset"
+      {{if .open_redemption_form}}open{{end}}
+    >
+      <summary class="crud-collapsible-summary">
+        <span class="crud-collapsible-heading">
+          <span class="crud-collapsible-plus" aria-hidden="true">+</span>
+          <span class="crud-panel-title">{{t "bonds.btn_record_redemption"}}</span>
+        </span>
+        <span class="section-note">{{if eq (len $.active_rows) 1}}{{t "bonds.lot_singular" "count" (len $.active_rows)}}{{else}}{{t "bonds.lot_plural" "count" (len $.active_rows)}}{{end}}</span>
+      </summary>
+
+      <div class="crud-collapsible-body">
+        <form
+          method="post"
+          action="/bonds/redemptions"
+          hx-post="/bonds/redemptions"
+          hx-target="#crud-workspace"
+          hx-swap="outerHTML"
+        >
+          <input type="hidden" name="as_of" value="{{.as_of}}">
+          {{range $k, $v := .pagination.Hidden}}<input type="hidden" name="f_{{$k}}" value="{{$v}}">{{end}}{{range $k, $v := .cpi_pagination.Hidden}}<input type="hidden" name="f_{{$k}}" value="{{$v}}">{{end}}{{range $k, $v := .redemption_pagination.Hidden}}<input type="hidden" name="f_{{$k}}" value="{{$v}}">{{end}}
+          <input type="hidden" name="view" value="crud">
+          <div class="form-grid">
+            <div class="form-field">
+              <label class="form-label" for="crud-red-lot">{{t "bonds.field_lot"}}</label>
+              <select id="crud-red-lot" name="lot_id" class="form-select" required>
+                <option value="">{{t "bonds.select_lot"}}</option>
+                {{range .active_rows}}
+                <option
+                  value="{{.Lot.ID}}"
+                  {{if .LotSelected}}selected{{end}}
+                >
+                  {{.Lot.EmissionCode}} ({{.Lot.SeriesType}} &middot; {{.Valuation.RemainingQuantity}}/{{.Lot.Quantity}})
+                </option>
+                {{end}}
+              </select>
+            </div>
+            <div class="form-field">
+              <label class="form-label" for="crud-red-date">{{t "bonds.field_redemption_date"}}</label>
+              <input
+                id="crud-red-date"
+                name="redemption_date"
+                type="date"
+                class="form-input form-input-mono"
+                value="{{.redemption_form_values.Or "redemption_date" .as_of}}"
+                required
+              >
+            </div>
+            <div class="form-field">
+              <label class="form-label" for="crud-red-type">{{t "common.type"}}</label>
+              <select id="crud-red-type" name="redemption_type" class="form-select">
+                <option value="EARLY" {{if eq $selRtype "EARLY"}}selected{{end}}>{{t "bonds.redemption_early"}}</option>
+                <option value="MATURITY" {{if eq $selRtype "MATURITY"}}selected{{end}}>{{t "bonds.redemption_maturity"}}</option>
+              </select>
+            </div>
+            <div class="form-field">
+              <label class="form-label" for="crud-red-qty">{{t "common.quantity"}}</label>
+              <input
+                id="crud-red-qty"
+                name="quantity"
+                type="number"
+                min="1"
+                step="1"
+                class="form-input form-input-mono"
+                value="{{.redemption_form_values.Get "quantity"}}"
+                required
+              >
+            </div>
+            <div class="form-field">
+              <label class="form-label" for="crud-red-payout">{{t "bonds.field_net_payout"}}</label>
+              <input
+                id="crud-red-payout"
+                name="payout_net"
+                class="form-input form-input-mono"
+                value="{{.redemption_form_values.Get "payout_net"}}"
+                placeholder="{{t "bonds.placeholder_auto_calc"}}"
+              >
+            </div>
+            <div class="form-field">
+              <label class="form-label" for="crud-red-notes">{{t "common.notes"}}</label>
+              <input
+                id="crud-red-notes"
+                name="notes"
+                class="form-input"
+                value="{{.redemption_form_values.Get "notes"}}"
+                placeholder="{{t "common.optional"}}"
+              >
+            </div>
+          </div>
+          <div class="form-actions">
+            <button type="submit" class="btn btn-primary">{{t "bonds.btn_record_redemption"}}</button>
+          </div>
+        </form>
+      </div>
+    </details>
+    {{end}}
+
+    {{if .redemptions}}
+    <div class="table-wrap">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th scope="col">{{t "bonds.col_emission"}}</th>
+            <th scope="col">{{t "common.date"}}</th>
+            <th scope="col">{{t "common.type"}}</th>
+            <th scope="col" class="num">{{t "common.quantity"}}</th>
+            <th scope="col" class="num">{{t "bonds.col_net_payout"}}</th>
+            <th scope="col">{{t "common.notes"}}</th>
+            <th scope="col" class="num">{{t "common.actions"}}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {{range .redemptions}}
+          {{$r := .Redemption}}
+          <tr>
+            <td>
+              <a href="/bonds/{{.LotID}}?as_of={{$.as_of}}" class="mono"><strong>{{.EmissionCode}}</strong></a>
+            </td>
+            <td class="mono">{{.DateFmt}}</td>
+            <td><span class="badge{{if eq $r.RedemptionType "MATURITY"}} badge-matured{{else}} badge-tx-out{{end}}">{{$r.RedemptionType}}</span></td>
+            <td class="num">{{$r.Quantity}}</td>
+            <td class="num"><strong>{{.PayoutFmt}}</strong></td>
+            <td class="text-muted table-notes" title="{{$r.Notes}}">{{if $r.Notes}}{{$r.Notes}}{{else}}<span class="text-subtle">&mdash;</span>{{end}}</td>
+            <td class="num">
+              <form
+                class="inline-form"
+                method="post"
+                action="/bonds/redemptions/{{$r.ID}}/delete?as_of={{$.as_of}}&amp;view=crud&amp;{{$.redemption_pagination.QueryString}}"
+                hx-delete="/bonds/redemptions/{{$r.ID}}?as_of={{$.as_of}}&amp;view=crud&amp;{{$.redemption_pagination.QueryString}}"
+                hx-target="#crud-workspace"
+                hx-swap="outerHTML"
+                hx-confirm="{{t "bonds.confirm_delete_redemption" "qty" $r.Quantity "code" .EmissionCode "date" .DateFmt}}"
+              >
+                <button type="submit" class="btn btn-sm btn-danger-quiet">{{t "common.delete"}}</button>
+              </form>
+            </td>
+          </tr>
+          {{end}}
+        </tbody>
+      </table>
+    </div>
+    {{template "crud_pagination" .redemption_pagination}}
+    {{else}}
+    {{template "crud_pagination" .redemption_pagination}}
+    <div class="empty-state">
+      <p>{{t "bonds.empty_redemptions"}}</p>
+    </div>
+    {{end}}
+  </div>
+
+  <div id="cpi-overrides">
+    <details
+      id="bond-cpi-panel"
+      class="crud-panel crud-collapsible"
+      {{if .open_cpi_panel}}open{{end}}
+    >
+      <summary class="crud-collapsible-summary">
+        <span class="crud-collapsible-heading">
+          <span class="crud-collapsible-plus" aria-hidden="true">+</span>
+          <span class="crud-panel-title">{{t "bonds.cpi_overrides_title"}}</span>
+          <span class="badge">{{if eq .cpi_pagination.Total 1}}{{t "bonds.cpi_count_singular" "count" .cpi_pagination.Total}}{{else}}{{t "bonds.cpi_count_plural" "count" .cpi_pagination.Total}}{{end}}</span>
+          {{if .missing_cpi_months}}<span class="badge badge-warning">{{len .missing_cpi_months}}</span>{{end}}
+        </span>
+        <span class="section-note">{{t "bonds.cpi_note"}}</span>
+      </summary>
+
+      <div class="crud-collapsible-body">
+        <form
+          method="post"
+          action="/bonds/cpi"
+          hx-post="/bonds/cpi"
+          hx-target="#crud-workspace"
+          hx-swap="outerHTML"
+        >
+          <input type="hidden" name="as_of" value="{{.as_of}}">
+          {{range $k, $v := .pagination.Hidden}}<input type="hidden" name="f_{{$k}}" value="{{$v}}">{{end}}{{range $k, $v := .cpi_pagination.Hidden}}<input type="hidden" name="f_{{$k}}" value="{{$v}}">{{end}}{{range $k, $v := .redemption_pagination.Hidden}}<input type="hidden" name="f_{{$k}}" value="{{$v}}">{{end}}
+          <input type="hidden" name="view" value="crud">
+          <div class="form-grid">
+            <div class="form-field">
+              <label class="form-label" for="crud-cpi-month">{{t "bonds.field_month"}}</label>
+              <input
+                id="crud-cpi-month"
+                name="year_month"
+                class="form-input form-input-mono"
+                value="{{.cpi_form_values.Get "year_month"}}"
+                placeholder="2025-01"
+                pattern="\d{4}-\d{2}"
+                required
+              >
+            </div>
+            <div class="form-field">
+              <label class="form-label" for="crud-cpi-yoy">{{t "bonds.field_cpi_yoy"}}</label>
+              <input
+                id="crud-cpi-yoy"
+                name="yoy_pct"
+                class="form-input form-input-mono"
+                value="{{.cpi_form_values.Get "yoy_pct"}}"
+                placeholder="4.90"
+                required
+              >
+            </div>
+            <div class="form-field">
+              <label class="form-label" for="crud-cpi-notes">{{t "common.notes"}}</label>
+              <input
+                id="crud-cpi-notes"
+                name="notes"
+                class="form-input"
+                value="{{.cpi_form_values.Get "notes"}}"
+                placeholder="{{t "bonds.cpi_notes_placeholder"}}"
+              >
+            </div>
+          </div>
+          <div class="form-actions">
+            <button type="submit" class="btn btn-primary">{{t "bonds.btn_save_cpi"}}</button>
+          </div>
+        </form>
+
+        <hr class="crud-divider">
+
+        <form class="crud-filters{{if gt .cpi_pagination.ActiveFilterCount 0}} crud-filters--active{{end}}" method="get" action="/transactions/bonds" hx-get="/transactions/bonds" hx-target="#crud-workspace" hx-swap="outerHTML" hx-push-url="true">
+          <input type="hidden" name="as_of" value="{{.as_of}}">
+          <input type="hidden" name="cpi" value="1">
+          <div class="crud-filters-row">
+            <div class="form-field crud-filter-search">
+              <label class="form-label" for="cpi-search-f">{{t "bonds.field_month"}}</label>
+              <input id="cpi-search-f" name="cpi_search" type="search" class="form-input form-input-mono" value="{{index .filter_values "cpi_search"}}" placeholder="2025-">
+            </div>
+            <div class="form-field crud-filter-per-page">
+              <label class="form-label" for="cpi-per-page">{{t "crud.pagination.per_page"}}</label>
+              <select id="cpi-per-page" name="cpi_per_page" class="form-select">
+                <option value="10"{{if eq .cpi_pagination.PerPage 10}} selected{{end}}>10</option>
+                <option value="25"{{if eq .cpi_pagination.PerPage 25}} selected{{end}}>25</option>
+                <option value="50"{{if eq .cpi_pagination.PerPage 50}} selected{{end}}>50</option>
+                <option value="100"{{if eq .cpi_pagination.PerPage 100}} selected{{end}}>100</option>
+              </select>
+            </div>
+            <div class="crud-filters-actions">
+              <button type="submit" class="btn btn-primary">{{t "crud.pagination.filter_submit"}}</button>
+              <a class="btn" href="/transactions/bonds?as_of={{.as_of}}&amp;cpi=1" hx-get="/transactions/bonds?as_of={{.as_of}}&amp;cpi=1" hx-target="#crud-workspace" hx-swap="outerHTML" hx-push-url="true">{{t "crud.pagination.clear_filters"}}</a>
+            </div>
+          </div>
+        </form>
+
+        {{if .cpi_records}}
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th scope="col">{{t "bonds.col_month"}}</th>
+                <th scope="col" class="num">{{t "bonds.col_yoy_cpi"}}</th>
+                <th scope="col">{{t "common.notes"}}</th>
+                <th scope="col" class="num">{{t "common.actions"}}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {{range .cpi_records}}
+              <tr>
+                <td class="mono"><strong>{{.YearMonth}}</strong></td>
+                <td class="num"><strong>{{.YoyFmt}}</strong></td>
+                <td class="text-muted table-notes" title="{{.Notes}}">{{if .Notes}}{{.Notes}}{{else}}<span class="text-subtle">&mdash;</span>{{end}}</td>
+                <td class="num">
+                  <form
+                    class="inline-form"
+                    method="post"
+                    action="/bonds/cpi/{{.YearMonth}}/delete?as_of={{$.as_of}}&amp;view=crud&amp;{{$.cpi_pagination.QueryString}}"
+                    hx-delete="/bonds/cpi/{{.YearMonth}}?as_of={{$.as_of}}&amp;view=crud&amp;{{$.cpi_pagination.QueryString}}"
+                    hx-target="#crud-workspace"
+                    hx-swap="outerHTML"
+                    hx-confirm="{{t "bonds.confirm_delete_cpi" "ym" .YearMonth}}"
+                  >
+                    <button type="submit" class="btn btn-sm btn-danger-quiet">{{t "common.delete"}}</button>
+                  </form>
+                </td>
+              </tr>
+              {{end}}
+            </tbody>
+          </table>
+        </div>
+        {{template "crud_pagination" .cpi_pagination}}
+        {{else}}
+        {{template "crud_pagination" .cpi_pagination}}
+        <div class="empty-state">
+          {{if gt .cpi_pagination.ActiveFilterCount 0}}
+            <div class="empty-state-title">{{t "crud.empty_filtered_title"}}</div>
+            <p>{{t "crud.empty_filtered_body"}}</p>
+          {{else}}
+            <p>{{t "bonds.empty_cpi"}}</p>
+          {{end}}
+        </div>
+        {{end}}
+      </div>
+    </details>
+  </div>
+</section>
+{{end}}

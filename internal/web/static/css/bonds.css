@@ -1,0 +1,102 @@
+/* Treasury Bonds UI styles (extends app.css) */
+
+.form-grid {
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  gap: var(--space-3);
+  align-items: end;
+}
+
+.form-field label {
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--color-ink-secondary);
+}
+
+.form-field input,
+.form-field select {
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  background-color: var(--color-bg-surface);
+  color: var(--color-ink-primary);
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+  line-height: var(--leading-tight);
+}
+
+.form-field input.mono {
+  font-family: var(--font-mono);
+}
+
+.form-actions {
+  margin-top: var(--space-3);
+}
+
+.waterfall-table td.waterfall-label {
+  font-weight: 500;
+}
+
+.waterfall-row-total td {
+  font-weight: 600;
+  border-top: 1px solid var(--color-border-strong);
+  background-color: var(--color-bg-surface);
+}
+
+.chart-container--compact {
+  height: 220px;
+}
+
+.section-header {
+  flex-wrap: wrap;
+}
+
+.chart-controls-row {
+  justify-content: flex-end;
+}
+
+.bond-emission-link {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  color: var(--color-ink-primary);
+  text-decoration: none;
+}
+
+/* Trailing "View lots ->" action in Holding by Series: compact ghost
+   pill, single-line, with a crisp arrow gap (flex gap, not text space). */
+.view-lots-link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--color-border-strong);
+  border-radius: 999px;
+  background-color: var(--color-bg-surface);
+  color: var(--color-accent-primary);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  line-height: var(--leading-tight);
+  white-space: nowrap;
+  text-decoration: none;
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+.view-lots-link:hover {
+  background-color: var(--color-accent-tint);
+  border-color: var(--color-accent-primary);
+  color: var(--color-accent-primary-hover);
+  text-decoration: none;
+}
+
+.view-lots-link:active {
+  background-color: var(--color-bg-subtle);
+}
+
+.view-lots-link:focus-visible {
+  outline: 2px solid var(--color-accent-primary);
+  outline-offset: 2px;
+}
+
+.view-lots-arrow {
+  line-height: 1;
+}

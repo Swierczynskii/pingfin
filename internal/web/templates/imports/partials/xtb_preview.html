@@ -1,0 +1,117 @@
+{{define "xtb_preview"}}
+{{if .banner}}
+<div class="crud-notice">
+  {{template "banner" .}}
+</div>
+{{end}}
+{{if .result}}
+<section class="crud-panel" aria-labelledby="xtb-result-heading">
+  <div class="crud-panel-header">
+    <h2 id="xtb-result-heading" class="crud-panel-title">{{t "import.xtb_summary_title"}}</h2>
+    <span class="section-note">{{t "common.account"}} <span class="mono">{{.result.AccountName}}</span> &middot; <span class="mono">{{.result.Currency}}</span></span>
+  </div>
+  <div class="import-stats-strip">
+    <div class="import-stat-item"><span class="form-label">{{t "import.xtb_inserted_rows"}}</span><span class="import-stat-value delta-gain">{{.result.Inserted}}</span></div>
+    <div class="import-stat-item"><span class="form-label">{{t "import.xtb_skipped_duplicates"}}</span><span class="import-stat-value text-muted">{{.result.SkippedDuplicates}}</span></div>
+    <div class="import-stat-item"><span class="form-label">{{t "import.xtb_accounts_created"}}</span><span class="import-stat-value">{{.result.CreatedAccounts}}</span></div>
+    <div class="import-stat-item"><span class="form-label">{{t "import.xtb_instruments_created"}}</span><span class="import-stat-value">{{.result.CreatedInstruments}}</span></div>
+  </div>
+  {{if .result.Warnings}}
+  <div class="banner banner-warning import-banner-gap" role="status">
+    <div class="banner-body">
+      <div class="banner-title">{{t "import.xtb_warning_rows" "count" (len .result.Warnings)}}</div>
+      <div class="banner-message">{{range .result.Warnings}}<div>{{.}}</div>{{end}}</div>
+    </div>
+  </div>
+  {{end}}
+  <div class="form-actions">
+    <a class="btn btn-primary" href="/transactions">{{t "import.xtb_view_transactions"}}</a>
+  </div>
+</section>
+{{end}}
+{{if .preview}}
+<section class="crud-panel" aria-labelledby="xtb-preview-heading">
+  <div class="import-preview-actions">
+    <div>
+      <h2 id="xtb-preview-heading" class="crud-panel-title">
+        {{t "import.preview_heading"}} {{.preview.AccountName}}
+        <span class="badge {{if .preview.WillCreateAccount}}badge-manual{{else}}badge-muted{{end}}">
+          {{if .preview.WillCreateAccount}}{{t "import.xtb_new_account"}}{{else}}{{t "import.xtb_existing_account"}}{{end}}
+        </span>
+      </h2>
+      <div class="section-note">
+        XTB #<span class="mono">{{.preview.AccountNumber}}</span>
+        &middot; <span class="mono">{{.preview.Currency}}</span>
+        &middot; <span class="mono">{{.preview.TaxWrapper}}</span>
+        {{if and .preview.DateFrom .preview.DateTo}}&middot; <span class="mono">{{.preview.DateFrom}}</span> &ndash; <span class="mono">{{.preview.DateTo}}</span>{{end}}
+      </div>
+    </div>
+    <form method="post" action="/import/xtb/commit" hx-post="/import/xtb/commit" hx-target="#xtb-preview-region" hx-swap="innerHTML">
+      <input type="hidden" name="payload_b64" value="{{.payload_b64}}">
+      <input type="hidden" name="filename" value="{{.preview_filename}}">
+      <button type="submit" class="btn {{if gt .preview.NewCount 0}}btn-primary{{end}}"{{if eq .preview.NewCount 0}} disabled{{end}}>
+        {{if eq .preview.NewCount 1}}{{t "import.btn_commit_singular" "count" .preview.NewCount}}{{else}}{{t "import.btn_commit_plural" "count" .preview.NewCount}}{{end}}
+      </button>
+    </form>
+  </div>
+  <div class="import-stats-strip">
+    <div class="import-stat-item"><span class="form-label">{{t "import.xtb_total_rows"}}</span><span class="import-stat-value">{{.preview.TotalCount}}</span></div>
+    <div class="import-stat-item"><span class="form-label">{{t "import.xtb_new_rows"}}</span><span class="import-stat-value delta-gain">{{.preview.NewCount}}</span></div>
+    <div class="import-stat-item"><span class="form-label">{{t "import.xtb_duplicates"}}</span><span class="import-stat-value text-muted">{{.preview.DuplicateCount}}</span></div>
+    <div class="import-stat-item"><span class="form-label">{{t "import.xtb_skipped_warnings"}}</span><span class="import-stat-value{{if gt .preview.SkippedCount 0}} delta-loss{{end}}">{{.preview.SkippedCount}}</span></div>
+  </div>
+  {{if .preview.Warnings}}
+  <div class="banner banner-warning import-banner-gap" role="status">
+    <div class="banner-body">
+      <div class="banner-title">{{t "import.parser_warnings" "count" (len .preview.Warnings)}}</div>
+      <div class="banner-message">{{range .preview.Warnings}}<div>{{.}}</div>{{end}}</div>
+    </div>
+  </div>
+  {{end}}
+  {{if .preview.Rows}}
+  <div class="table-wrap"><table class="data-table tabular-nums">
+    <thead><tr>
+      <th scope="col" class="num">{{t "import.col_row"}}</th>
+      <th scope="col">{{t "common.status"}}</th>
+      <th scope="col">{{t "common.date"}}</th>
+      <th scope="col">{{t "import.col_xtb_type"}}</th>
+      <th scope="col">{{t "import.col_tx_type"}}</th>
+      <th scope="col">{{t "import.col_ticker"}}</th>
+      <th scope="col" class="num">{{t "common.qty"}}</th>
+      <th scope="col" class="num">{{t "common.price"}}</th>
+      <th scope="col" class="num">{{t "common.gross"}}</th>
+      <th scope="col" class="num">{{t "common.fee_tax"}}</th>
+      <th scope="col" class="num">{{t "common.net"}}</th>
+      <th scope="col">{{t "common.ccy"}}</th>
+      <th scope="col">{{t "import.col_xtb_id"}}</th>
+    </tr></thead>
+    <tbody>
+      {{range .preview.Rows}}
+      <tr>
+        <td class="num text-muted">{{.RowNumber}}</td>
+        <td>
+          {{if .IsSkipped}}<span class="badge badge-warning" title="{{.Warning}}">{{t "import.badge_skipped"}}</span>
+          {{else if .IsDuplicate}}<span class="status-pill status-pill-muted">{{t "import.badge_duplicate"}}</span>
+          {{else}}<span class="status-pill status-pill-ok">{{t "import.badge_new"}}</span>{{end}}
+        </td>
+        <td class="mono">{{.TradeDate}}</td>
+        <td>{{.RawType}}</td>
+        <td>{{if .TxType}}<span class="badge">{{.TxType}}</span>{{else}}<span class="text-subtle">&mdash;</span>{{end}}</td>
+        <td class="mono">{{if .Ticker}}<strong>{{.Ticker}}</strong> <span class="text-subtle">({{.ExchangeMIC}})</span>{{else}}<span class="text-subtle">&mdash;</span>{{end}}</td>
+        <td class="num">{{.QuantityFmt}}</td>
+        <td class="num">{{.PriceFmt}}</td>
+        <td class="num">{{.GrossFmt}}</td>
+        <td class="num text-muted">{{.FeeFmt}} / {{.TaxFmt}}</td>
+        <td class="num"><strong>{{.NetFmt}}</strong></td>
+        <td class="mono">{{.Currency}}</td>
+        <td class="mono text-muted">{{.OpID}}</td>
+      </tr>
+      {{end}}
+    </tbody>
+  </table></div>
+  {{else}}
+  <div class="empty-state"><div class="empty-state-title">{{t "import.xtb_empty_title"}}</div><p>{{t "import.xtb_empty_body"}}</p></div>
+  {{end}}
+</section>
+{{end}}
+{{end}}

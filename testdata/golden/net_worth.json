@@ -1,0 +1,2413 @@
+{
+  "as_of": "2025-12-31",
+  "reports": {
+    "PLN": {
+      "cpi_monthly": {
+        "2025-01": 490,
+        "2025-02": 500,
+        "2025-07": 320,
+        "2026-01": 340,
+        "2027-01": 280
+      },
+      "history": [
+        {
+          "bonds": "8000.00",
+          "cash": "0.00",
+          "cost_basis": "8000.00",
+          "date": "2024-03-15",
+          "investments": "0",
+          "total": "8000.00"
+        },
+        {
+          "bonds": "8000.00",
+          "cash": "0.00",
+          "cost_basis": "8000.00",
+          "date": "2024-03-22",
+          "investments": "0",
+          "total": "8000.00"
+        },
+        {
+          "bonds": "8000.00",
+          "cash": "0.00",
+          "cost_basis": "8000.00",
+          "date": "2024-03-29",
+          "investments": "0",
+          "total": "8000.00"
+        },
+        {
+          "bonds": "8000.00",
+          "cash": "0.00",
+          "cost_basis": "8000.00",
+          "date": "2024-04-05",
+          "investments": "0",
+          "total": "8000.00"
+        },
+        {
+          "bonds": "8000.00",
+          "cash": "0.00",
+          "cost_basis": "8000.00",
+          "date": "2024-04-12",
+          "investments": "0",
+          "total": "8000.00"
+        },
+        {
+          "bonds": "8000.00",
+          "cash": "0.00",
+          "cost_basis": "8000.00",
+          "date": "2024-04-19",
+          "investments": "0",
+          "total": "8000.00"
+        },
+        {
+          "bonds": "8000.00",
+          "cash": "0.00",
+          "cost_basis": "8000.00",
+          "date": "2024-04-26",
+          "investments": "0",
+          "total": "8000.00"
+        },
+        {
+          "bonds": "8000.00",
+          "cash": "0.00",
+          "cost_basis": "8000.00",
+          "date": "2024-05-03",
+          "investments": "0",
+          "total": "8000.00"
+        },
+        {
+          "bonds": "8000.00",
+          "cash": "0.00",
+          "cost_basis": "8000.00",
+          "date": "2024-05-10",
+          "investments": "0",
+          "total": "8000.00"
+        },
+        {
+          "bonds": "8000.00",
+          "cash": "0.00",
+          "cost_basis": "8000.00",
+          "date": "2024-05-17",
+          "investments": "0",
+          "total": "8000.00"
+        },
+        {
+          "bonds": "8000.00",
+          "cash": "0.00",
+          "cost_basis": "8000.00",
+          "date": "2024-05-24",
+          "investments": "0",
+          "total": "8000.00"
+        },
+        {
+          "bonds": "8000.00",
+          "cash": "0.00",
+          "cost_basis": "8000.00",
+          "date": "2024-05-31",
+          "investments": "0",
+          "total": "8000.00"
+        },
+        {
+          "bonds": "8000.00",
+          "cash": "0.00",
+          "cost_basis": "8000.00",
+          "date": "2024-06-07",
+          "investments": "0",
+          "total": "8000.00"
+        },
+        {
+          "bonds": "8000.00",
+          "cash": "0.00",
+          "cost_basis": "8000.00",
+          "date": "2024-06-14",
+          "investments": "0",
+          "total": "8000.00"
+        },
+        {
+          "bonds": "8500.00",
+          "cash": "0.00",
+          "cost_basis": "8499.50",
+          "date": "2024-06-15",
+          "investments": "0",
+          "total": "8500.00"
+        },
+        {
+          "bonds": "8500.00",
+          "cash": "0.00",
+          "cost_basis": "8499.50",
+          "date": "2024-06-21",
+          "investments": "0",
+          "total": "8500.00"
+        },
+        {
+          "bonds": "8500.00",
+          "cash": "0.00",
+          "cost_basis": "8499.50",
+          "date": "2024-06-28",
+          "investments": "0",
+          "total": "8500.00"
+        },
+        {
+          "bonds": "8505.83",
+          "cash": "0.00",
+          "cost_basis": "8499.50",
+          "date": "2024-07-05",
+          "investments": "0",
+          "total": "8505.83"
+        },
+        {
+          "bonds": "8514.25",
+          "cash": "0.00",
+          "cost_basis": "8499.50",
+          "date": "2024-07-12",
+          "investments": "0",
+          "total": "8514.25"
+        },
+        {
+          "bonds": "8522.68",
+          "cash": "0.00",
+          "cost_basis": "8499.50",
+          "date": "2024-07-19",
+          "investments": "0",
+          "total": "8522.68"
+        },
+        {
+          "bonds": "8531.10",
+          "cash": "0.00",
+          "cost_basis": "8499.50",
+          "date": "2024-07-26",
+          "investments": "0",
+          "total": "8531.10"
+        },
+        {
+          "bonds": "8540.12",
+          "cash": "0.00",
+          "cost_basis": "8499.50",
+          "date": "2024-08-02",
+          "investments": "0",
+          "total": "8540.12"
+        },
+        {
+          "bonds": "8549.10",
+          "cash": "0.00",
+          "cost_basis": "8499.50",
+          "date": "2024-08-09",
+          "investments": "0",
+          "total": "8549.10"
+        },
+        {
+          "bonds": "8558.12",
+          "cash": "0.00",
+          "cost_basis": "8499.50",
+          "date": "2024-08-16",
+          "investments": "0",
+          "total": "8558.12"
+        },
+        {
+          "bonds": "8567.15",
+          "cash": "0.00",
+          "cost_basis": "8499.50",
+          "date": "2024-08-23",
+          "investments": "0",
+          "total": "8567.15"
+        },
+        {
+          "bonds": "8576.17",
+          "cash": "0.00",
+          "cost_basis": "8499.50",
+          "date": "2024-08-30",
+          "investments": "0",
+          "total": "8576.17"
+        },
+        {
+          "bonds": "8585.19",
+          "cash": "0.00",
+          "cost_basis": "8499.50",
+          "date": "2024-09-06",
+          "investments": "0",
+          "total": "8585.19"
+        },
+        {
+          "bonds": "8594.22",
+          "cash": "0.00",
+          "cost_basis": "8499.50",
+          "date": "2024-09-13",
+          "investments": "0",
+          "total": "8594.22"
+        },
+        {
+          "bonds": "8603.24",
+          "cash": "0.00",
+          "cost_basis": "8499.50",
+          "date": "2024-09-20",
+          "investments": "0",
+          "total": "8603.24"
+        },
+        {
+          "bonds": "8612.27",
+          "cash": "0.00",
+          "cost_basis": "8499.50",
+          "date": "2024-09-27",
+          "investments": "0",
+          "total": "8612.27"
+        },
+        {
+          "bonds": "8621.29",
+          "cash": "0.00",
+          "cost_basis": "8499.50",
+          "date": "2024-10-04",
+          "investments": "0",
+          "total": "8621.29"
+        },
+        {
+          "bonds": "8630.26",
+          "cash": "0.00",
+          "cost_basis": "8499.50",
+          "date": "2024-10-11",
+          "investments": "0",
+          "total": "8630.26"
+        },
+        {
+          "bonds": "19635.61",
+          "cash": "0.00",
+          "cost_basis": "19498.50",
+          "date": "2024-10-15",
+          "investments": "0",
+          "total": "19635.61"
+        },
+        {
+          "bonds": "19639.10",
+          "cash": "0.00",
+          "cost_basis": "19498.50",
+          "date": "2024-10-18",
+          "investments": "0",
+          "total": "19639.10"
+        },
+        {
+          "bonds": "19648.12",
+          "cash": "0.00",
+          "cost_basis": "19498.50",
+          "date": "2024-10-25",
+          "investments": "0",
+          "total": "19648.12"
+        },
+        {
+          "bonds": "19657.15",
+          "cash": "0.00",
+          "cost_basis": "19498.50",
+          "date": "2024-11-01",
+          "investments": "0",
+          "total": "19657.15"
+        },
+        {
+          "bonds": "19666.17",
+          "cash": "0.00",
+          "cost_basis": "19498.50",
+          "date": "2024-11-08",
+          "investments": "0",
+          "total": "19666.17"
+        },
+        {
+          "bonds": "19675.19",
+          "cash": "0.00",
+          "cost_basis": "19498.50",
+          "date": "2024-11-15",
+          "investments": "0",
+          "total": "19675.19"
+        },
+        {
+          "bonds": "19684.22",
+          "cash": "0.00",
+          "cost_basis": "19498.50",
+          "date": "2024-11-22",
+          "investments": "0",
+          "total": "19684.22"
+        },
+        {
+          "bonds": "19693.89",
+          "cash": "0.00",
+          "cost_basis": "19498.50",
+          "date": "2024-11-29",
+          "investments": "0",
+          "total": "19693.89"
+        },
+        {
+          "bonds": "19702.91",
+          "cash": "0.00",
+          "cost_basis": "19498.50",
+          "date": "2024-12-06",
+          "investments": "0",
+          "total": "19702.91"
+        },
+        {
+          "bonds": "19711.89",
+          "cash": "0.00",
+          "cost_basis": "19498.50",
+          "date": "2024-12-13",
+          "investments": "0",
+          "total": "19711.89"
+        },
+        {
+          "bonds": "19727.39",
+          "cash": "0.00",
+          "cost_basis": "19498.50",
+          "date": "2024-12-20",
+          "investments": "0",
+          "total": "19727.39"
+        },
+        {
+          "bonds": "19745.33",
+          "cash": "0.00",
+          "cost_basis": "19498.50",
+          "date": "2024-12-27",
+          "investments": "0",
+          "total": "19745.33"
+        },
+        {
+          "bonds": "19758.09",
+          "cash": "20000.00",
+          "cost_basis": "39498.50",
+          "date": "2025-01-01",
+          "investments": "0.00",
+          "total": "39758.09"
+        },
+        {
+          "bonds": "19761.05",
+          "cash": "30000.00",
+          "cost_basis": "49498.50",
+          "date": "2025-01-02",
+          "investments": "0.00",
+          "total": "49761.05"
+        },
+        {
+          "bonds": "19763.26",
+          "cash": "30000.00",
+          "cost_basis": "49498.50",
+          "date": "2025-01-03",
+          "investments": "0.00",
+          "total": "49763.26"
+        },
+        {
+          "bonds": "19768.64",
+          "cash": "28795.00",
+          "cost_basis": "49498.50",
+          "date": "2025-01-05",
+          "investments": "1205.00",
+          "total": "49768.64"
+        },
+        {
+          "bonds": "19782.00",
+          "cash": "27785.00",
+          "cost_basis": "49498.50",
+          "date": "2025-01-10",
+          "investments": "2215.00",
+          "total": "49782.00"
+        },
+        {
+          "bonds": "19799.94",
+          "cash": "27785.00",
+          "cost_basis": "49498.50",
+          "date": "2025-01-17",
+          "investments": "2215.00",
+          "total": "49799.94"
+        },
+        {
+          "bonds": "19818.68",
+          "cash": "27785.00",
+          "cost_basis": "49498.50",
+          "date": "2025-01-24",
+          "investments": "2215.00",
+          "total": "49818.68"
+        },
+        {
+          "bonds": "19836.62",
+          "cash": "27785.00",
+          "cost_basis": "49498.50",
+          "date": "2025-01-31",
+          "investments": "2215.00",
+          "total": "49836.62"
+        },
+        {
+          "bonds": "19844.16",
+          "cash": "25385.00",
+          "cost_basis": "49498.50",
+          "date": "2025-02-03",
+          "investments": "4615.00",
+          "total": "49844.16"
+        },
+        {
+          "bonds": "19854.55",
+          "cash": "25385.00",
+          "cost_basis": "49498.50",
+          "date": "2025-02-07",
+          "investments": "4615.00",
+          "total": "49854.55"
+        },
+        {
+          "bonds": "19873.24",
+          "cash": "25385.00",
+          "cost_basis": "49498.50",
+          "date": "2025-02-14",
+          "investments": "4615.00",
+          "total": "49873.24"
+        },
+        {
+          "bonds": "19891.18",
+          "cash": "25385.00",
+          "cost_basis": "49498.50",
+          "date": "2025-02-21",
+          "investments": "4615.00",
+          "total": "49891.18"
+        },
+        {
+          "bonds": "19909.92",
+          "cash": "25385.00",
+          "cost_basis": "49498.50",
+          "date": "2025-02-28",
+          "investments": "4615.00",
+          "total": "49909.92"
+        },
+        {
+          "bonds": "19927.86",
+          "cash": "25385.00",
+          "cost_basis": "49498.50",
+          "date": "2025-03-07",
+          "investments": "4615.00",
+          "total": "49927.86"
+        },
+        {
+          "bonds": "19936.04",
+          "cash": "24175.00",
+          "cost_basis": "49498.50",
+          "date": "2025-03-10",
+          "investments": "5825.00",
+          "total": "49936.04"
+        },
+        {
+          "bonds": "19946.60",
+          "cash": "24175.00",
+          "cost_basis": "49498.50",
+          "date": "2025-03-14",
+          "investments": "5825.00",
+          "total": "49946.60"
+        },
+        {
+          "bonds": "19965.83",
+          "cash": "24175.00",
+          "cost_basis": "49498.50",
+          "date": "2025-03-21",
+          "investments": "5825.00",
+          "total": "49965.83"
+        },
+        {
+          "bonds": "19985.06",
+          "cash": "24175.00",
+          "cost_basis": "49498.50",
+          "date": "2025-03-28",
+          "investments": "5825.00",
+          "total": "49985.06"
+        },
+        {
+          "bonds": "20005.66",
+          "cash": "24175.00",
+          "cost_basis": "49498.50",
+          "date": "2025-04-04",
+          "investments": "5825.00",
+          "total": "50005.66"
+        },
+        {
+          "bonds": "20025.86",
+          "cash": "24175.00",
+          "cost_basis": "49498.50",
+          "date": "2025-04-11",
+          "investments": "5825.00",
+          "total": "50025.86"
+        },
+        {
+          "bonds": "25037.66",
+          "cash": "24175.00",
+          "cost_basis": "54498.50",
+          "date": "2025-04-15",
+          "investments": "5825.00",
+          "total": "55037.66"
+        },
+        {
+          "bonds": "25046.91",
+          "cash": "24175.00",
+          "cost_basis": "54498.50",
+          "date": "2025-04-18",
+          "investments": "5825.00",
+          "total": "55046.91"
+        },
+        {
+          "bonds": "25067.19",
+          "cash": "24175.00",
+          "cost_basis": "54498.50",
+          "date": "2025-04-25",
+          "investments": "5825.00",
+          "total": "55067.19"
+        },
+        {
+          "bonds": "25087.39",
+          "cash": "24175.00",
+          "cost_basis": "54498.50",
+          "date": "2025-05-02",
+          "investments": "6265.00",
+          "total": "55527.39"
+        },
+        {
+          "bonds": "25095.99",
+          "cash": "26975.00",
+          "cost_basis": "54898.50",
+          "date": "2025-05-05",
+          "investments": "3425.00",
+          "total": "55495.99"
+        },
+        {
+          "bonds": "25107.84",
+          "cash": "26975.00",
+          "cost_basis": "54898.50",
+          "date": "2025-05-09",
+          "investments": "3425.00",
+          "total": "55507.84"
+        },
+        {
+          "bonds": "25128.04",
+          "cash": "26975.00",
+          "cost_basis": "54898.50",
+          "date": "2025-05-16",
+          "investments": "3425.00",
+          "total": "55528.04"
+        },
+        {
+          "bonds": "25149.13",
+          "cash": "26975.00",
+          "cost_basis": "54898.50",
+          "date": "2025-05-23",
+          "investments": "3425.00",
+          "total": "55549.13"
+        },
+        {
+          "bonds": "25169.33",
+          "cash": "26975.00",
+          "cost_basis": "54898.50",
+          "date": "2025-05-30",
+          "investments": "3425.00",
+          "total": "55569.33"
+        },
+        {
+          "bonds": "25189.62",
+          "cash": "27995.00",
+          "cost_basis": "55918.50",
+          "date": "2025-06-06",
+          "investments": "3425.00",
+          "total": "56609.62"
+        },
+        {
+          "bonds": "25202.03",
+          "cash": "30080.00",
+          "cost_basis": "56388.50",
+          "date": "2025-06-10",
+          "investments": "1810.00",
+          "total": "57092.03"
+        },
+        {
+          "bonds": "25210.63",
+          "cash": "30080.00",
+          "cost_basis": "56388.50",
+          "date": "2025-06-13",
+          "investments": "1810.00",
+          "total": "57100.63"
+        },
+        {
+          "bonds": "26216.77",
+          "cash": "30080.00",
+          "cost_basis": "57388.50",
+          "date": "2025-06-15",
+          "investments": "1810.00",
+          "total": "58106.77"
+        },
+        {
+          "bonds": "26230.91",
+          "cash": "30080.00",
+          "cost_basis": "57388.50",
+          "date": "2025-06-20",
+          "investments": "1810.00",
+          "total": "58120.91"
+        },
+        {
+          "bonds": "26252.05",
+          "cash": "30080.00",
+          "cost_basis": "57388.50",
+          "date": "2025-06-27",
+          "investments": "1810.00",
+          "total": "58142.05"
+        },
+        {
+          "bonds": "26261.30",
+          "cash": "45080.00",
+          "cost_basis": "72388.50",
+          "date": "2025-06-30",
+          "investments": "1810.00",
+          "total": "73151.30"
+        },
+        {
+          "bonds": "26263.66",
+          "cash": "43056.80",
+          "cost_basis": "72469.50",
+          "date": "2025-07-01",
+          "investments": "3914.20",
+          "total": "73234.66"
+        },
+        {
+          "bonds": "26272.26",
+          "cash": "43056.80",
+          "cost_basis": "72469.50",
+          "date": "2025-07-04",
+          "investments": "3914.20",
+          "total": "73243.26"
+        },
+        {
+          "bonds": "26275.44",
+          "cash": "43040.80",
+          "cost_basis": "72453.50",
+          "date": "2025-07-05",
+          "investments": "3914.20",
+          "total": "73230.44"
+        },
+        {
+          "bonds": "26293.40",
+          "cash": "43040.80",
+          "cost_basis": "72453.50",
+          "date": "2025-07-11",
+          "investments": "3914.20",
+          "total": "73248.40"
+        },
+        {
+          "bonds": "21305.01",
+          "cash": "43040.80",
+          "cost_basis": "67453.50",
+          "date": "2025-07-15",
+          "investments": "3914.20",
+          "total": "68260.01"
+        },
+        {
+          "bonds": "21313.65",
+          "cash": "43040.80",
+          "cost_basis": "67453.50",
+          "date": "2025-07-18",
+          "investments": "3914.20",
+          "total": "68268.65"
+        },
+        {
+          "bonds": "21333.93",
+          "cash": "43040.80",
+          "cost_basis": "67453.50",
+          "date": "2025-07-25",
+          "investments": "3914.20",
+          "total": "68288.93"
+        },
+        {
+          "bonds": "21355.00",
+          "cash": "43035.80",
+          "cost_basis": "67448.50",
+          "date": "2025-08-01",
+          "investments": "3914.20",
+          "total": "68305.00"
+        },
+        {
+          "bonds": "21375.28",
+          "cash": "43035.80",
+          "cost_basis": "67448.50",
+          "date": "2025-08-08",
+          "investments": "3914.20",
+          "total": "68325.28"
+        },
+        {
+          "bonds": "21396.42",
+          "cash": "43035.80",
+          "cost_basis": "67448.50",
+          "date": "2025-08-15",
+          "investments": "3914.20",
+          "total": "68346.42"
+        },
+        {
+          "bonds": "21416.67",
+          "cash": "43035.80",
+          "cost_basis": "67448.50",
+          "date": "2025-08-22",
+          "investments": "3914.20",
+          "total": "68366.67"
+        },
+        {
+          "bonds": "21436.96",
+          "cash": "43035.80",
+          "cost_basis": "67448.50",
+          "date": "2025-08-29",
+          "investments": "3914.20",
+          "total": "68386.96"
+        },
+        {
+          "bonds": "21458.02",
+          "cash": "43035.80",
+          "cost_basis": "67448.50",
+          "date": "2025-09-05",
+          "investments": "3914.20",
+          "total": "68408.02"
+        },
+        {
+          "bonds": "21478.35",
+          "cash": "43035.80",
+          "cost_basis": "67448.50",
+          "date": "2025-09-12",
+          "investments": "3914.20",
+          "total": "68428.35"
+        },
+        {
+          "bonds": "21499.36",
+          "cash": "43035.80",
+          "cost_basis": "67448.50",
+          "date": "2025-09-19",
+          "investments": "3914.20",
+          "total": "68449.36"
+        },
+        {
+          "bonds": "21519.70",
+          "cash": "43035.80",
+          "cost_basis": "67448.50",
+          "date": "2025-09-26",
+          "investments": "3914.20",
+          "total": "68469.70"
+        },
+        {
+          "bonds": "21539.25",
+          "cash": "43035.80",
+          "cost_basis": "67448.50",
+          "date": "2025-10-03",
+          "investments": "3914.20",
+          "total": "68489.25"
+        },
+        {
+          "bonds": "21560.39",
+          "cash": "43035.80",
+          "cost_basis": "67448.50",
+          "date": "2025-10-10",
+          "investments": "3914.20",
+          "total": "68510.39"
+        },
+        {
+          "bonds": "21581.13",
+          "cash": "43035.80",
+          "cost_basis": "67448.50",
+          "date": "2025-10-17",
+          "investments": "3914.20",
+          "total": "68531.13"
+        },
+        {
+          "bonds": "21604.24",
+          "cash": "43035.80",
+          "cost_basis": "67448.50",
+          "date": "2025-10-24",
+          "investments": "3914.20",
+          "total": "68554.24"
+        },
+        {
+          "bonds": "21626.76",
+          "cash": "43035.80",
+          "cost_basis": "67448.50",
+          "date": "2025-10-31",
+          "investments": "3914.20",
+          "total": "68576.76"
+        },
+        {
+          "bonds": "21649.12",
+          "cash": "43035.80",
+          "cost_basis": "67448.50",
+          "date": "2025-11-07",
+          "investments": "3914.20",
+          "total": "68599.12"
+        },
+        {
+          "bonds": "21671.51",
+          "cash": "43035.80",
+          "cost_basis": "67448.50",
+          "date": "2025-11-14",
+          "investments": "3914.20",
+          "total": "68621.51"
+        },
+        {
+          "bonds": "21693.95",
+          "cash": "43035.80",
+          "cost_basis": "67448.50",
+          "date": "2025-11-21",
+          "investments": "3914.20",
+          "total": "68643.95"
+        },
+        {
+          "bonds": "21716.34",
+          "cash": "43035.80",
+          "cost_basis": "67448.50",
+          "date": "2025-11-28",
+          "investments": "3914.20",
+          "total": "68666.34"
+        },
+        {
+          "bonds": "21725.63",
+          "cash": "43035.80",
+          "cost_basis": "67448.50",
+          "date": "2025-12-01",
+          "investments": "3914.20",
+          "total": "68675.63"
+        },
+        {
+          "bonds": "21738.78",
+          "cash": "43035.80",
+          "cost_basis": "67448.50",
+          "date": "2025-12-05",
+          "investments": "3914.20",
+          "total": "68688.78"
+        },
+        {
+          "bonds": "21761.21",
+          "cash": "43035.80",
+          "cost_basis": "67448.50",
+          "date": "2025-12-12",
+          "investments": "3914.20",
+          "total": "68711.21"
+        },
+        {
+          "bonds": "21783.52",
+          "cash": "43035.80",
+          "cost_basis": "67448.50",
+          "date": "2025-12-19",
+          "investments": "3914.20",
+          "total": "68733.52"
+        },
+        {
+          "bonds": "21806.04",
+          "cash": "43035.80",
+          "cost_basis": "67448.50",
+          "date": "2025-12-26",
+          "investments": "3914.20",
+          "total": "68756.04"
+        },
+        {
+          "bonds": "21822.53",
+          "cash": "49415.50",
+          "cost_basis": "73828.20",
+          "date": "2025-12-31",
+          "investments": "5075.00",
+          "total": "76313.03"
+        }
+      ],
+      "snapshot": {
+        "allocation_accounts": [],
+        "as_of_date": "2025-12-31",
+        "bonds_total": "21822.53",
+        "cash_total": "49415.50",
+        "categories": [
+          {
+            "category": "INVESTMENTS",
+            "color_token": "--color-series-indigo",
+            "count": 3,
+            "href": "/investments",
+            "label": "Investments",
+            "polish_label": "Akcje i fundusze ETF",
+            "value": "5075.00",
+            "weight_pct": "6.65"
+          },
+          {
+            "category": "BONDS",
+            "color_token": "--color-series-plum",
+            "count": 5,
+            "href": "/bonds",
+            "label": "Treasury Bonds",
+            "polish_label": "Obligacje skarbowe (EDO, TOS, OTS)",
+            "value": "21822.53",
+            "weight_pct": "28.60"
+          },
+          {
+            "category": "CASH",
+            "color_token": "--color-series-ochre",
+            "count": 3,
+            "href": "/cash-balances",
+            "label": "Cash & Deposits",
+            "polish_label": "Gotówka i lokaty",
+            "value": "49415.50",
+            "weight_pct": "64.75"
+          }
+        ],
+        "db_available": true,
+        "delta_amount": "7637.40",
+        "delta_pct": "11.12",
+        "delta_reference_date": "2025-12-01",
+        "donut_slices": [
+          {
+            "account_key": "",
+            "account_name": "",
+            "category": "CASH",
+            "category_label": "Cash & Deposits",
+            "color_token": "--color-series-ochre",
+            "end_angle_deg": 233.1133,
+            "grouped_count": 1,
+            "href": "/cash-balances",
+            "id": "cash-total",
+            "label": "Cash",
+            "label_x": null,
+            "label_y": null,
+            "lot_count": 3,
+            "path_d": "M 120.00 16.00 A 104.00 104.00 0 1 1 36.82 182.42 L 67.21 159.62 A 66.00 66.00 0 1 0 120.00 54.00 Z",
+            "show_slice_label": false,
+            "start_angle_deg": 0.0,
+            "subtitle": "PLN, USD",
+            "value": "49415.50",
+            "weight_pct": "64.75"
+          },
+          {
+            "account_key": "",
+            "account_name": "",
+            "category": "BONDS",
+            "category_label": "Treasury Bonds",
+            "color_token": "--color-series-plum",
+            "end_angle_deg": 285.2602,
+            "grouped_count": 1,
+            "href": "/bonds",
+            "id": "bond-series-TOS",
+            "label": "TOS",
+            "label_x": null,
+            "label_y": null,
+            "lot_count": 2,
+            "path_d": "M 36.82 182.42 A 104.00 104.00 0 0 1 19.67 92.63 L 56.33 102.63 A 66.00 66.00 0 0 0 67.21 159.62 Z",
+            "show_slice_label": false,
+            "start_angle_deg": 233.1133,
+            "subtitle": "2 lots",
+            "value": "11054.13",
+            "weight_pct": "14.49"
+          },
+          {
+            "account_key": "",
+            "account_name": "",
+            "category": "BONDS",
+            "category_label": "Treasury Bonds",
+            "color_token": "--color-series-plum-2",
+            "end_angle_deg": 336.0591,
+            "grouped_count": 1,
+            "href": "/bonds",
+            "id": "bond-series-EDO",
+            "label": "EDO",
+            "label_x": null,
+            "label_y": null,
+            "lot_count": 3,
+            "path_d": "M 19.67 92.63 A 104.00 104.00 0 0 1 77.80 24.95 L 93.22 59.68 A 66.00 66.00 0 0 0 56.33 102.63 Z",
+            "show_slice_label": false,
+            "start_angle_deg": 285.2602,
+            "subtitle": "3 lots",
+            "value": "10768.40",
+            "weight_pct": "14.11"
+          },
+          {
+            "account_key": "",
+            "account_name": "",
+            "category": "INVESTMENTS",
+            "category_label": "Investments",
+            "color_token": "--color-series-indigo",
+            "end_angle_deg": 349.8576,
+            "grouped_count": 1,
+            "href": "/investments/positions/2?currency=PLN",
+            "id": "inv-2",
+            "label": "AAPL",
+            "label_x": null,
+            "label_y": null,
+            "lot_count": 1,
+            "path_d": "M 77.80 24.95 A 104.00 104.00 0 0 1 101.69 17.63 L 108.38 55.03 A 66.00 66.00 0 0 0 93.22 59.68 Z",
+            "show_slice_label": false,
+            "start_angle_deg": 336.0591,
+            "subtitle": "Apple Inc.",
+            "value": "2925.00",
+            "weight_pct": "3.83"
+          },
+          {
+            "account_key": "",
+            "account_name": "",
+            "category": "INVESTMENTS",
+            "category_label": "Investments",
+            "color_token": "--color-series-indigo-2",
+            "end_angle_deg": 356.4619,
+            "grouped_count": 1,
+            "href": "/investments/positions/4?currency=PLN",
+            "id": "inv-4",
+            "label": "KTY",
+            "label_x": null,
+            "label_y": null,
+            "lot_count": 1,
+            "path_d": "M 101.69 17.63 A 104.00 104.00 0 0 1 113.58 16.20 L 115.93 54.13 A 66.00 66.00 0 0 0 108.38 55.03 Z",
+            "show_slice_label": false,
+            "start_angle_deg": 349.8576,
+            "subtitle": "KETY",
+            "value": "1400.00",
+            "weight_pct": "1.83"
+          },
+          {
+            "account_key": "",
+            "account_name": "",
+            "category": "INVESTMENTS",
+            "category_label": "Investments",
+            "color_token": "--color-series-indigo-3",
+            "end_angle_deg": 360.0,
+            "grouped_count": 1,
+            "href": "/investments/positions/1?currency=PLN",
+            "id": "inv-1",
+            "label": "VWCE",
+            "label_x": null,
+            "label_y": null,
+            "lot_count": 1,
+            "path_d": "M 113.58 16.20 A 104.00 104.00 0 0 1 120.00 16.00 L 120.00 54.00 A 66.00 66.00 0 0 0 115.93 54.13 Z",
+            "show_slice_label": false,
+            "start_angle_deg": 356.4619,
+            "subtitle": "Vanguard FTSE All-World",
+            "value": "750.00",
+            "weight_pct": "0.98"
+          }
+        ],
+        "freshness": {
+          "latest_etl_finished_at": "2025-12-31T20:01:00Z",
+          "latest_etl_job_type": "ALL",
+          "latest_etl_status": "succeeded",
+          "latest_fx_rate_date": "2025-12-31",
+          "latest_market_price_date": "2025-12-31",
+          "missing_cpi_lots_count": 0,
+          "missing_fx_currencies": []
+        },
+        "has_data": true,
+        "investments_total": "5075.00",
+        "reporting_currency": "PLN",
+        "total_net_worth": "76313.03",
+        "treemap_tiles": [
+          {
+            "account_key": "",
+            "account_name": "",
+            "category": "CASH",
+            "category_label": "Cash & Deposits",
+            "color_token": "--color-series-ochre",
+            "grouped_count": 1,
+            "height": 100.0,
+            "href": "/cash-balances",
+            "id": "cash-total",
+            "label": "Cash",
+            "lot_count": 3,
+            "palette_index": 0,
+            "subtitle": "PLN, USD",
+            "value": "49415.50",
+            "weight_pct": "64.75",
+            "width": 64.7537,
+            "x": 0.0,
+            "y": 0.0
+          },
+          {
+            "account_key": "",
+            "account_name": "",
+            "category": "BONDS",
+            "category_label": "Treasury Bonds",
+            "color_token": "--color-series-plum",
+            "grouped_count": 1,
+            "height": 81.1321,
+            "href": "/bonds",
+            "id": "bond-series-TOS",
+            "label": "TOS",
+            "lot_count": 2,
+            "palette_index": 0,
+            "subtitle": "2 lots",
+            "value": "11054.13",
+            "weight_pct": "14.49",
+            "width": 17.8539,
+            "x": 64.7537,
+            "y": 0.0
+          },
+          {
+            "account_key": "",
+            "account_name": "",
+            "category": "BONDS",
+            "category_label": "Treasury Bonds",
+            "color_token": "--color-series-plum-2",
+            "grouped_count": 1,
+            "height": 81.1321,
+            "href": "/bonds",
+            "id": "bond-series-EDO",
+            "label": "EDO",
+            "lot_count": 3,
+            "palette_index": 1,
+            "subtitle": "3 lots",
+            "value": "10768.40",
+            "weight_pct": "14.11",
+            "width": 17.3924,
+            "x": 82.6076,
+            "y": 0.0
+          },
+          {
+            "account_key": "",
+            "account_name": "",
+            "category": "INVESTMENTS",
+            "category_label": "Investments",
+            "color_token": "--color-series-indigo",
+            "grouped_count": 1,
+            "height": 18.8679,
+            "href": "/investments/positions/2?currency=PLN",
+            "id": "inv-2",
+            "label": "AAPL",
+            "lot_count": 1,
+            "palette_index": 0,
+            "subtitle": "Apple Inc.",
+            "value": "2925.00",
+            "weight_pct": "3.83",
+            "width": 20.3144,
+            "x": 64.7537,
+            "y": 81.1321
+          },
+          {
+            "account_key": "",
+            "account_name": "",
+            "category": "INVESTMENTS",
+            "category_label": "Investments",
+            "color_token": "--color-series-indigo-2",
+            "grouped_count": 1,
+            "height": 18.8679,
+            "href": "/investments/positions/4?currency=PLN",
+            "id": "inv-4",
+            "label": "KTY",
+            "lot_count": 1,
+            "palette_index": 1,
+            "subtitle": "KETY",
+            "value": "1400.00",
+            "weight_pct": "1.83",
+            "width": 9.7231,
+            "x": 85.0681,
+            "y": 81.1321
+          },
+          {
+            "account_key": "",
+            "account_name": "",
+            "category": "INVESTMENTS",
+            "category_label": "Investments",
+            "color_token": "--color-series-indigo-3",
+            "grouped_count": 1,
+            "height": 18.8679,
+            "href": "/investments/positions/1?currency=PLN",
+            "id": "inv-1",
+            "label": "VWCE",
+            "lot_count": 1,
+            "palette_index": 2,
+            "subtitle": "Vanguard FTSE All-World",
+            "value": "750.00",
+            "weight_pct": "0.98",
+            "width": 5.2088,
+            "x": 94.7912,
+            "y": 81.1321
+          }
+        ]
+      }
+    },
+    "USD": {
+      "cpi_monthly": {
+        "2025-01": 490,
+        "2025-02": 500,
+        "2025-07": 320,
+        "2026-01": 340,
+        "2027-01": 280
+      },
+      "history": [
+        {
+          "bonds": "2000.00",
+          "cash": "0.00",
+          "cost_basis": "2000.00",
+          "date": "2024-03-15",
+          "investments": "0",
+          "total": "2000.00"
+        },
+        {
+          "bonds": "2000.00",
+          "cash": "0.00",
+          "cost_basis": "2000.00",
+          "date": "2024-03-22",
+          "investments": "0",
+          "total": "2000.00"
+        },
+        {
+          "bonds": "2000.00",
+          "cash": "0.00",
+          "cost_basis": "2000.00",
+          "date": "2024-03-29",
+          "investments": "0",
+          "total": "2000.00"
+        },
+        {
+          "bonds": "2000.00",
+          "cash": "0.00",
+          "cost_basis": "2000.00",
+          "date": "2024-04-05",
+          "investments": "0",
+          "total": "2000.00"
+        },
+        {
+          "bonds": "2000.00",
+          "cash": "0.00",
+          "cost_basis": "2000.00",
+          "date": "2024-04-12",
+          "investments": "0",
+          "total": "2000.00"
+        },
+        {
+          "bonds": "2000.00",
+          "cash": "0.00",
+          "cost_basis": "2000.00",
+          "date": "2024-04-19",
+          "investments": "0",
+          "total": "2000.00"
+        },
+        {
+          "bonds": "2000.00",
+          "cash": "0.00",
+          "cost_basis": "2000.00",
+          "date": "2024-04-26",
+          "investments": "0",
+          "total": "2000.00"
+        },
+        {
+          "bonds": "2000.00",
+          "cash": "0.00",
+          "cost_basis": "2000.00",
+          "date": "2024-05-03",
+          "investments": "0",
+          "total": "2000.00"
+        },
+        {
+          "bonds": "2000.00",
+          "cash": "0.00",
+          "cost_basis": "2000.00",
+          "date": "2024-05-10",
+          "investments": "0",
+          "total": "2000.00"
+        },
+        {
+          "bonds": "2000.00",
+          "cash": "0.00",
+          "cost_basis": "2000.00",
+          "date": "2024-05-17",
+          "investments": "0",
+          "total": "2000.00"
+        },
+        {
+          "bonds": "2000.00",
+          "cash": "0.00",
+          "cost_basis": "2000.00",
+          "date": "2024-05-24",
+          "investments": "0",
+          "total": "2000.00"
+        },
+        {
+          "bonds": "2000.00",
+          "cash": "0.00",
+          "cost_basis": "2000.00",
+          "date": "2024-05-31",
+          "investments": "0",
+          "total": "2000.00"
+        },
+        {
+          "bonds": "2000.00",
+          "cash": "0.00",
+          "cost_basis": "2000.00",
+          "date": "2024-06-07",
+          "investments": "0",
+          "total": "2000.00"
+        },
+        {
+          "bonds": "2000.00",
+          "cash": "0.00",
+          "cost_basis": "2000.00",
+          "date": "2024-06-14",
+          "investments": "0",
+          "total": "2000.00"
+        },
+        {
+          "bonds": "2125.00",
+          "cash": "0.00",
+          "cost_basis": "2124.88",
+          "date": "2024-06-15",
+          "investments": "0",
+          "total": "2125.00"
+        },
+        {
+          "bonds": "2125.00",
+          "cash": "0.00",
+          "cost_basis": "2124.88",
+          "date": "2024-06-21",
+          "investments": "0",
+          "total": "2125.00"
+        },
+        {
+          "bonds": "2125.00",
+          "cash": "0.00",
+          "cost_basis": "2124.88",
+          "date": "2024-06-28",
+          "investments": "0",
+          "total": "2125.00"
+        },
+        {
+          "bonds": "2126.46",
+          "cash": "0.00",
+          "cost_basis": "2124.88",
+          "date": "2024-07-05",
+          "investments": "0",
+          "total": "2126.46"
+        },
+        {
+          "bonds": "2128.56",
+          "cash": "0.00",
+          "cost_basis": "2124.88",
+          "date": "2024-07-12",
+          "investments": "0",
+          "total": "2128.56"
+        },
+        {
+          "bonds": "2130.67",
+          "cash": "0.00",
+          "cost_basis": "2124.88",
+          "date": "2024-07-19",
+          "investments": "0",
+          "total": "2130.67"
+        },
+        {
+          "bonds": "2132.78",
+          "cash": "0.00",
+          "cost_basis": "2124.88",
+          "date": "2024-07-26",
+          "investments": "0",
+          "total": "2132.78"
+        },
+        {
+          "bonds": "2135.03",
+          "cash": "0.00",
+          "cost_basis": "2124.88",
+          "date": "2024-08-02",
+          "investments": "0",
+          "total": "2135.03"
+        },
+        {
+          "bonds": "2137.28",
+          "cash": "0.00",
+          "cost_basis": "2124.88",
+          "date": "2024-08-09",
+          "investments": "0",
+          "total": "2137.28"
+        },
+        {
+          "bonds": "2139.53",
+          "cash": "0.00",
+          "cost_basis": "2124.88",
+          "date": "2024-08-16",
+          "investments": "0",
+          "total": "2139.53"
+        },
+        {
+          "bonds": "2141.79",
+          "cash": "0.00",
+          "cost_basis": "2124.88",
+          "date": "2024-08-23",
+          "investments": "0",
+          "total": "2141.79"
+        },
+        {
+          "bonds": "2144.05",
+          "cash": "0.00",
+          "cost_basis": "2124.88",
+          "date": "2024-08-30",
+          "investments": "0",
+          "total": "2144.05"
+        },
+        {
+          "bonds": "2146.30",
+          "cash": "0.00",
+          "cost_basis": "2124.88",
+          "date": "2024-09-06",
+          "investments": "0",
+          "total": "2146.30"
+        },
+        {
+          "bonds": "2148.56",
+          "cash": "0.00",
+          "cost_basis": "2124.88",
+          "date": "2024-09-13",
+          "investments": "0",
+          "total": "2148.56"
+        },
+        {
+          "bonds": "2150.81",
+          "cash": "0.00",
+          "cost_basis": "2124.88",
+          "date": "2024-09-20",
+          "investments": "0",
+          "total": "2150.81"
+        },
+        {
+          "bonds": "2153.07",
+          "cash": "0.00",
+          "cost_basis": "2124.88",
+          "date": "2024-09-27",
+          "investments": "0",
+          "total": "2153.07"
+        },
+        {
+          "bonds": "2155.33",
+          "cash": "0.00",
+          "cost_basis": "2124.88",
+          "date": "2024-10-04",
+          "investments": "0",
+          "total": "2155.33"
+        },
+        {
+          "bonds": "2157.57",
+          "cash": "0.00",
+          "cost_basis": "2124.88",
+          "date": "2024-10-11",
+          "investments": "0",
+          "total": "2157.57"
+        },
+        {
+          "bonds": "4908.90",
+          "cash": "0.00",
+          "cost_basis": "4874.63",
+          "date": "2024-10-15",
+          "investments": "0",
+          "total": "4908.90"
+        },
+        {
+          "bonds": "4909.78",
+          "cash": "0.00",
+          "cost_basis": "4874.63",
+          "date": "2024-10-18",
+          "investments": "0",
+          "total": "4909.78"
+        },
+        {
+          "bonds": "4912.03",
+          "cash": "0.00",
+          "cost_basis": "4874.63",
+          "date": "2024-10-25",
+          "investments": "0",
+          "total": "4912.03"
+        },
+        {
+          "bonds": "4914.29",
+          "cash": "0.00",
+          "cost_basis": "4874.63",
+          "date": "2024-11-01",
+          "investments": "0",
+          "total": "4914.29"
+        },
+        {
+          "bonds": "4916.55",
+          "cash": "0.00",
+          "cost_basis": "4874.63",
+          "date": "2024-11-08",
+          "investments": "0",
+          "total": "4916.55"
+        },
+        {
+          "bonds": "4918.80",
+          "cash": "0.00",
+          "cost_basis": "4874.63",
+          "date": "2024-11-15",
+          "investments": "0",
+          "total": "4918.80"
+        },
+        {
+          "bonds": "4921.06",
+          "cash": "0.00",
+          "cost_basis": "4874.63",
+          "date": "2024-11-22",
+          "investments": "0",
+          "total": "4921.06"
+        },
+        {
+          "bonds": "4923.48",
+          "cash": "0.00",
+          "cost_basis": "4874.63",
+          "date": "2024-11-29",
+          "investments": "0",
+          "total": "4923.48"
+        },
+        {
+          "bonds": "4925.73",
+          "cash": "0.00",
+          "cost_basis": "4874.63",
+          "date": "2024-12-06",
+          "investments": "0",
+          "total": "4925.73"
+        },
+        {
+          "bonds": "4927.97",
+          "cash": "0.00",
+          "cost_basis": "4874.63",
+          "date": "2024-12-13",
+          "investments": "0",
+          "total": "4927.97"
+        },
+        {
+          "bonds": "4931.84",
+          "cash": "0.00",
+          "cost_basis": "4874.63",
+          "date": "2024-12-20",
+          "investments": "0",
+          "total": "4931.84"
+        },
+        {
+          "bonds": "4936.33",
+          "cash": "0.00",
+          "cost_basis": "4874.63",
+          "date": "2024-12-27",
+          "investments": "0",
+          "total": "4936.33"
+        },
+        {
+          "bonds": "4939.53",
+          "cash": "5000.00",
+          "cost_basis": "9874.63",
+          "date": "2025-01-01",
+          "investments": "0.00",
+          "total": "9939.53"
+        },
+        {
+          "bonds": "4940.26",
+          "cash": "7500.00",
+          "cost_basis": "12374.63",
+          "date": "2025-01-02",
+          "investments": "0.00",
+          "total": "12440.26"
+        },
+        {
+          "bonds": "4940.82",
+          "cash": "7500.00",
+          "cost_basis": "12374.63",
+          "date": "2025-01-03",
+          "investments": "0.00",
+          "total": "12440.82"
+        },
+        {
+          "bonds": "4942.16",
+          "cash": "7198.75",
+          "cost_basis": "12374.63",
+          "date": "2025-01-05",
+          "investments": "301.25",
+          "total": "12442.16"
+        },
+        {
+          "bonds": "4945.50",
+          "cash": "6946.25",
+          "cost_basis": "12374.63",
+          "date": "2025-01-10",
+          "investments": "553.75",
+          "total": "12445.50"
+        },
+        {
+          "bonds": "4949.98",
+          "cash": "6946.25",
+          "cost_basis": "12374.63",
+          "date": "2025-01-17",
+          "investments": "553.75",
+          "total": "12449.98"
+        },
+        {
+          "bonds": "4954.66",
+          "cash": "6946.25",
+          "cost_basis": "12374.63",
+          "date": "2025-01-24",
+          "investments": "553.75",
+          "total": "12454.66"
+        },
+        {
+          "bonds": "4959.15",
+          "cash": "6946.25",
+          "cost_basis": "12374.63",
+          "date": "2025-01-31",
+          "investments": "553.75",
+          "total": "12459.15"
+        },
+        {
+          "bonds": "4961.04",
+          "cash": "6346.25",
+          "cost_basis": "12374.63",
+          "date": "2025-02-03",
+          "investments": "1153.75",
+          "total": "12461.04"
+        },
+        {
+          "bonds": "4963.64",
+          "cash": "6346.25",
+          "cost_basis": "12374.63",
+          "date": "2025-02-07",
+          "investments": "1153.75",
+          "total": "12463.64"
+        },
+        {
+          "bonds": "4968.31",
+          "cash": "6346.25",
+          "cost_basis": "12374.63",
+          "date": "2025-02-14",
+          "investments": "1153.75",
+          "total": "12468.31"
+        },
+        {
+          "bonds": "4972.80",
+          "cash": "6346.25",
+          "cost_basis": "12374.63",
+          "date": "2025-02-21",
+          "investments": "1153.75",
+          "total": "12472.80"
+        },
+        {
+          "bonds": "4977.48",
+          "cash": "6346.25",
+          "cost_basis": "12374.63",
+          "date": "2025-02-28",
+          "investments": "1153.75",
+          "total": "12477.48"
+        },
+        {
+          "bonds": "4981.96",
+          "cash": "6346.25",
+          "cost_basis": "12374.63",
+          "date": "2025-03-07",
+          "investments": "1153.75",
+          "total": "12481.96"
+        },
+        {
+          "bonds": "4984.01",
+          "cash": "6043.75",
+          "cost_basis": "12374.63",
+          "date": "2025-03-10",
+          "investments": "1456.25",
+          "total": "12484.01"
+        },
+        {
+          "bonds": "4986.65",
+          "cash": "6043.75",
+          "cost_basis": "12374.63",
+          "date": "2025-03-14",
+          "investments": "1456.25",
+          "total": "12486.65"
+        },
+        {
+          "bonds": "4991.46",
+          "cash": "6043.75",
+          "cost_basis": "12374.63",
+          "date": "2025-03-21",
+          "investments": "1456.25",
+          "total": "12491.46"
+        },
+        {
+          "bonds": "4996.27",
+          "cash": "6043.75",
+          "cost_basis": "12374.63",
+          "date": "2025-03-28",
+          "investments": "1456.25",
+          "total": "12496.27"
+        },
+        {
+          "bonds": "5001.42",
+          "cash": "6043.75",
+          "cost_basis": "12374.63",
+          "date": "2025-04-04",
+          "investments": "1456.25",
+          "total": "12501.42"
+        },
+        {
+          "bonds": "5006.48",
+          "cash": "6043.75",
+          "cost_basis": "12374.63",
+          "date": "2025-04-11",
+          "investments": "1456.25",
+          "total": "12506.48"
+        },
+        {
+          "bonds": "6259.42",
+          "cash": "6043.75",
+          "cost_basis": "13624.63",
+          "date": "2025-04-15",
+          "investments": "1456.25",
+          "total": "13759.42"
+        },
+        {
+          "bonds": "6261.74",
+          "cash": "6043.75",
+          "cost_basis": "13624.63",
+          "date": "2025-04-18",
+          "investments": "1456.25",
+          "total": "13761.74"
+        },
+        {
+          "bonds": "6266.80",
+          "cash": "6043.75",
+          "cost_basis": "13624.63",
+          "date": "2025-04-25",
+          "investments": "1456.25",
+          "total": "13766.80"
+        },
+        {
+          "bonds": "6271.86",
+          "cash": "6043.75",
+          "cost_basis": "13624.63",
+          "date": "2025-05-02",
+          "investments": "1566.25",
+          "total": "13881.86"
+        },
+        {
+          "bonds": "6274.00",
+          "cash": "6743.75",
+          "cost_basis": "13724.63",
+          "date": "2025-05-05",
+          "investments": "856.25",
+          "total": "13874.00"
+        },
+        {
+          "bonds": "6276.96",
+          "cash": "6743.75",
+          "cost_basis": "13724.63",
+          "date": "2025-05-09",
+          "investments": "856.25",
+          "total": "13876.96"
+        },
+        {
+          "bonds": "6282.01",
+          "cash": "6743.75",
+          "cost_basis": "13724.63",
+          "date": "2025-05-16",
+          "investments": "856.25",
+          "total": "13882.01"
+        },
+        {
+          "bonds": "6287.29",
+          "cash": "6743.75",
+          "cost_basis": "13724.63",
+          "date": "2025-05-23",
+          "investments": "856.25",
+          "total": "13887.29"
+        },
+        {
+          "bonds": "6292.34",
+          "cash": "6743.75",
+          "cost_basis": "13724.63",
+          "date": "2025-05-30",
+          "investments": "856.25",
+          "total": "13892.34"
+        },
+        {
+          "bonds": "5997.54",
+          "cash": "6665.48",
+          "cost_basis": "13354.71",
+          "date": "2025-06-06",
+          "investments": "856.25",
+          "total": "13519.27"
+        },
+        {
+          "bonds": "6000.49",
+          "cash": "7161.90",
+          "cost_basis": "13447.38",
+          "date": "2025-06-10",
+          "investments": "452.50",
+          "total": "13614.89"
+        },
+        {
+          "bonds": "6002.54",
+          "cash": "7161.90",
+          "cost_basis": "13447.38",
+          "date": "2025-06-13",
+          "investments": "452.50",
+          "total": "13616.94"
+        },
+        {
+          "bonds": "6242.10",
+          "cash": "7161.90",
+          "cost_basis": "13685.48",
+          "date": "2025-06-15",
+          "investments": "452.50",
+          "total": "13856.50"
+        },
+        {
+          "bonds": "6245.46",
+          "cash": "7161.90",
+          "cost_basis": "13685.48",
+          "date": "2025-06-20",
+          "investments": "452.50",
+          "total": "13859.86"
+        },
+        {
+          "bonds": "6250.51",
+          "cash": "7161.90",
+          "cost_basis": "13685.48",
+          "date": "2025-06-27",
+          "investments": "452.50",
+          "total": "13864.91"
+        },
+        {
+          "bonds": "6252.70",
+          "cash": "10733.33",
+          "cost_basis": "17256.91",
+          "date": "2025-06-30",
+          "investments": "452.50",
+          "total": "17438.53"
+        },
+        {
+          "bonds": "6253.26",
+          "cash": "10251.62",
+          "cost_basis": "17276.20",
+          "date": "2025-07-01",
+          "investments": "953.50",
+          "total": "17458.38"
+        },
+        {
+          "bonds": "6255.31",
+          "cash": "10251.62",
+          "cost_basis": "17276.20",
+          "date": "2025-07-04",
+          "investments": "953.50",
+          "total": "17460.43"
+        },
+        {
+          "bonds": "6256.06",
+          "cash": "10247.81",
+          "cost_basis": "17272.39",
+          "date": "2025-07-05",
+          "investments": "953.50",
+          "total": "17457.37"
+        },
+        {
+          "bonds": "6260.34",
+          "cash": "10247.81",
+          "cost_basis": "17272.39",
+          "date": "2025-07-11",
+          "investments": "953.50",
+          "total": "17461.65"
+        },
+        {
+          "bonds": "5072.63",
+          "cash": "10247.81",
+          "cost_basis": "16081.91",
+          "date": "2025-07-15",
+          "investments": "953.50",
+          "total": "16273.94"
+        },
+        {
+          "bonds": "5074.68",
+          "cash": "10247.81",
+          "cost_basis": "16081.91",
+          "date": "2025-07-18",
+          "investments": "953.50",
+          "total": "16275.99"
+        },
+        {
+          "bonds": "5079.51",
+          "cash": "10247.81",
+          "cost_basis": "16081.91",
+          "date": "2025-07-25",
+          "investments": "953.50",
+          "total": "16280.82"
+        },
+        {
+          "bonds": "5084.53",
+          "cash": "10246.62",
+          "cost_basis": "16080.72",
+          "date": "2025-08-01",
+          "investments": "953.50",
+          "total": "16284.65"
+        },
+        {
+          "bonds": "5089.35",
+          "cash": "10246.62",
+          "cost_basis": "16080.72",
+          "date": "2025-08-08",
+          "investments": "953.50",
+          "total": "16289.47"
+        },
+        {
+          "bonds": "5094.38",
+          "cash": "10246.62",
+          "cost_basis": "16080.72",
+          "date": "2025-08-15",
+          "investments": "953.50",
+          "total": "16294.50"
+        },
+        {
+          "bonds": "5099.21",
+          "cash": "10246.62",
+          "cost_basis": "16080.72",
+          "date": "2025-08-22",
+          "investments": "953.50",
+          "total": "16299.33"
+        },
+        {
+          "bonds": "5104.05",
+          "cash": "10246.62",
+          "cost_basis": "16080.72",
+          "date": "2025-08-29",
+          "investments": "953.50",
+          "total": "16304.17"
+        },
+        {
+          "bonds": "5109.06",
+          "cash": "10246.62",
+          "cost_basis": "16080.72",
+          "date": "2025-09-05",
+          "investments": "953.50",
+          "total": "16309.18"
+        },
+        {
+          "bonds": "5113.90",
+          "cash": "10246.62",
+          "cost_basis": "16080.72",
+          "date": "2025-09-12",
+          "investments": "953.50",
+          "total": "16314.02"
+        },
+        {
+          "bonds": "5118.90",
+          "cash": "10246.62",
+          "cost_basis": "16080.72",
+          "date": "2025-09-19",
+          "investments": "953.50",
+          "total": "16319.02"
+        },
+        {
+          "bonds": "5123.74",
+          "cash": "10246.62",
+          "cost_basis": "16080.72",
+          "date": "2025-09-26",
+          "investments": "953.50",
+          "total": "16323.86"
+        },
+        {
+          "bonds": "5128.39",
+          "cash": "10246.62",
+          "cost_basis": "16080.72",
+          "date": "2025-10-03",
+          "investments": "953.50",
+          "total": "16328.51"
+        },
+        {
+          "bonds": "5133.43",
+          "cash": "10246.62",
+          "cost_basis": "16080.72",
+          "date": "2025-10-10",
+          "investments": "953.50",
+          "total": "16333.55"
+        },
+        {
+          "bonds": "5138.36",
+          "cash": "10246.62",
+          "cost_basis": "16080.72",
+          "date": "2025-10-17",
+          "investments": "953.50",
+          "total": "16338.48"
+        },
+        {
+          "bonds": "5143.86",
+          "cash": "10246.62",
+          "cost_basis": "16080.72",
+          "date": "2025-10-24",
+          "investments": "953.50",
+          "total": "16343.98"
+        },
+        {
+          "bonds": "5149.23",
+          "cash": "10246.62",
+          "cost_basis": "16080.72",
+          "date": "2025-10-31",
+          "investments": "953.50",
+          "total": "16349.35"
+        },
+        {
+          "bonds": "5154.56",
+          "cash": "10246.62",
+          "cost_basis": "16080.72",
+          "date": "2025-11-07",
+          "investments": "953.50",
+          "total": "16354.68"
+        },
+        {
+          "bonds": "5159.89",
+          "cash": "10246.62",
+          "cost_basis": "16080.72",
+          "date": "2025-11-14",
+          "investments": "953.50",
+          "total": "16360.01"
+        },
+        {
+          "bonds": "5165.22",
+          "cash": "10246.62",
+          "cost_basis": "16080.72",
+          "date": "2025-11-21",
+          "investments": "953.50",
+          "total": "16365.34"
+        },
+        {
+          "bonds": "5170.55",
+          "cash": "10246.62",
+          "cost_basis": "16080.72",
+          "date": "2025-11-28",
+          "investments": "953.50",
+          "total": "16370.67"
+        },
+        {
+          "bonds": "5172.77",
+          "cash": "10246.62",
+          "cost_basis": "16080.72",
+          "date": "2025-12-01",
+          "investments": "953.50",
+          "total": "16372.89"
+        },
+        {
+          "bonds": "5175.90",
+          "cash": "10246.62",
+          "cost_basis": "16080.72",
+          "date": "2025-12-05",
+          "investments": "953.50",
+          "total": "16376.02"
+        },
+        {
+          "bonds": "5181.24",
+          "cash": "10246.62",
+          "cost_basis": "16080.72",
+          "date": "2025-12-12",
+          "investments": "953.50",
+          "total": "16381.36"
+        },
+        {
+          "bonds": "5186.56",
+          "cash": "10246.62",
+          "cost_basis": "16080.72",
+          "date": "2025-12-19",
+          "investments": "953.50",
+          "total": "16386.68"
+        },
+        {
+          "bonds": "5191.92",
+          "cash": "10246.62",
+          "cost_basis": "16080.72",
+          "date": "2025-12-26",
+          "investments": "953.50",
+          "total": "16392.04"
+        },
+        {
+          "bonds": "4849.45",
+          "cash": "10981.22",
+          "cost_basis": "16489.94",
+          "date": "2025-12-31",
+          "investments": "1127.78",
+          "total": "16958.45"
+        }
+      ],
+      "snapshot": {
+        "allocation_accounts": [],
+        "as_of_date": "2025-12-31",
+        "bonds_total": "4849.45",
+        "cash_total": "10981.22",
+        "categories": [
+          {
+            "category": "INVESTMENTS",
+            "color_token": "--color-series-indigo",
+            "count": 3,
+            "href": "/investments",
+            "label": "Investments",
+            "polish_label": "Akcje i fundusze ETF",
+            "value": "1127.78",
+            "weight_pct": "6.65"
+          },
+          {
+            "category": "BONDS",
+            "color_token": "--color-series-plum",
+            "count": 5,
+            "href": "/bonds",
+            "label": "Treasury Bonds",
+            "polish_label": "Obligacje skarbowe (EDO, TOS, OTS)",
+            "value": "4849.45",
+            "weight_pct": "28.60"
+          },
+          {
+            "category": "CASH",
+            "color_token": "--color-series-ochre",
+            "count": 3,
+            "href": "/cash-balances",
+            "label": "Cash & Deposits",
+            "polish_label": "Gotówka i lokaty",
+            "value": "10981.22",
+            "weight_pct": "64.75"
+          }
+        ],
+        "db_available": true,
+        "delta_amount": "585.56",
+        "delta_pct": "3.58",
+        "delta_reference_date": "2025-12-01",
+        "donut_slices": [
+          {
+            "account_key": "",
+            "account_name": "",
+            "category": "CASH",
+            "category_label": "Cash & Deposits",
+            "color_token": "--color-series-ochre",
+            "end_angle_deg": 233.1132,
+            "grouped_count": 1,
+            "href": "/cash-balances",
+            "id": "cash-total",
+            "label": "Cash",
+            "label_x": null,
+            "label_y": null,
+            "lot_count": 3,
+            "path_d": "M 120.00 16.00 A 104.00 104.00 0 1 1 36.82 182.42 L 67.21 159.62 A 66.00 66.00 0 1 0 120.00 54.00 Z",
+            "show_slice_label": false,
+            "start_angle_deg": 0.0,
+            "subtitle": "PLN, USD",
+            "value": "10981.22",
+            "weight_pct": "64.75"
+          },
+          {
+            "account_key": "",
+            "account_name": "",
+            "category": "BONDS",
+            "category_label": "Treasury Bonds",
+            "color_token": "--color-series-plum",
+            "end_angle_deg": 285.2601,
+            "grouped_count": 1,
+            "href": "/bonds",
+            "id": "bond-series-TOS",
+            "label": "TOS",
+            "label_x": null,
+            "label_y": null,
+            "lot_count": 2,
+            "path_d": "M 36.82 182.42 A 104.00 104.00 0 0 1 19.67 92.63 L 56.33 102.63 A 66.00 66.00 0 0 0 67.21 159.62 Z",
+            "show_slice_label": false,
+            "start_angle_deg": 233.1132,
+            "subtitle": "2 lots",
+            "value": "2456.47",
+            "weight_pct": "14.49"
+          },
+          {
+            "account_key": "",
+            "account_name": "",
+            "category": "BONDS",
+            "category_label": "Treasury Bonds",
+            "color_token": "--color-series-plum-2",
+            "end_angle_deg": 336.0591,
+            "grouped_count": 1,
+            "href": "/bonds",
+            "id": "bond-series-EDO",
+            "label": "EDO",
+            "label_x": null,
+            "label_y": null,
+            "lot_count": 3,
+            "path_d": "M 19.67 92.63 A 104.00 104.00 0 0 1 77.80 24.95 L 93.22 59.68 A 66.00 66.00 0 0 0 56.33 102.63 Z",
+            "show_slice_label": false,
+            "start_angle_deg": 285.2601,
+            "subtitle": "3 lots",
+            "value": "2392.98",
+            "weight_pct": "14.11"
+          },
+          {
+            "account_key": "",
+            "account_name": "",
+            "category": "INVESTMENTS",
+            "category_label": "Investments",
+            "color_token": "--color-series-indigo",
+            "end_angle_deg": 349.8575,
+            "grouped_count": 1,
+            "href": "/investments/positions/2?currency=USD",
+            "id": "inv-2",
+            "label": "AAPL",
+            "label_x": null,
+            "label_y": null,
+            "lot_count": 1,
+            "path_d": "M 77.80 24.95 A 104.00 104.00 0 0 1 101.69 17.63 L 108.38 55.03 A 66.00 66.00 0 0 0 93.22 59.68 Z",
+            "show_slice_label": false,
+            "start_angle_deg": 336.0591,
+            "subtitle": "Apple Inc.",
+            "value": "650.00",
+            "weight_pct": "3.83"
+          },
+          {
+            "account_key": "",
+            "account_name": "",
+            "category": "INVESTMENTS",
+            "category_label": "Investments",
+            "color_token": "--color-series-indigo-2",
+            "end_angle_deg": 356.4619,
+            "grouped_count": 1,
+            "href": "/investments/positions/4?currency=USD",
+            "id": "inv-4",
+            "label": "KTY",
+            "label_x": null,
+            "label_y": null,
+            "lot_count": 1,
+            "path_d": "M 101.69 17.63 A 104.00 104.00 0 0 1 113.58 16.20 L 115.93 54.13 A 66.00 66.00 0 0 0 108.38 55.03 Z",
+            "show_slice_label": false,
+            "start_angle_deg": 349.8575,
+            "subtitle": "KETY",
+            "value": "311.11",
+            "weight_pct": "1.83"
+          },
+          {
+            "account_key": "",
+            "account_name": "",
+            "category": "INVESTMENTS",
+            "category_label": "Investments",
+            "color_token": "--color-series-indigo-3",
+            "end_angle_deg": 360.0,
+            "grouped_count": 1,
+            "href": "/investments/positions/1?currency=USD",
+            "id": "inv-1",
+            "label": "VWCE",
+            "label_x": null,
+            "label_y": null,
+            "lot_count": 1,
+            "path_d": "M 113.58 16.20 A 104.00 104.00 0 0 1 120.00 16.00 L 120.00 54.00 A 66.00 66.00 0 0 0 115.93 54.13 Z",
+            "show_slice_label": false,
+            "start_angle_deg": 356.4619,
+            "subtitle": "Vanguard FTSE All-World",
+            "value": "166.67",
+            "weight_pct": "0.98"
+          }
+        ],
+        "freshness": {
+          "latest_etl_finished_at": "2025-12-31T20:01:00Z",
+          "latest_etl_job_type": "ALL",
+          "latest_etl_status": "succeeded",
+          "latest_fx_rate_date": "2025-12-31",
+          "latest_market_price_date": "2025-12-31",
+          "missing_cpi_lots_count": 0,
+          "missing_fx_currencies": []
+        },
+        "has_data": true,
+        "investments_total": "1127.78",
+        "reporting_currency": "USD",
+        "total_net_worth": "16958.45",
+        "treemap_tiles": [
+          {
+            "account_key": "",
+            "account_name": "",
+            "category": "CASH",
+            "category_label": "Cash & Deposits",
+            "color_token": "--color-series-ochre",
+            "grouped_count": 1,
+            "height": 100.0,
+            "href": "/cash-balances",
+            "id": "cash-total",
+            "label": "Cash",
+            "lot_count": 3,
+            "palette_index": 0,
+            "subtitle": "PLN, USD",
+            "value": "10981.22",
+            "weight_pct": "64.75",
+            "width": 64.7537,
+            "x": 0.0,
+            "y": 0.0
+          },
+          {
+            "account_key": "",
+            "account_name": "",
+            "category": "BONDS",
+            "category_label": "Treasury Bonds",
+            "color_token": "--color-series-plum",
+            "grouped_count": 1,
+            "height": 81.1321,
+            "href": "/bonds",
+            "id": "bond-series-TOS",
+            "label": "TOS",
+            "lot_count": 2,
+            "palette_index": 0,
+            "subtitle": "2 lots",
+            "value": "2456.47",
+            "weight_pct": "14.49",
+            "width": 17.8539,
+            "x": 64.7537,
+            "y": 0.0
+          },
+          {
+            "account_key": "",
+            "account_name": "",
+            "category": "BONDS",
+            "category_label": "Treasury Bonds",
+            "color_token": "--color-series-plum-2",
+            "grouped_count": 1,
+            "height": 81.1321,
+            "href": "/bonds",
+            "id": "bond-series-EDO",
+            "label": "EDO",
+            "lot_count": 3,
+            "palette_index": 1,
+            "subtitle": "3 lots",
+            "value": "2392.98",
+            "weight_pct": "14.11",
+            "width": 17.3924,
+            "x": 82.6076,
+            "y": 0.0
+          },
+          {
+            "account_key": "",
+            "account_name": "",
+            "category": "INVESTMENTS",
+            "category_label": "Investments",
+            "color_token": "--color-series-indigo",
+            "grouped_count": 1,
+            "height": 18.8679,
+            "href": "/investments/positions/2?currency=USD",
+            "id": "inv-2",
+            "label": "AAPL",
+            "lot_count": 1,
+            "palette_index": 0,
+            "subtitle": "Apple Inc.",
+            "value": "650.00",
+            "weight_pct": "3.83",
+            "width": 20.3143,
+            "x": 64.7537,
+            "y": 81.1321
+          },
+          {
+            "account_key": "",
+            "account_name": "",
+            "category": "INVESTMENTS",
+            "category_label": "Investments",
+            "color_token": "--color-series-indigo-2",
+            "grouped_count": 1,
+            "height": 18.8679,
+            "href": "/investments/positions/4?currency=USD",
+            "id": "inv-4",
+            "label": "KTY",
+            "lot_count": 1,
+            "palette_index": 1,
+            "subtitle": "KETY",
+            "value": "311.11",
+            "weight_pct": "1.83",
+            "width": 9.7231,
+            "x": 85.068,
+            "y": 81.1321
+          },
+          {
+            "account_key": "",
+            "account_name": "",
+            "category": "INVESTMENTS",
+            "category_label": "Investments",
+            "color_token": "--color-series-indigo-3",
+            "grouped_count": 1,
+            "height": 18.8679,
+            "href": "/investments/positions/1?currency=USD",
+            "id": "inv-1",
+            "label": "VWCE",
+            "lot_count": 1,
+            "palette_index": 2,
+            "subtitle": "Vanguard FTSE All-World",
+            "value": "166.67",
+            "weight_pct": "0.98",
+            "width": 5.2089,
+            "x": 94.7911,
+            "y": 81.1321
+          }
+        ]
+      }
+    }
+  }
+}

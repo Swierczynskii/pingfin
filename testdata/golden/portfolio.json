@@ -1,0 +1,471 @@
+{
+  "as_of": "2025-12-31",
+  "market_splits": [
+    {
+      "instrument_id": 2,
+      "ratio_e6": 2000000,
+      "source": "YFINANCE",
+      "split_date": "2025-06-01"
+    },
+    {
+      "instrument_id": 3,
+      "ratio_e6": 4000000,
+      "source": "YFINANCE",
+      "split_date": "2025-06-01"
+    }
+  ],
+  "reports": {
+    "PLN": {
+      "performance_series": [
+        {
+          "cost_basis": "0.00",
+          "date": "2025-01-01",
+          "twr_pct": "0.00",
+          "value": "0.00"
+        },
+        {
+          "cost_basis": "0.00",
+          "date": "2025-01-02",
+          "twr_pct": "0.00",
+          "value": "0.00"
+        },
+        {
+          "cost_basis": "1205.00",
+          "date": "2025-01-05",
+          "twr_pct": "0.00",
+          "value": "1205.00"
+        },
+        {
+          "cost_basis": "2215.00",
+          "date": "2025-01-10",
+          "twr_pct": "0.00",
+          "value": "2215.00"
+        },
+        {
+          "cost_basis": "4615.00",
+          "date": "2025-02-03",
+          "twr_pct": "0.00",
+          "value": "4615.00"
+        },
+        {
+          "cost_basis": "5825.00",
+          "date": "2025-03-10",
+          "twr_pct": "0.00",
+          "value": "5825.00"
+        },
+        {
+          "cost_basis": "5825.00",
+          "date": "2025-05-02",
+          "twr_pct": "7.55",
+          "value": "6265.00"
+        },
+        {
+          "cost_basis": "3425.00",
+          "date": "2025-05-05",
+          "twr_pct": "6.87",
+          "value": "3425.00"
+        },
+        {
+          "cost_basis": "1810.00",
+          "date": "2025-06-10",
+          "twr_pct": "21.53",
+          "value": "1810.00"
+        },
+        {
+          "cost_basis": "3914.20",
+          "date": "2025-07-01",
+          "twr_pct": "26.97",
+          "value": "3914.20"
+        },
+        {
+          "cost_basis": "3914.20",
+          "date": "2025-07-05",
+          "twr_pct": "26.45",
+          "value": "3914.20"
+        },
+        {
+          "cost_basis": "3914.20",
+          "date": "2025-08-01",
+          "twr_pct": "26.29",
+          "value": "3914.20"
+        },
+        {
+          "cost_basis": "3914.20",
+          "date": "2025-12-31",
+          "twr_pct": "63.74",
+          "value": "5075.00"
+        }
+      ],
+      "report": {
+        "account_id": null,
+        "accounts": [
+          {
+            "broker": "BOSSA",
+            "currency": "PLN",
+            "id": 1,
+            "name": "BOSSA IKE",
+            "tax_wrapper": "IKE"
+          },
+          {
+            "broker": "Bank",
+            "currency": "PLN",
+            "id": 3,
+            "name": "Cash PLN",
+            "tax_wrapper": "STANDARD"
+          },
+          {
+            "broker": "XTB",
+            "currency": "USD",
+            "id": 2,
+            "name": "XTB USD",
+            "tax_wrapper": "STANDARD"
+          }
+        ],
+        "as_of_date": "2025-12-31",
+        "group_by": "position",
+        "groups": [],
+        "latest_fx_date": "2025-12-31",
+        "latest_price_date": "2025-12-31",
+        "missing_fx_currencies": [],
+        "positions": [
+          {
+            "account_ids": [
+              2
+            ],
+            "account_names": [
+              "XTB USD"
+            ],
+            "asset_class": "EQUITY",
+            "avg_unit_cost": "210.42",
+            "cost_basis": "2104.20",
+            "dividends_net": "0.00",
+            "exchange_mic": "XNAS",
+            "fees": "4.20",
+            "instrument_id": 2,
+            "is_manual_price": true,
+            "market_value": "2925.00",
+            "name": "Apple Inc.",
+            "native_currency": "USD",
+            "price_date": "2025-12-31",
+            "price_source": "MANUAL",
+            "quantity": "10",
+            "realized_gain": "0.00",
+            "tax_wrappers": [
+              "STANDARD"
+            ],
+            "ticker": "AAPL",
+            "unit_price": "292.50",
+            "unrealized_gain": "820.80",
+            "unrealized_gain_pct": "39.01",
+            "weight_pct": "57.64"
+          },
+          {
+            "account_ids": [
+              1
+            ],
+            "account_names": [
+              "BOSSA IKE"
+            ],
+            "asset_class": "EQUITY",
+            "avg_unit_cost": "120.50",
+            "cost_basis": "1205.00",
+            "dividends_net": "0.00",
+            "exchange_mic": "XWAR",
+            "fees": "5.00",
+            "instrument_id": 4,
+            "is_manual_price": false,
+            "market_value": "1400.00",
+            "name": "KETY",
+            "native_currency": "PLN",
+            "price_date": "2025-12-31",
+            "price_source": "YFINANCE",
+            "quantity": "10",
+            "realized_gain": "0.00",
+            "tax_wrappers": [
+              "IKE"
+            ],
+            "ticker": "KTY",
+            "unit_price": "140.00",
+            "unrealized_gain": "195.00",
+            "unrealized_gain_pct": "16.18",
+            "weight_pct": "27.59"
+          },
+          {
+            "account_ids": [
+              1
+            ],
+            "account_names": [
+              "BOSSA IKE"
+            ],
+            "asset_class": "ETF",
+            "avg_unit_cost": "121.00",
+            "cost_basis": "605.00",
+            "dividends_net": "65.00",
+            "exchange_mic": "XWAR",
+            "fees": "40.00",
+            "instrument_id": 1,
+            "is_manual_price": false,
+            "market_value": "750.00",
+            "name": "Vanguard FTSE All-World",
+            "native_currency": "PLN",
+            "price_date": "2025-12-31",
+            "price_source": "YFINANCE",
+            "quantity": "5",
+            "realized_gain": "470.00",
+            "tax_wrappers": [
+              "IKE"
+            ],
+            "ticker": "VWCE",
+            "unit_price": "150.00",
+            "unrealized_gain": "145.00",
+            "unrealized_gain_pct": "23.97",
+            "weight_pct": "14.78"
+          }
+        ],
+        "reporting_currency": "PLN",
+        "summary": {
+          "cagr": "0.639620",
+          "cost_basis": "3914.20",
+          "currency": "PLN",
+          "dividends_net": "65.00",
+          "fees": "49.20",
+          "open_positions_count": 3,
+          "realized_gain": "870.00",
+          "total_return": "2090.80",
+          "total_value": "5075.00",
+          "twr": "0.637400",
+          "unrealized_gain": "1160.80",
+          "unrealized_gain_pct": "29.66",
+          "xirr": "0.616162"
+        },
+        "tax_wrapper": "ALL"
+      }
+    },
+    "USD": {
+      "performance_series": [
+        {
+          "cost_basis": "0.00",
+          "date": "2025-01-01",
+          "twr_pct": "0.00",
+          "value": "0.00"
+        },
+        {
+          "cost_basis": "0.00",
+          "date": "2025-01-02",
+          "twr_pct": "0.00",
+          "value": "0.00"
+        },
+        {
+          "cost_basis": "301.25",
+          "date": "2025-01-05",
+          "twr_pct": "0.00",
+          "value": "301.25"
+        },
+        {
+          "cost_basis": "553.75",
+          "date": "2025-01-10",
+          "twr_pct": "0.00",
+          "value": "553.75"
+        },
+        {
+          "cost_basis": "1153.75",
+          "date": "2025-02-03",
+          "twr_pct": "0.00",
+          "value": "1153.75"
+        },
+        {
+          "cost_basis": "1456.25",
+          "date": "2025-03-10",
+          "twr_pct": "0.00",
+          "value": "1456.25"
+        },
+        {
+          "cost_basis": "1456.25",
+          "date": "2025-05-02",
+          "twr_pct": "7.55",
+          "value": "1566.25"
+        },
+        {
+          "cost_basis": "856.25",
+          "date": "2025-05-05",
+          "twr_pct": "6.87",
+          "value": "856.25"
+        },
+        {
+          "cost_basis": "452.50",
+          "date": "2025-06-10",
+          "twr_pct": "18.43",
+          "value": "452.50"
+        },
+        {
+          "cost_basis": "953.50",
+          "date": "2025-07-01",
+          "twr_pct": "23.48",
+          "value": "953.50"
+        },
+        {
+          "cost_basis": "953.50",
+          "date": "2025-07-05",
+          "twr_pct": "22.99",
+          "value": "953.50"
+        },
+        {
+          "cost_basis": "953.50",
+          "date": "2025-08-01",
+          "twr_pct": "22.83",
+          "value": "953.50"
+        },
+        {
+          "cost_basis": "953.50",
+          "date": "2025-12-31",
+          "twr_pct": "45.29",
+          "value": "1127.78"
+        }
+      ],
+      "report": {
+        "account_id": null,
+        "accounts": [
+          {
+            "broker": "BOSSA",
+            "currency": "PLN",
+            "id": 1,
+            "name": "BOSSA IKE",
+            "tax_wrapper": "IKE"
+          },
+          {
+            "broker": "Bank",
+            "currency": "PLN",
+            "id": 3,
+            "name": "Cash PLN",
+            "tax_wrapper": "STANDARD"
+          },
+          {
+            "broker": "XTB",
+            "currency": "USD",
+            "id": 2,
+            "name": "XTB USD",
+            "tax_wrapper": "STANDARD"
+          }
+        ],
+        "as_of_date": "2025-12-31",
+        "group_by": "position",
+        "groups": [],
+        "latest_fx_date": "2025-12-31",
+        "latest_price_date": "2025-12-31",
+        "missing_fx_currencies": [],
+        "positions": [
+          {
+            "account_ids": [
+              2
+            ],
+            "account_names": [
+              "XTB USD"
+            ],
+            "asset_class": "EQUITY",
+            "avg_unit_cost": "50.10",
+            "cost_basis": "501.00",
+            "dividends_net": "0.00",
+            "exchange_mic": "XNAS",
+            "fees": "1.00",
+            "instrument_id": 2,
+            "is_manual_price": true,
+            "market_value": "650.00",
+            "name": "Apple Inc.",
+            "native_currency": "USD",
+            "price_date": "2025-12-31",
+            "price_source": "MANUAL",
+            "quantity": "10",
+            "realized_gain": "0.00",
+            "tax_wrappers": [
+              "STANDARD"
+            ],
+            "ticker": "AAPL",
+            "unit_price": "65.00",
+            "unrealized_gain": "149.00",
+            "unrealized_gain_pct": "29.74",
+            "weight_pct": "57.64"
+          },
+          {
+            "account_ids": [
+              1
+            ],
+            "account_names": [
+              "BOSSA IKE"
+            ],
+            "asset_class": "EQUITY",
+            "avg_unit_cost": "30.13",
+            "cost_basis": "301.25",
+            "dividends_net": "0.00",
+            "exchange_mic": "XWAR",
+            "fees": "1.25",
+            "instrument_id": 4,
+            "is_manual_price": false,
+            "market_value": "311.11",
+            "name": "KETY",
+            "native_currency": "PLN",
+            "price_date": "2025-12-31",
+            "price_source": "YFINANCE",
+            "quantity": "10",
+            "realized_gain": "0.00",
+            "tax_wrappers": [
+              "IKE"
+            ],
+            "ticker": "KTY",
+            "unit_price": "31.11",
+            "unrealized_gain": "9.86",
+            "unrealized_gain_pct": "3.27",
+            "weight_pct": "27.59"
+          },
+          {
+            "account_ids": [
+              1
+            ],
+            "account_names": [
+              "BOSSA IKE"
+            ],
+            "asset_class": "ETF",
+            "avg_unit_cost": "30.25",
+            "cost_basis": "151.25",
+            "dividends_net": "15.48",
+            "exchange_mic": "XWAR",
+            "fees": "9.76",
+            "instrument_id": 1,
+            "is_manual_price": false,
+            "market_value": "166.67",
+            "name": "Vanguard FTSE All-World",
+            "native_currency": "PLN",
+            "price_date": "2025-12-31",
+            "price_source": "YFINANCE",
+            "quantity": "5",
+            "realized_gain": "92.68",
+            "tax_wrappers": [
+              "IKE"
+            ],
+            "ticker": "VWCE",
+            "unit_price": "33.33",
+            "unrealized_gain": "15.42",
+            "unrealized_gain_pct": "10.19",
+            "weight_pct": "14.78"
+          }
+        ],
+        "reporting_currency": "USD",
+        "summary": {
+          "cagr": "0.454392",
+          "cost_basis": "953.50",
+          "currency": "USD",
+          "dividends_net": "15.48",
+          "fees": "12.01",
+          "open_positions_count": 3,
+          "realized_gain": "192.68",
+          "total_return": "381.24",
+          "total_value": "1127.78",
+          "twr": "0.452900",
+          "unrealized_gain": "174.28",
+          "unrealized_gain_pct": "18.28",
+          "xirr": "0.449889"
+        },
+        "tax_wrapper": "ALL"
+      }
+    }
+  }
+}

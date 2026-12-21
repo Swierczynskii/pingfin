@@ -1,0 +1,197 @@
+(function (global) {
+  function readTokens() {
+    const styles = getComputedStyle(document.documentElement);
+    const get = (name, fallback) => styles.getPropertyValue(name).trim() || fallback;
+    return {
+      inkSecondary: get("--color-ink-secondary", "#585952"),
+      seriesIndigo: get("--color-series-indigo", "#2e4057"),
+      seriesCeladon: get("--color-series-celadon", "#5d7a6e"),
+      seriesOchre: get("--color-series-ochre", "#b38846"),
+      seriesPlum: get("--color-series-plum", "#6e586b"),
+      seriesSlate: get("--color-series-slate", "#6d7678"),
+      loss: get("--color-loss", "#9c4136"),
+    };
+  }
+
+  function createChart(container, height, tokens) {
+    const t = tokens || readTokens();
+    return LightweightCharts.createChart(container, {
+      width: container.clientWidth || 640,
+      height: height || container.clientHeight || 300,
+      layout: {
+        background: { type: "solid", color: "transparent" },
+        textColor: t.inkSecondary,
+        fontFamily: '"IBM Plex Mono", monospace',
+        attributionLogo: false,
+      },
+      grid: {
+        vertLines: { color: "rgba(31, 32, 29, 0.05)" },
+        horzLines: { color: "rgba(31, 32, 29, 0.05)" },
+      },
+      rightPriceScale: { borderVisible: false },
+      timeScale: { borderVisible: false },
+    });
+  }
+
+  function bindResize(getTargets) {
+    const handler = function () {
+      for (const item of getTargets()) {
+        if (item && item.chart && item.container && item.container.clientWidth > 0) {
+          item.chart.applyOptions({ width: item.container.clientWidth });
+        }
+      }
+    };
+    window.addEventListener("resize", handler);
+    return function () {
+      window.removeEventListener("resize", handler);
+    };
+  }
+
+  function rangeCutoffIso(lastIso, rangeKey) {
+    if (!lastIso || rangeKey === "ALL") return null;
+    const last = new Date(lastIso + "T00:00:00Z");
+    if (Number.isNaN(last.getTime())) return null;
+    if (rangeKey === "YTD") {
+      return last.getUTCFullYear() + "-01-01";
+    }
+    const cutoff = new Date(last);
+    if (rangeKey === "1M") {
+      cutoff.setUTCDate(cutoff.getUTCDate() - 30);
+    } else if (rangeKey === "3M") {
+      cutoff.setUTCDate(cutoff.getUTCDate() - 90);
+    } else if (rangeKey === "1Y") {
+      cutoff.setUTCFullYear(cutoff.getUTCFullYear() - 1);
+    } else if (rangeKey === "3Y") {
+      cutoff.setUTCFullYear(cutoff.getUTCFullYear() - 3);
+    } else if (rangeKey === "5Y") {
+      cutoff.setUTCFullYear(cutoff.getUTCFullYear() - 5);
+    } else {
+      return null;
+    }
+    return cutoff.toISOString().slice(0, 10);
+  }
+
+  function isRangeAvailable(series, rangeKey) {
+    if (!series || series.length === 0) return false;
+    if (rangeKey === "ALL") return true;
+    const cutoffIso = rangeCutoffIso(series[series.length - 1].time, rangeKey);
+    if (!cutoffIso) return false;
+    return series[0].time <= cutoffIso;
+  }
+
+  function filterByRange(series, rangeKey) {
+    if (!series || series.length === 0) return [];
+    if (rangeKey === "ALL") return series;
+    const cutoffIso = rangeCutoffIso(series[series.length - 1].time, rangeKey);
+    if (!cutoffIso) return series;
+    const filtered = series.filter((pt) => pt.time >= cutoffIso);
+    return filtered.length > 0 ? filtered : series;
+  }
+
+  function rebaseTwrSeries(points, isAll, getTwrPct) {
+    const read = getTwrPct || ((pt) => pt.twr_pct);
+    if (!points || points.length === 0) {
+      return { points: [], windowTwr: null };
+    }
+    if (isAll) {
+      const out = [];
+      for (let i = 0; i < points.length; i++) {
+        const val = read(points[i]);
+        if (typeof val === "number" && Number.isFinite(val)) {
+          out.push({ time: points[i].time, value: val });
+        }
+      }
+      return {
+        points: out,
+        windowTwr: out.length > 0 ? out[out.length - 1].value : null,
+      };
+    }
+    let baseIdx = -1;
+    let baseFactor = 0;
+    for (let i = 0; i < points.length; i++) {
+      const val = read(points[i]);
+      if (typeof val === "number" && Number.isFinite(val)) {
+        const factor = 1 + val / 100;
+        if (factor > 0) {
+          baseIdx = i;
+          baseFactor = factor;
+          break;
+        }
+      }
+    }
+    if (baseIdx === -1) {
+      return { points: [], windowTwr: null };
+    }
+    const out = [];
+    for (let i = baseIdx; i < points.length; i++) {
+      const val = read(points[i]);
+      if (typeof val === "number" && Number.isFinite(val)) {
+        const rebased = ((1 + val / 100) / baseFactor - 1) * 100;
+        out.push({
+          time: points[i].time,
+          value: Math.round(rebased * 10000) / 10000,
+        });
+      }
+    }
+    return {
+      points: out,
+      windowTwr: out.length > 0 ? out[out.length - 1].value : null,
+    };
+  }
+
+  function syncRangeButtons(buttons, series, activeRange) {
+    let nextRange = activeRange || "ALL";
+    if (!isRangeAvailable(series, nextRange)) {
+      nextRange = "ALL";
+    }
+    buttons.forEach((btn) => {
+      const key = btn.dataset.range || "ALL";
+      const enabled = isRangeAvailable(series, key);
+      btn.disabled = !enabled;
+      btn.setAttribute("aria-disabled", enabled ? "false" : "true");
+      const active = enabled && key === nextRange;
+      btn.classList.toggle("is-active", active);
+      btn.setAttribute("aria-pressed", active ? "true" : "false");
+    });
+    return nextRange;
+  }
+
+  function deltaClass(val) {
+    if (typeof val !== "number" || !Number.isFinite(val) || val === 0) return "";
+    return val > 0 ? "delta-gain" : "delta-loss";
+  }
+
+  function formatSignedPct(val) {
+    if (typeof val !== "number" || !Number.isFinite(val)) return "—";
+    const rounded = Math.round(val * 100) / 100;
+    const normalized = Object.is(rounded, -0) ? 0 : rounded;
+    const sign = normalized > 0 ? "+" : "";
+    return sign + normalized.toFixed(2) + "%";
+  }
+
+  function formatSignedCurrency(val, currency) {
+    if (typeof val !== "number" || !Number.isFinite(val)) return "—";
+    const rounded = Math.round(val * 100) / 100;
+    const normalized = Object.is(rounded, -0) ? 0 : rounded;
+    const sign = normalized > 0 ? "+" : normalized < 0 ? "-" : "";
+    const absStr = Math.abs(normalized).toLocaleString("en-US", {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    });
+    return currency ? sign + absStr + " " + currency : sign + absStr;
+  }
+
+  global.PingFinCharts = {
+    readTokens,
+    createChart,
+    bindResize,
+    rangeCutoffIso,
+    isRangeAvailable,
+    filterByRange,
+    rebaseTwrSeries,
+    syncRangeButtons,
+    deltaClass,
+    formatSignedPct,
+    formatSignedCurrency,
+  };
+})(window);

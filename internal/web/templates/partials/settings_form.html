@@ -1,0 +1,121 @@
+{{define "settings_form"}}
+{{if and .IncludeOobBanner .Banner}}
+<div id="status-banner" hx-swap-oob="innerHTML">
+  <div id="etl-status"></div>
+  {{template "banner" .}}
+</div>
+{{end}}
+<div id="settings-form-container">
+  <form class="settings-form" method="post" action="/settings/market-data" hx-post="/settings/market-data" hx-target="#settings-form-container" hx-swap="outerHTML">
+    <section class="section" aria-labelledby="interface-settings-heading">
+      <div class="section-header">
+        <h2 id="interface-settings-heading" class="section-title">{{t "settings.interface_title"}}</h2>
+        <span class="section-note">{{t "settings.interface_note"}}</span>
+      </div>
+      <div class="form-grid">
+        <div class="form-field">
+          <label class="form-label" for="ui_language">{{t "settings.language_label"}}</label>
+          <select id="ui_language" name="ui_language" class="form-select">
+            {{range .LanguageOptions}}<option value="{{.Value}}" {{if eq $.FormValues.UILanguage .Value}}selected{{end}}>{{.Label}}</option>{{end}}
+          </select>
+          {{with index .FieldErrors "ui_language"}}<p class="form-error" role="alert">{{.}}</p>{{end}}
+          <p class="form-hint">{{t "settings.language_hint"}}</p>
+        </div>
+        <div class="form-field">
+          <label class="form-label" for="reporting_currency">{{t "settings.reporting_currency_label"}}</label>
+          <select id="reporting_currency" name="reporting_currency" class="form-select">
+            {{range .CurrencyOptions}}<option value="{{.Value}}" {{if eq $.FormValues.ReportingCurrency .Value}}selected{{end}}>{{.Label}}</option>{{end}}
+          </select>
+          {{with index .FieldErrors "reporting_currency"}}<p class="form-error" role="alert">{{.}}</p>{{end}}
+          <p class="form-hint">{{t "settings.reporting_currency_hint"}}</p>
+        </div>
+      </div>
+    </section>
+    <section class="section" aria-labelledby="limits-settings-heading">
+      <div class="section-header">
+        <h2 id="limits-settings-heading" class="section-title">{{t "settings.limits_title"}}</h2>
+        <span class="section-note">{{t "settings.limits_note"}}</span>
+      </div>
+      <div class="form-grid">
+        <div class="form-field">
+          <label class="form-label" for="ikze_limit_mode">{{t "settings.ikze_mode_label"}}</label>
+          <select id="ikze_limit_mode" name="ikze_limit_mode" class="form-select">
+            {{range .IKZEModeOptions}}<option value="{{.Value}}" {{if eq $.FormValues.IKZELimitMode .Value}}selected{{end}}>{{.Label}}</option>{{end}}
+          </select>
+          {{with index .FieldErrors "ikze_limit_mode"}}<p class="form-error" role="alert">{{.}}</p>{{end}}
+          <p class="form-hint">{{t "settings.ikze_mode_hint"}}</p>
+        </div>
+        <div class="form-field">
+          <label class="form-label" for="ike_custom_limit">{{t "settings.ike_custom_limit_label"}}</label>
+          <input type="text" inputmode="decimal" id="ike_custom_limit" name="ike_custom_limit" class="form-input mono" value="{{.FormValues.IKECustomLimit}}" placeholder="{{t "settings.custom_limit_placeholder"}}">
+          {{with index .FieldErrors "ike_custom_limit"}}<p class="form-error" role="alert">{{.}}</p>{{end}}
+          <p class="form-hint">{{t "settings.custom_limit_hint"}}</p>
+        </div>
+        <div class="form-field">
+          <label class="form-label" for="ikze_custom_limit">{{t "settings.ikze_custom_limit_label"}}</label>
+          <input type="text" inputmode="decimal" id="ikze_custom_limit" name="ikze_custom_limit" class="form-input mono" value="{{.FormValues.IKZECustomLimit}}" placeholder="{{t "settings.custom_limit_placeholder"}}">
+          {{with index .FieldErrors "ikze_custom_limit"}}<p class="form-error" role="alert">{{.}}</p>{{end}}
+          <p class="form-hint">{{t "settings.custom_limit_hint"}}</p>
+        </div>
+      </div>
+    </section>
+    <section class="section" aria-labelledby="live-quotes-settings-heading">
+      <div class="section-header">
+        <h2 id="live-quotes-settings-heading" class="section-title">{{t "settings.live_quotes_title"}}</h2>
+        <span class="section-note">{{t "settings.live_quotes_note"}}</span>
+      </div>
+      <div class="form-grid">
+        <div class="form-field">
+          <label class="form-checkbox-row" for="live_quotes_enabled">
+            <input type="hidden" name="live_quotes_enabled" value="0">
+            <input id="live_quotes_enabled" name="live_quotes_enabled" type="checkbox" value="1"{{if .FormValues.LiveQuotesEnabled}} checked{{end}}>
+            <span>{{t "settings.live_quotes_enabled_label"}}</span>
+          </label>
+          <p class="form-hint">{{t "settings.live_quotes_enabled_hint"}}</p>
+        </div>
+        <div class="form-field">
+          <label class="form-label" for="live_quotes_interval_minutes">{{t "settings.live_quotes_interval_label"}}</label>
+          <select id="live_quotes_interval_minutes" name="live_quotes_interval_minutes" class="form-select">
+            {{range .LiveQuotesIntervalOptions}}<option value="{{.Value}}" {{if eq (printf "%d" $.FormValues.LiveQuotesIntervalMinutes) .Value}}selected{{end}}>{{.Label}}</option>{{end}}
+          </select>
+          {{with index .FieldErrors "live_quotes_interval_minutes"}}<p class="form-error" role="alert">{{.}}</p>{{end}}
+          <p class="form-hint">{{t "settings.live_quotes_interval_hint"}}</p>
+        </div>
+        <div class="form-field">
+          <label class="form-checkbox-row" for="market_hours_only">
+            <input type="hidden" name="market_hours_only" value="0">
+            <input id="market_hours_only" name="market_hours_only" type="checkbox" value="1"{{if .FormValues.MarketHoursOnly}} checked{{end}}>
+            <span>{{t "settings.live_quotes_market_hours_label"}}</span>
+          </label>
+          <p class="form-hint">{{t "settings.live_quotes_market_hours_hint"}}</p>
+        </div>
+      </div>
+    </section>
+    <section class="section" aria-labelledby="provider-settings-heading">
+      <div class="section-header">
+        <h2 id="provider-settings-heading" class="section-title">{{t "settings.provider_title"}}</h2>
+        <span class="section-note">{{t "settings.provider_note"}}</span>
+      </div>
+      <div id="provider-runtime" class="provider-runtime" data-yf-available="{{if .YFinanceAvailable}}1{{else}}0{{end}}">
+        <div class="provider-status-row">
+          <span class="provider-status-item">
+            <span class="provider-status-label">{{t "settings.provider_default_label"}}</span>
+            <span class="status-pill status-pill-ok mono" data-default-provider-pill>yfinance</span>
+            <span class="status-pill status-pill-muted">{{t "settings.provider_fixed_badge"}}</span>
+          </span>
+          <span class="provider-status-item">
+            <span class="provider-status-label">{{t "settings.runtime_yfinance_label"}}</span>
+            {{if .YFinanceAvailable}}<span class="status-pill status-pill-ok" data-yfinance-pill>{{t "settings.runtime_yfinance_available"}}</span>{{else}}<span class="status-pill status-pill-muted" data-yfinance-pill>{{t "settings.runtime_yfinance_missing"}}</span>{{end}}
+          </span>
+        </div>
+        <p class="form-hint provider-order-line">{{t "settings.provider_fixed_hint"}}</p>
+        {{if not .YFinanceAvailable}}
+        <p class="provider-status-note">{{t "settings.runtime_yfinance_missing_hint"}}</p>
+        <p id="yfinance-only-warning" class="provider-warning" role="status">{{t "settings.yfinance_only_warning"}}</p>
+        {{end}}
+      </div>
+    </section>
+    <div class="form-actions"><button type="submit" class="btn btn-primary">{{t "settings.btn_save"}}</button></div>
+  </form>
+</div>
+{{end}}

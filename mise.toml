@@ -1,0 +1,135 @@
+# Project tools and tasks. Run `mise trust && mise install` after cloning.
+# Go-only toolchain: no Python, uv, or sqlite3 CLI required.
+# The `tk` ticket tool stays because the AGENTS.md workflow uses it.
+
+[tools]
+go = "1.27.4"
+sqlc = "1.31.1"
+golangci-lint = "2.16.0"
+
+[tools."http:tk"]
+# https://github.com/wedow/ticket (single bash script, no release binaries)
+# When bumping the version, update the checksum too.
+version = "0.3.2"
+url = "https://raw.githubusercontent.com/wedow/ticket/v{{ version }}/ticket"
+checksum = "sha256:408f2c113ecc3bc071507593a78386f1b4cc743be6491c9e9f2627efd4d9902b"
+bin = "tk"
+
+[tasks.doctor]
+description = "Verify pinned Go toolchains (go, sqlc, golangci-lint) against mise.toml pins"
+run = "bash scripts/doctor.sh"
+
+[tasks.dev]
+description = "Run the web server against the seeded local dev DB (data/dev.db), creating it on first run; never touches pingfin.db"
+run = '''
+set -eu
+db="${PINGFIN_DB_PATH:-data/dev.db}"
+go run ./tools/dbseed --if-missing "$db"
+PINGFIN_DB_PATH="$db" exec go run ./cmd/pingfin web
+'''
+
+[tasks.db-seed]
+description = "Create/recreate the deterministic synthetic dev/test database (Go-only, via tools/dbseed; data/dev.db by default)"
+run = '''
+set -eu
+db="${PINGFIN_DB_PATH:-data/dev.db}"
+go run ./tools/dbseed "$db"
+'''
+
+[tasks.db-reset]
+description = "Drop and recreate an empty local SQLite dev database from the embedded schema (Go-only, via tools/dbreset)"
+run = '''
+db="${PINGFIN_DB_PATH:-pingfin.db}"
+go run ./tools/dbreset "$db"
+'''
+
+[tasks.lint]
+description = "Run golangci-lint and gofmt check"
+run = '''
+golangci-lint run ./...
+unformatted="$(gofmt -l .)"
+if [ -n "$unformatted" ]; then
+  echo "gofmt needs running on:" >&2
+  echo "$unformatted" >&2
+  exit 1
+fi
+'''
+
+[tasks.test]
+description = "Run Go unit tests with the race detector"
+run = "go test -race ./..."
+
+[tasks.test-e2e]
+description = "Run the end-to-end suite (real HTTP server + seeded SQLite WAL DB, race-enabled)"
+run = "go test -race ./internal/e2e/"
+
+[tasks.sqlc-diff]
+description = "Fail if generated sqlc code differs from committed code (sqlc diff; sqlc verify needs a cloud project ID)"
+run = "sqlc diff"
+
+[tasks.check]
+description = "Run Go build, vet, lint (golangci-lint + gofmt), sqlc diff, and race-enabled tests"
+run = '''
+set -eu
+CGO_ENABLED=0 go build ./...
+go vet ./...
+golangci-lint run ./...
+unformatted="$(gofmt -l .)"
+if [ -n "$unformatted" ]; then
+  echo "gofmt needs running on:" >&2
+  echo "$unformatted" >&2
+  exit 1
+fi
+sqlc diff
+go test -race ./...
+'''
+
+# Release builds use -tags nethttpomithttp2: the bundled HTTP/2
+# implementation is dead weight in production. The web server binds plain
+# HTTP on loopback only (internal/config enforces 127.0.0.1) behind Caddy,
+# which terminates TLS/HTTP2 at the edge and reverse-proxies HTTP/1.1 to the
+# Go upstream; there is no h2c or ServeTLS path anywhere in the server.
+# Outbound ETL fetches (NBP/GUS/Stooq) are plain REST/CSV over HTTPS and
+# negotiate HTTP/1.1 fine without the bundled h2 client (Yahoo goes through
+# the external yfinance subprocess). tools/bench buildServer() must keep the
+# same tag so bench binary sizes stay honest.
+[tasks.build]
+description = "Build the static Go binary for the host platform (./pingfin, version injected via -ldflags, nethttpomithttp2)"
+run = '''
+set -eu
+version="$(sed -n 's/^var version = "\([^"]*\)".*/\1/p' cmd/pingfin/main.go | head -n 1)"
+test -n "$version"
+CGO_ENABLED=0 go build -trimpath -tags nethttpomithttp2 -ldflags "-s -w -X main.version=$version" -o pingfin ./cmd/pingfin
+'''
+
+[tasks.build-linux-amd64]
+description = "Cross-build static linux/amd64 binary to dist/pingfin-linux-amd64 (version from cmd/pingfin/main.go, nethttpomithttp2)"
+run = '''
+set -eu
+version="$(sed -n 's/^var version = "\([^"]*\)".*/\1/p' cmd/pingfin/main.go | head -n 1)"
+test -n "$version"
+mkdir -p dist
+CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -tags nethttpomithttp2 -ldflags "-s -w -X main.version=$version" -o dist/pingfin-linux-amd64 ./cmd/pingfin
+'''
+
+[tasks.build-linux-arm64]
+description = "Cross-build static linux/arm64 binary to dist/pingfin-linux-arm64 (version from cmd/pingfin/main.go, nethttpomithttp2)"
+run = '''
+set -eu
+version="$(sed -n 's/^var version = "\([^"]*\)".*/\1/p' cmd/pingfin/main.go | head -n 1)"
+test -n "$version"
+mkdir -p dist
+CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -tags nethttpomithttp2 -ldflags "-s -w -X main.version=$version" -o dist/pingfin-linux-arm64 ./cmd/pingfin
+'''
+
+[tasks.sqlc]
+description = "Regenerate sqlc code from schema.sql + queries"
+run = "sqlc generate"
+
+[tasks.bench]
+description = "Benchmark harness: cold start, p50/p95/p99, idle/peak RSS, idle/load CPU, binary size. Extra flags after --, e.g. mise run bench -- --fixture scaled --compare baseline.json"
+run = "go run ./tools/bench"
+
+[tasks.bump]
+description = "Bump SemVer in cmd/pingfin/main.go (mise run bump -- patch|minor|major [--dry-run]; --dry-run may precede the part)"
+run = "bash scripts/bump_version.sh"

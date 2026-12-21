@@ -1,0 +1,186 @@
+{{define "crud_instruments_section"}}
+<section aria-labelledby="instruments-list-heading">
+  <details
+    id="instruments-form-panel"
+    class="crud-panel crud-collapsible{{if .edit_id}} crud-panel--editing{{end}}"
+    {{if .open_form}}open{{end}}
+    {{if .edit_id}}data-crud-editing{{end}}
+  >
+    <summary class="crud-collapsible-summary">
+      <span class="crud-collapsible-heading">
+        <span class="crud-collapsible-plus" aria-hidden="true">+</span>
+        <span id="instruments-form-heading" class="crud-panel-title">
+          {{if .edit_id}}{{t "crud.inst_edit" "id" .edit_id}}{{else}}{{t "crud.inst_new"}}{{end}}
+        </span>
+        {{if .edit_id}}<span class="badge badge-manual">{{t "crud.editing_badge"}}</span>{{end}}
+      </span>
+      <span class="section-note">{{t "crud.inst_note"}}</span>
+    </summary>
+    <div class="crud-collapsible-body">
+      <form
+        {{if .edit_id}}hx-put="/instruments/{{.edit_id}}" action="/instruments/{{.edit_id}}" data-crud-editing-form{{else}}hx-post="/instruments" action="/instruments"{{end}}
+        method="post" hx-target="#crud-workspace" hx-swap="outerHTML">
+        {{range $k, $v := .pagination.Hidden}}<input type="hidden" name="f_{{$k}}" value="{{$v}}">{{end}}
+
+        <div class="form-group">
+          <div class="form-group-title">{{t "crud.inst_group_core"}}</div>
+          <div class="form-grid">
+            <div class="form-field">
+              <label class="form-label" for="inst-ticker">{{t "crud.field_ticker"}}</label>
+              <input id="inst-ticker" name="ticker" type="text" class="form-input form-input-mono{{with index .errors "ticker"}} is-invalid{{end}}" value="{{.form_values.Get "ticker"}}" placeholder="{{t "crud.placeholder_ticker"}}" required>
+              {{with index .errors "ticker"}}{{range .}}<span class="field-error">{{.}}</span>{{end}}{{end}}
+            </div>
+            <div class="form-field">
+              <label class="form-label" for="inst-mic">{{t "crud.field_exchange_mic"}}</label>
+              <input id="inst-mic" name="exchange_mic" type="text" maxlength="4" class="form-input form-input-mono{{with index .errors "exchange_mic"}} is-invalid{{end}}" value="{{.form_values.Or "exchange_mic" "XWAR"}}" placeholder="XWAR" required>
+              {{with index .errors "exchange_mic"}}{{range .}}<span class="field-error">{{.}}</span>{{end}}{{end}}
+            </div>
+            <div class="form-field">
+              <label class="form-label" for="inst-isin">{{t "crud.field_isin"}}</label>
+              <input id="inst-isin" name="isin" type="text" maxlength="12" class="form-input form-input-mono{{with index .errors "isin"}} is-invalid{{end}}" value="{{.form_values.Get "isin"}}" placeholder="PLOPTTC00011">
+              {{with index .errors "isin"}}{{range .}}<span class="field-error">{{.}}</span>{{end}}{{end}}
+            </div>
+            <div class="form-field">
+              <label class="form-label" for="inst-name">{{t "crud.field_name"}}</label>
+              <input id="inst-name" name="name" type="text" class="form-input{{with index .errors "name"}} is-invalid{{end}}" value="{{.form_values.Get "name"}}" placeholder="CD Projekt S.A." required>
+              {{with index .errors "name"}}{{range .}}<span class="field-error">{{.}}</span>{{end}}{{end}}
+            </div>
+            <div class="form-field">
+              <label class="form-label" for="inst-asset-class">{{t "crud.field_asset_class"}}</label>
+              <select id="inst-asset-class" name="asset_class" class="form-select{{with index .errors "asset_class"}} is-invalid{{end}}">
+                {{$sel := .form_values.Or "asset_class" "EQUITY"}}
+                {{range .asset_classes}}<option value="{{.}}"{{if eq $sel .}} selected{{end}}>{{.}}</option>{{end}}
+              </select>
+              {{with index .errors "asset_class"}}{{range .}}<span class="field-error">{{.}}</span>{{end}}{{end}}
+            </div>
+            <div class="form-field">
+              <label class="form-label" for="inst-currency">{{t "common.currency"}}</label>
+              <input id="inst-currency" name="currency" type="text" maxlength="3" class="form-input form-input-mono{{with index .errors "currency"}} is-invalid{{end}}" value="{{.form_values.Or "currency" "PLN"}}" placeholder="PLN" required>
+              {{with index .errors "currency"}}{{range .}}<span class="field-error">{{.}}</span>{{end}}{{end}}
+            </div>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <div class="form-group-title">{{t "crud.inst_group_market"}}</div>
+          <div class="form-grid">
+            <div class="form-field">
+              <label class="form-label" for="inst-yf">{{t "crud.field_yf_symbol"}}</label>
+              <input id="inst-yf" name="yfinance_symbol" type="text" class="form-input form-input-mono{{with index .errors "yfinance_symbol"}} is-invalid{{end}}" value="{{.form_values.Get "yfinance_symbol"}}" placeholder="{{t "crud.placeholder_yf_symbol"}}">
+            </div>
+            <div class="form-field">
+              <label class="form-label" for="inst-stooq">{{t "crud.field_stooq_symbol"}}</label>
+              <input id="inst-stooq" name="stooq_symbol" type="text" class="form-input form-input-mono{{with index .errors "stooq_symbol"}} is-invalid{{end}}" value="{{.form_values.Get "stooq_symbol"}}" placeholder="{{t "crud.placeholder_stooq_symbol"}}">
+            </div>
+            <div class="form-field">
+              <label class="form-label" for="inst-provider">{{t "crud.field_preferred_provider"}}</label>
+              <select id="inst-provider" name="preferred_provider" class="form-select{{with index .errors "preferred_provider"}} is-invalid{{end}}">
+                {{$sel := .form_values.Or "preferred_provider" "AUTO"}}
+                {{range .preferred_providers}}<option value="{{.}}"{{if eq $sel .}} selected{{end}}>{{.}}</option>{{end}}
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <div class="form-actions">
+          <button type="submit" class="btn btn-primary">{{if .edit_id}}{{t "common.save_changes"}}{{else}}{{t "crud.btn_add_inst"}}{{end}}</button>
+          {{if .edit_id}}<a class="btn" href="/instruments?{{.pagination.QueryString}}" hx-get="/instruments?{{.pagination.QueryString}}" hx-target="#crud-workspace" hx-swap="outerHTML">{{t "common.cancel"}}</a>{{end}}
+        </div>
+      </form>
+    </div>
+  </details>
+
+  <div class="section">
+    <div class="section-header">
+      <div class="crud-section-heading">
+        <h2 id="instruments-list-heading" class="section-title">{{t "crud.inst_heading" "count" .pagination.Total}}</h2>
+        {{if gt .pagination.ActiveFilterCount 0}}
+        <span class="crud-filter-badge">{{if eq .pagination.ActiveFilterCount 1}}{{t "crud.filters_active_singular" "count" .pagination.ActiveFilterCount}}{{else}}{{t "crud.filters_active_plural" "count" .pagination.ActiveFilterCount}}{{end}}</span>
+        {{end}}
+      </div>
+    </div>
+
+    <form class="crud-filters{{if gt .pagination.ActiveFilterCount 0}} crud-filters--active{{end}}" method="get" action="/instruments" hx-get="/instruments" hx-target="#crud-workspace" hx-swap="outerHTML" hx-push-url="true">
+      <div class="crud-filters-row">
+        <div class="form-field crud-filter-search">
+          <label class="form-label" for="inst-search">{{t "crud.filter_search"}}</label>
+          <input id="inst-search" name="search" type="search" class="form-input" value="{{index .filter_values "search"}}" placeholder="{{t "crud.pagination.search_placeholder"}}">
+        </div>
+        <div class="form-field">
+          <label class="form-label" for="inst-class-f">{{t "crud.field_asset_class"}}</label>
+          <select id="inst-class-f" name="asset_class" class="form-select">
+            <option value="">{{t "crud.pagination.all"}}</option>
+            {{range .asset_classes}}<option value="{{.}}"{{if eq (index $.filter_values "asset_class") .}} selected{{end}}>{{.}}</option>{{end}}
+          </select>
+        </div>
+        <div class="form-field crud-filter-per-page">
+          <label class="form-label" for="inst-per-page">{{t "crud.pagination.per_page"}}</label>
+          <select id="inst-per-page" name="per_page" class="form-select">
+            <option value="10"{{if eq .pagination.PerPage 10}} selected{{end}}>10</option>
+            <option value="25"{{if eq .pagination.PerPage 25}} selected{{end}}>25</option>
+            <option value="50"{{if eq .pagination.PerPage 50}} selected{{end}}>50</option>
+            <option value="100"{{if eq .pagination.PerPage 100}} selected{{end}}>100</option>
+          </select>
+        </div>
+        <div class="crud-filters-actions">
+          <button type="submit" class="btn btn-primary">{{t "crud.pagination.filter_submit"}}</button>
+          <a class="btn" href="/instruments" hx-get="/instruments" hx-target="#crud-workspace" hx-swap="outerHTML" hx-push-url="true">{{t "crud.pagination.clear_filters"}}</a>
+        </div>
+      </div>
+    </form>
+
+    {{if .instruments}}
+    <div class="table-wrap"><table class="data-table">
+      <thead><tr>
+        <th scope="col">{{t "crud.field_ticker"}}</th>
+        <th scope="col">{{t "crud.col_mic"}}</th>
+        <th scope="col">ISIN</th>
+        <th scope="col">{{t "crud.field_name"}}</th>
+        <th scope="col">{{t "crud.col_class"}}</th>
+        <th scope="col">{{t "common.currency"}}</th>
+        <th scope="col">{{t "crud.col_symbols"}}</th>
+        <th scope="col" class="num">{{t "common.actions"}}</th>
+      </tr></thead>
+      <tbody>
+        {{range .instruments}}
+        <tr{{if eq $.edit_id .ID}} class="is-editing"{{end}}>
+          <td class="mono"><strong>{{.Ticker}}</strong></td>
+          <td class="mono">{{.ExchangeMIC}}</td>
+          <td class="mono text-muted">{{if .ISIN}}{{.ISIN}}{{else}}&mdash;{{end}}</td>
+          <td>{{.Name}}</td>
+          <td><span class="badge">{{.AssetClass}}</span></td>
+          <td class="mono">{{.Currency}}</td>
+          <td class="mono">
+            <div>
+              <span{{if not .IsYFOverride}} class="text-muted"{{end}}>yf:{{.EffectiveYF}}</span>{{if not .IsYFOverride}} <span class="text-subtle">({{t "crud.symbol_auto"}})</span>{{end}}
+              {{if .StooqSymbol}} <span class="text-muted">stooq:{{.StooqSymbol}}</span>{{end}}
+            </div>
+            <div>
+              {{if gt .PriceCount 0}}<span class="row-subtext">{{.LatestPriceDate}}</span>
+              {{else if ne .PreferredProvider "MANUAL"}}<span class="badge badge-warning">{{t "crud.no_market_prices"}}</span>{{end}}
+            </div>
+          </td>
+          <td class="num"><span class="table-actions">
+            <button type="button" class="btn btn-sm{{if eq $.edit_id .ID}} btn-edit-active{{end}}" hx-get="/instruments/{{.ID}}/edit?{{$.pagination.QueryString}}" hx-target="#crud-workspace" hx-swap="outerHTML">{{t "common.edit"}}</button>
+            <button type="button" class="btn btn-sm btn-danger-quiet" hx-delete="/instruments/{{.ID}}?{{$.pagination.QueryString}}" hx-target="#crud-workspace" hx-swap="outerHTML" hx-confirm="{{t "crud.confirm_delete_inst" "ticker" .Ticker "mic" .ExchangeMIC}}">{{t "common.delete"}}</button>
+          </span></td>
+        </tr>
+        {{end}}
+      </tbody>
+    </table></div>
+    {{template "crud_pagination" .pagination}}
+    {{else}}
+    {{template "crud_pagination" .pagination}}
+    <div class="empty-state">
+      {{if gt .pagination.ActiveFilterCount 0}}
+        <div class="empty-state-title">{{t "crud.empty_filtered_title"}}</div>
+        <p>{{t "crud.empty_filtered_body"}}</p>
+      {{else}}
+        <div class="empty-state-title">{{t "crud.empty_inst_title"}}</div>
+        <p>{{t "crud.empty_inst_body"}}</p>
+      {{end}}
+    </div>
+    {{end}}
+  </div>
+</section>
+{{end}}

@@ -1,0 +1,127 @@
+{{define "rebalance_panel"}}
+{{$rb := .Dashboard.Rebalance}}
+<details id="rebalance-panel" class="rebalance-panel" open>
+  <summary class="rebalance-summary">
+    <h3 id="rebalance-heading" class="section-title">{{t "dashboard.rebalance_title"}}</h3>
+    <span class="section-note">{{t "dashboard.rebalance_note"}}</span>
+  </summary>
+  <div class="rebalance-body">
+    {{if $rb.HasError}}
+    <div class="banner banner-error" role="alert">
+      <div class="banner-body">
+        <div class="banner-message">{{$rb.ErrorMsg}}</div>
+      </div>
+    </div>
+    {{end}}
+    {{if $rb.Saved}}
+    <div class="banner banner-success" role="status">
+      <div class="banner-body">
+        <div class="banner-message">{{t "dashboard.rebalance_saved"}}</div>
+      </div>
+    </div>
+    {{end}}
+    <form
+      id="rebalance-targets-form"
+      class="rebalance-form"
+      method="post"
+      action="/dashboard/rebalance-targets"
+      hx-post="/dashboard/rebalance-targets"
+      hx-target="#rebalance-panel"
+      hx-swap="outerHTML"
+    >
+      <input type="hidden" name="currency" value="{{$rb.Currency}}">
+      <input type="hidden" name="as_of" value="{{$rb.AsOfRaw}}">
+      <div class="table-wrap">
+        <table class="data-table rebalance-table">
+          <thead>
+            <tr>
+              <th scope="col">{{t "dashboard.rebalance_col_pillar"}}</th>
+              <th scope="col" class="num">{{t "dashboard.rebalance_col_current_pct"}}</th>
+              <th scope="col" class="num">{{t "dashboard.rebalance_col_target_pct"}}</th>
+              <th scope="col" class="num">{{t "dashboard.rebalance_col_drift"}}</th>
+              <th scope="col" class="num">{{t "dashboard.col_value" "ccy" $rb.Currency}}</th>
+              <th scope="col" class="num">{{t "dashboard.rebalance_col_suggested" "ccy" $rb.Currency}}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {{range $rb.Rows}}
+            <tr data-rebalance-row="{{.CategoryLower}}">
+              <td>
+                <span class="swatch" style="{{.Style}}" aria-hidden="true"></span>
+                {{.Label}}
+              </td>
+              <td class="num" data-rebalance-current-pct="{{.CategoryLower}}">{{.CurrentPctStr}}</td>
+              <td class="num">
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  max="100"
+                  name="{{.InputName}}"
+                  class="form-input mono rebalance-target-input"
+                  value="{{.TargetPctInput}}"
+                  aria-label="{{.Label}} {{t "dashboard.rebalance_col_target_pct"}}"
+                ><span class="rebalance-pct-unit">%</span>
+                <span class="rebalance-saved-target mono">{{if eq .TargetPctStr "—"}}—{{else}}{{.TargetPctStr}}{{end}}</span>
+              </td>
+              <td class="num" data-rebalance-drift="{{.CategoryLower}}">{{.DriftStr}}</td>
+              <td class="num privacy-mask" data-rebalance-value="{{.CategoryLower}}">{{.CurrentValueStr}}</td>
+              <td class="num">
+                <span class="privacy-mask" data-rebalance-suggested="{{.CategoryLower}}">{{.SuggestedStr}}</span>
+                {{if eq .PostPctStr "—"}}{{else}}<span class="text-subtle mono rebalance-post-pct">{{.PostPctStr}}</span>{{end}}
+              </td>
+            </tr>
+            {{end}}
+          </tbody>
+          <tfoot>
+            <tr>
+              <td colspan="4">{{t "dashboard.rebalance_total_value"}}</td>
+              <td class="num privacy-mask">{{$rb.TotalValueStr}}</td>
+              <td class="num">
+                {{if $rb.HasSuggested}}<span class="privacy-mask" data-rebalance-total-suggested>{{$rb.TotalSuggestedStr}}</span>{{else}}—{{end}}
+              </td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+      <div class="form-actions rebalance-actions">
+        <button type="submit" class="btn btn-sm btn-primary">{{t "dashboard.rebalance_save_targets"}}</button>
+      </div>
+    </form>
+    <form
+      id="rebalance-preview-form"
+      class="rebalance-cash-form"
+      method="post"
+      action="/dashboard/rebalance-preview"
+      hx-post="/dashboard/rebalance-preview"
+      hx-target="#rebalance-panel"
+      hx-swap="outerHTML"
+    >
+      <input type="hidden" name="currency" value="{{$rb.Currency}}">
+      <input type="hidden" name="as_of" value="{{$rb.AsOfRaw}}">
+      <div class="form-field rebalance-cash-field">
+        <label class="form-label" for="rebalance-new-cash">{{t "dashboard.rebalance_new_cash_label" "ccy" $rb.Currency}}</label>
+        <input
+          type="number"
+          step="0.01"
+          min="0"
+          id="rebalance-new-cash"
+          name="new_cash"
+          class="form-input mono privacy-mask"
+          value="{{$rb.NewCashInput}}"
+          placeholder="0.00"
+          hx-post="/dashboard/rebalance-preview"
+          hx-trigger="input changed delay:300ms"
+          hx-target="#rebalance-panel"
+          hx-swap="outerHTML"
+          hx-include="closest form"
+        >
+        <p class="form-hint">{{t "dashboard.rebalance_new_cash_hint"}}</p>
+      </div>
+      <div class="form-actions rebalance-actions">
+        <button type="submit" class="btn btn-sm">{{t "dashboard.rebalance_calculate"}}</button>
+      </div>
+    </form>
+  </div>
+</details>
+{{end}}

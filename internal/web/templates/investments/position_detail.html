@@ -1,0 +1,409 @@
+{{define "head_extra"}}
+<link rel="stylesheet" href="/static/css/investments.css?v={{ .AppVersion }}">
+{{end}}
+{{define "content"}}
+{{ $ccy := .Detail.ReportingCurrency }}
+{{ $d := .Detail }}
+{{ $f := .Fundamentals }}
+<header class="page-header">
+  <div>
+    <a href="{{ .BackURL }}" style="font-size: var(--text-xs);">&larr; {{ t "investments.back_to_investments" }}</a>
+    <h1 class="page-title mono" style="margin-top: var(--space-1);">{{ $d.Ticker }} <span class="text-subtle" style="font-weight: 400;">{{ $d.ExchangeMIC }}</span></h1>
+    <div class="detail-meta">
+      <span>{{ $d.Name }}</span>
+      <span class="badge">{{ $d.AssetClass }}</span>
+      <span class="badge">{{ $d.NativeCurrency }}</span>
+      {{ if $d.HasISIN }}
+      <span class="mono">ISIN {{ $d.ISIN }}</span>
+      {{ end }}
+      <span class="badge{{ if $d.PriceBadgeClass }} {{ $d.PriceBadgeClass }}{{ end }}">
+        {{ t "investments.price_badge" "source" $d.PriceSource }}
+      </span>
+      {{ if $d.HasEffectivePrice }}
+      <span class="mono">
+        <span class="privacy-mask">{{ $d.EffectivePriceStr }}</span>
+        ({{ $d.EffectivePriceDateStr }})
+      </span>
+      {{ end }}
+    </div>
+  </div>
+  <span class="page-meta">{{ t "common.as_of" }} <span class="mono">{{ $d.AsOfDateStr }}</span> &middot; {{ $ccy }}</span>
+</header>
+
+<section class="summary-strip" aria-label="{{ t "investments.position_summary_aria" }}">
+  <div class="summary-item">
+    <span class="summary-label">{{ t "investments.open_quantity" }}</span>
+    <span class="summary-value">{{ $d.QuantityStr }}</span>
+  </div>
+  <div class="summary-item">
+    <span class="summary-label">{{ t "investments.avg_unit_cost" }}</span>
+    <span class="summary-value privacy-mask">{{ $d.AvgUnitCostStr }}</span>
+  </div>
+  <div class="summary-item">
+    <span class="summary-label">{{ t "investments.cost_basis" }}</span>
+    <span class="summary-value privacy-mask">{{ $d.CostBasisStr }}</span>
+  </div>
+  <div class="summary-item">
+    <span class="summary-label">{{ t "investments.market_value" }}</span>
+    <span class="summary-value privacy-mask">{{ $d.MarketValueStr }}</span>
+  </div>
+  <div class="summary-item">
+    <span class="summary-label">{{ t "investments.unrealized_pl" }}</span>
+    <span class="summary-value {{ $d.UnrealizedDelta }} privacy-mask">{{ $d.UnrealizedStr }}</span>
+    <span class="summary-sub {{ $d.UnrealizedDelta }}">{{ $d.UnrealizedPctSignedStr }}</span>
+  </div>
+  <div class="summary-item">
+    <span class="summary-label">{{ t "investments.realized_pl" }}</span>
+    <span class="summary-value {{ $d.RealizedDelta }} privacy-mask">{{ $d.RealizedStr }}</span>
+  </div>
+  <div class="summary-item">
+    <span class="summary-label">{{ t "investments.net_dividends" }}</span>
+    <span class="summary-value {{ $d.DividendsDelta }} privacy-mask">{{ $d.DividendsStr }}</span>
+  </div>
+  <div class="summary-item">
+    <span class="summary-label">{{ t "investments.fees" }}</span>
+    <span class="summary-value privacy-mask">{{ $d.FeesStr }}</span>
+  </div>
+</section>
+
+<section class="section" aria-label="{{ t "investments.price_chart_aria" }}">
+  <div class="section-header">
+    <h2 class="section-title">{{ t "investments.price_chart_title" }}</h2>
+    <div class="chart-header-controls" role="group" aria-label="{{ t "investments.price_chart_range_aria" }}">
+      <button type="button" class="chart-mode-btn" data-price-range="3M">{{ t "investments.price_chart_range_3m" }}</button>
+      <button type="button" class="chart-mode-btn" data-price-range="1Y">{{ t "investments.price_chart_range_1y" }}</button>
+      <button type="button" class="chart-mode-btn" data-price-range="3Y">{{ t "investments.price_chart_range_3y" }}</button>
+      <button type="button" class="chart-mode-btn is-active" data-price-range="ALL">{{ t "investments.price_chart_range_all" }}</button>
+    </div>
+  </div>
+  <div
+    id="position-price-chart"
+    class="chart-container"
+    data-chart-url="{{ .ChartURL }}"
+  ></div>
+  <div class="chart-legend">
+    <span class="legend-item">
+      <span class="legend-swatch" style="background-color: var(--color-series-indigo);"></span>
+      {{ t "investments.price_chart_price" "ccy" $d.NativeCurrency }}
+    </span>
+    <span class="legend-item">
+      <span class="legend-swatch" style="background-color: var(--color-series-celadon);"></span>
+      {{ t "investments.price_chart_buy" }}
+    </span>
+    <span class="legend-item">
+      <span class="legend-swatch" style="background-color: var(--color-loss);"></span>
+      {{ t "investments.price_chart_sell" }}
+    </span>
+    <span class="legend-item">
+      <span class="legend-swatch" style="background-color: var(--color-series-ochre);"></span>
+      {{ t "investments.price_chart_avg_cost" }}
+    </span>
+  </div>
+</section>
+
+<section class="section fundamentals-section" aria-label="{{ t "investments.fundamentals_title" }}">
+  <div class="section-header">
+    <h2 class="section-title">{{ t "investments.fundamentals_title" }}</h2>
+  </div>
+  <div class="fundamentals-card">
+    <div class="fundamentals-grid">
+      {{ if $f.IsFund }}
+      <div class="fundamentals-metric">
+        <span class="fundamentals-label">{{ t "investments.fundamentals_expense_ratio" }}</span>
+        <span class="fundamentals-value mono">{{ $f.ExpenseRatioStr }}</span>
+      </div>
+      <div class="fundamentals-metric">
+        <span class="fundamentals-label">{{ t "investments.fundamentals_distribution_yield" }}</span>
+        <span class="fundamentals-value mono">{{ $f.DistributionYieldStr }}</span>
+      </div>
+      <div class="fundamentals-metric">
+        <span class="fundamentals-label">{{ t "investments.fundamentals_category" }}</span>
+        <span class="fundamentals-value">{{ $f.CategoryStr }}</span>
+      </div>
+      <div class="fundamentals-metric">
+        <span class="fundamentals-label">{{ t "investments.fundamentals_market_cap_aum" }}</span>
+        <span class="fundamentals-value mono privacy-mask">{{ $f.MarketCapAumStr }}</span>
+      </div>
+      {{ else }}
+      <div class="fundamentals-metric">
+        <span class="fundamentals-label">{{ t "investments.fundamentals_trailing_pe" }}</span>
+        <span class="fundamentals-value mono">{{ $f.PeTrailingStr }}</span>
+      </div>
+      <div class="fundamentals-metric">
+        <span class="fundamentals-label">{{ t "investments.fundamentals_forward_pe" }}</span>
+        <span class="fundamentals-value mono">{{ $f.PeForwardStr }}</span>
+      </div>
+      <div class="fundamentals-metric">
+        <span class="fundamentals-label">{{ t "investments.fundamentals_pb" }}</span>
+        <span class="fundamentals-value mono">{{ $f.PbRatioStr }}</span>
+      </div>
+      <div class="fundamentals-metric">
+        <span class="fundamentals-label">{{ t "investments.fundamentals_dividend_yield" }}</span>
+        <span class="fundamentals-value mono">{{ $f.DividendYieldStr }}</span>
+      </div>
+      <div class="fundamentals-metric">
+        <span class="fundamentals-label">{{ t "investments.fundamentals_market_cap" }}</span>
+        <span class="fundamentals-value mono privacy-mask">{{ $f.MarketCapStr }}</span>
+      </div>
+      <div class="fundamentals-metric">
+        <span class="fundamentals-label">{{ t "investments.fundamentals_beta" }}</span>
+        <span class="fundamentals-value mono">{{ $f.BetaStr }}</span>
+      </div>
+      <div class="fundamentals-metric">
+        <span class="fundamentals-label">{{ t "investments.fundamentals_sector" }}</span>
+        <span class="fundamentals-value">{{ $f.SectorStr }}</span>
+      </div>
+      <div class="fundamentals-metric">
+        <span class="fundamentals-label">{{ t "investments.fundamentals_industry" }}</span>
+        <span class="fundamentals-value">{{ $f.IndustryStr }}</span>
+      </div>
+      <div class="fundamentals-metric">
+        <span class="fundamentals-label">{{ t "investments.fundamentals_next_earnings" }}</span>
+        <span class="fundamentals-value mono">{{ $f.NextEarningsDateStr }}</span>
+      </div>
+      {{ end }}
+      <div class="fundamentals-metric fundamentals-metric--range">
+        <span class="fundamentals-label">{{ t "investments.fundamentals_range52" }}</span>
+        <div class="fundamentals-range"{{ if $f.HasRangeBar }} role="img" aria-label="{{ t "investments.fundamentals_range52_aria" "low" $f.RangeLowStr "high" $f.RangeHighStr }}"{{ end }}>
+          {{ if $f.HasRangeBar }}
+          <div class="fundamentals-range-track">
+            {{ if $f.HasRangeMarker }}
+            <span class="fundamentals-range-marker" style="{{ $f.RangeMarkerStyle }}" title="{{ t "investments.fundamentals_current_price" "price" $f.CurrentPriceStr }}"></span>
+            {{ end }}
+          </div>
+          {{ end }}
+          <div class="fundamentals-range-ends mono">
+            <span class="privacy-mask">{{ $f.RangeLowStr }}</span>
+            <span class="privacy-mask">{{ $f.RangeHighStr }}</span>
+          </div>
+        </div>
+      </div>
+    </div>
+    {{ if $f.HasFetchedAt }}
+    <div class="fundamentals-footer">{{ t "investments.fundamentals_as_of" "date" $f.FetchedAtStr }}</div>
+    {{ end }}
+  </div>
+</section>
+
+<section class="section" aria-label="{{ t "investments.open_fifo_lots" }}">
+  <div class="section-header">
+    <h2 class="section-title">{{ t "investments.open_fifo_lots" }}</h2>
+    <span class="section-note tabular-nums">{{ if eq $d.OpenLotsCount 1 }}{{ t "investments.open_lot_singular" "count" $d.OpenLotsCount }}{{ else }}{{ t "investments.open_lot_plural" "count" $d.OpenLotsCount }}{{ end }}</span>
+  </div>
+  {{ if $d.HasOpenLots }}
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>{{ t "investments.col_trade_date" }}</th>
+          <th>{{ t "common.account" }}</th>
+          <th>{{ t "common.wrapper" }}</th>
+          <th class="num">{{ t "investments.col_orig_qty" }}</th>
+          <th class="num">{{ t "investments.col_open_qty" }}</th>
+          <th class="num">{{ t "investments.col_unit_cost" }}</th>
+          <th class="num">{{ t "investments.cost_basis" }}</th>
+          <th class="num">{{ t "investments.col_market_value" }}</th>
+          <th class="num">{{ t "investments.unrealized" }}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {{ range $d.OpenLots }}
+        <tr>
+          <td class="mono">{{ .TradeDateStr }}</td>
+          <td>{{ .AccountName }}</td>
+          <td><span class="badge{{ if .IsExempt }} badge-exempt{{ end }}">{{ .TaxWrapper }}</span></td>
+          <td class="num">{{ .OriginalQuantityStr }}</td>
+          <td class="num">{{ .RemainingQuantityStr }}</td>
+          <td class="num privacy-mask">{{ .UnitCostStr }}</td>
+          <td class="num privacy-mask">{{ .CostBasisStr }}</td>
+          <td class="num privacy-mask">{{ .MarketValueStr }}</td>
+          <td class="num {{ .UnrealizedDelta }}">
+            <span class="privacy-mask">{{ .UnrealizedStr }}</span>
+            <span class="text-subtle">({{ .UnrealizedPctSignedStr }})</span>
+          </td>
+        </tr>
+        {{ end }}
+      </tbody>
+    </table>
+  </div>
+  {{ else }}
+  <div class="empty-state">{{ t "investments.empty_lots" }}</div>
+  {{ end }}
+</section>
+
+<section class="section" aria-label="{{ t "investments.tx_ledger" }}">
+  <div class="section-header">
+    <h2 class="section-title">{{ t "investments.tx_ledger" }}</h2>
+    <span class="section-note tabular-nums">{{ if eq $d.TransactionsCount 1 }}{{ t "investments.tx_singular" "count" $d.TransactionsCount }}{{ else }}{{ t "investments.tx_plural" "count" $d.TransactionsCount }}{{ end }}</span>
+  </div>
+  {{ if $d.HasTransactions }}
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>{{ t "common.date" }}</th>
+          <th>{{ t "common.account" }}</th>
+          <th>{{ t "common.type" }}</th>
+          <th class="num">{{ t "common.qty" }}</th>
+          <th class="num">{{ t "investments.col_unit_price" }}</th>
+          <th class="num">{{ t "common.gross" }}</th>
+          <th class="num">{{ t "common.fee" }}</th>
+          <th class="num">{{ t "common.tax" }}</th>
+          <th class="num">{{ t "investments.col_cash_flow" "ccy" $ccy }}</th>
+          <th>{{ t "common.notes" }}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {{ range $d.Transactions }}
+        <tr>
+          <td class="mono">{{ .TradeDateStr }}</td>
+          <td>{{ .AccountName }}</td>
+          <td><span class="badge">{{ .TxType }}</span></td>
+          <td class="num">{{ .QuantityStr }}</td>
+          <td class="num privacy-mask">{{ .UnitPriceStr }}</td>
+          <td class="num privacy-mask">{{ .GrossStr }}</td>
+          <td class="num privacy-mask">{{ .FeeStr }}</td>
+          <td class="num privacy-mask">{{ .TaxStr }}</td>
+          <td class="num {{ .ReportingDelta }} privacy-mask">{{ .ReportingStr }}</td>
+          <td class="text-muted">{{ .Notes }}</td>
+        </tr>
+        {{ end }}
+      </tbody>
+    </table>
+  </div>
+  {{ else }}
+  <div class="empty-state">{{ t "investments.empty_tx" }}</div>
+  {{ end }}
+</section>
+{{end}}
+{{define "scripts"}}
+<script src="/static/vendor/lightweight-charts.standalone.production.js?v={{ .AppVersion }}"></script>
+<script src="/static/js/charts.js?v={{ .AppVersion }}"></script>
+<script>
+  (function () {
+    const I18N = {
+      empty: {{ t "investments.price_chart_empty" | tojson }},
+      error: {{ t "investments.price_chart_error" | tojson }},
+      priceLabel: {{ t "investments.price_chart_price" "ccy" "__CCY__" | tojson }},
+      avgCost: {{ t "investments.price_chart_avg_cost" | tojson }},
+      buy: {{ t "investments.price_chart_buy" | tojson }},
+      sell: {{ t "investments.price_chart_sell" | tojson }},
+    };
+    let activeChart = null;
+    let unbindResize = null;
+    let cachedPayload = null;
+    let activeRange = "ALL";
+
+    function renderPriceChart(container, payload, rangeKey) {
+      if (activeChart) {
+        activeChart.remove();
+        activeChart = null;
+      }
+      if (unbindResize) {
+        unbindResize();
+        unbindResize = null;
+      }
+      container.innerHTML = "";
+
+      if (!payload || !payload.prices || payload.prices.length === 0) {
+        container.innerHTML = '<div class="empty-state">' + I18N.empty + '</div>';
+        return;
+      }
+
+      const lastTime = payload.prices[payload.prices.length - 1].time;
+      const cutoffIso = PingFinCharts.rangeCutoffIso(lastTime, rangeKey);
+      const visiblePrices = cutoffIso
+        ? payload.prices.filter((pt) => pt.time >= cutoffIso)
+        : payload.prices;
+
+      if (visiblePrices.length === 0) {
+        container.innerHTML = '<div class="empty-state">' + I18N.empty + '</div>';
+        return;
+      }
+
+      const tokens = PingFinCharts.readTokens();
+      const chart = PingFinCharts.createChart(container, 320, tokens);
+      activeChart = chart;
+
+      const priceSeries = chart.addSeries(LightweightCharts.LineSeries, {
+        color: tokens.seriesIndigo,
+        lineWidth: 2,
+        title: I18N.priceLabel.replace("__CCY__", payload.currency || ""),
+      });
+      priceSeries.setData(visiblePrices.map((pt) => ({ time: pt.time, value: pt.value })));
+
+      if (typeof payload.avg_cost === "number") {
+        priceSeries.createPriceLine({
+          price: payload.avg_cost,
+          color: tokens.seriesOchre,
+          lineWidth: 1,
+          lineStyle: LightweightCharts.LineStyle.Dashed,
+          axisLabelVisible: true,
+          title: I18N.avgCost,
+        });
+      }
+
+      if (Array.isArray(payload.markers) && payload.markers.length > 0) {
+        const minTime = visiblePrices[0].time;
+        const maxTime = visiblePrices[visiblePrices.length - 1].time;
+        const chartMarkers = payload.markers
+          .filter((m) => m.time >= minTime && m.time <= maxTime)
+          .sort((a, b) => (a.time < b.time ? -1 : a.time > b.time ? 1 : 0))
+          .map((m) => {
+            const isBuy = m.type === "BUY";
+            return {
+              time: m.time,
+              position: isBuy ? "belowBar" : "aboveBar",
+              color: isBuy ? tokens.seriesCeladon : tokens.loss,
+              shape: isBuy ? "arrowUp" : "arrowDown",
+              text: (isBuy ? I18N.buy : I18N.sell) + " " + m.quantity,
+            };
+          });
+        if (chartMarkers.length > 0 && typeof LightweightCharts.createSeriesMarkers === "function") {
+          LightweightCharts.createSeriesMarkers(priceSeries, chartMarkers);
+        }
+      }
+
+      chart.timeScale().fitContent();
+      unbindResize = PingFinCharts.bindResize(() => [{ chart: activeChart, container }]);
+    }
+
+    function initPositionPriceChart() {
+      const container = document.getElementById("position-price-chart");
+      if (!container || typeof LightweightCharts === "undefined") return;
+
+      const chartUrl = container.dataset.chartUrl;
+      if (!chartUrl) return;
+
+      const rangeButtons = document.querySelectorAll("[data-price-range]");
+      rangeButtons.forEach((btn) => {
+        btn.classList.toggle("is-active", btn.dataset.priceRange === activeRange);
+        btn.onclick = function () {
+          activeRange = btn.dataset.priceRange || "ALL";
+          rangeButtons.forEach((b) =>
+            b.classList.toggle("is-active", b.dataset.priceRange === activeRange)
+          );
+          if (cachedPayload) {
+            renderPriceChart(container, cachedPayload, activeRange);
+          }
+        };
+      });
+
+      fetch(chartUrl)
+        .then((res) => {
+          if (!res.ok) throw new Error("http " + res.status);
+          return res.json();
+        })
+        .then((payload) => {
+          cachedPayload = payload;
+          renderPriceChart(container, payload, activeRange);
+        })
+        .catch(() => {
+          container.innerHTML = '<div class="empty-state">' + I18N.error + '</div>';
+        });
+    }
+
+    document.addEventListener("DOMContentLoaded", initPositionPriceChart);
+  })();
+</script>
+{{end}}

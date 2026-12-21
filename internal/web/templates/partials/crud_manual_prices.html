@@ -1,0 +1,174 @@
+{{define "crud_manual_prices_section"}}
+<section aria-labelledby="mp-list-heading">
+  <details
+    id="mp-form-panel"
+    class="crud-panel crud-collapsible{{if .edit_id}} crud-panel--editing{{end}}"
+    {{if .open_form}}open{{end}}
+    {{if .edit_id}}data-crud-editing{{end}}
+  >
+    <summary class="crud-collapsible-summary">
+      <span class="crud-collapsible-heading">
+        <span class="crud-collapsible-plus" aria-hidden="true">+</span>
+        <span id="mp-form-heading" class="crud-panel-title">
+          {{if .edit_id}}{{t "crud.mp_edit" "id" .edit_id}}{{else}}{{t "crud.mp_new"}}{{end}}
+        </span>
+        {{if .edit_id}}<span class="badge badge-manual">{{t "crud.editing_badge"}}</span>{{end}}
+      </span>
+      <span class="section-note">{{t "crud.mp_note"}}</span>
+    </summary>
+    <div class="crud-collapsible-body">
+      <form
+        {{if .edit_id}}hx-put="/manual-prices/{{.edit_id}}" action="/manual-prices/{{.edit_id}}" data-crud-editing-form{{else}}hx-post="/manual-prices" action="/manual-prices"{{end}}
+        method="post" hx-target="#crud-workspace" hx-swap="outerHTML">
+        {{range $k, $v := .pagination.Hidden}}<input type="hidden" name="f_{{$k}}" value="{{$v}}">{{end}}
+        <div class="form-grid">
+          <div class="form-field">
+            <label class="form-label" for="mp-instrument">{{t "common.instrument"}}</label>
+            <select id="mp-instrument" name="instrument_id" class="form-select{{with index .errors "instrument_id"}} is-invalid{{end}}" data-sync-currency="#mp-currency" required>
+              <option value="">{{t "crud.select_instrument"}}</option>
+              {{$sel := .form_values.Get "instrument_id"}}
+              {{range .instruments}}<option value="{{.ID}}" data-currency="{{.Currency}}"{{if eq $sel (printf "%d" .ID)}} selected{{end}}>{{.Ticker}} ({{.ExchangeMIC}}) &mdash; {{.Name}}</option>{{end}}
+            </select>
+            {{with index .errors "instrument_id"}}{{range .}}<span class="field-error">{{.}}</span>{{end}}{{end}}
+          </div>
+          <div class="form-field">
+            <label class="form-label" for="mp-date">{{t "crud.field_price_date"}}</label>
+            <input id="mp-date" name="price_date" type="date" class="form-input form-input-mono{{with index .errors "price_date"}} is-invalid{{end}}" value="{{.form_values.Or "price_date" .today_iso}}" required>
+            {{with index .errors "price_date"}}{{range .}}<span class="field-error">{{.}}</span>{{end}}{{end}}
+          </div>
+          <div class="form-field">
+            <label class="form-label" for="mp-price">{{t "crud.field_price_gt_zero"}}</label>
+            <input id="mp-price" name="price" type="text" inputmode="decimal" class="form-input form-input-mono{{with index .errors "price"}} is-invalid{{end}}" value="{{.form_values.Get "price"}}" placeholder="{{t "crud.placeholder_price"}}" required>
+            {{with index .errors "price"}}{{range .}}<span class="field-error">{{.}}</span>{{end}}{{end}}
+          </div>
+          <div class="form-field">
+            <label class="form-label" for="mp-currency">{{t "common.currency"}}</label>
+            <input id="mp-currency" name="currency" type="text" maxlength="3" data-currency-input class="form-input form-input-mono{{with index .errors "currency"}} is-invalid{{end}}" value="{{.form_values.Or "currency" "PLN"}}" required>
+            {{with index .errors "currency"}}{{range .}}<span class="field-error">{{.}}</span>{{end}}{{end}}
+          </div>
+          <div class="form-field form-field-wide">
+            <label class="form-label" for="mp-notes">{{t "common.notes"}}</label>
+            <input id="mp-notes" name="notes" type="text" class="form-input{{with index .errors "notes"}} is-invalid{{end}}" value="{{.form_values.Get "notes"}}" placeholder="{{t "crud.placeholder_mp_notes"}}">
+          </div>
+        </div>
+        <div class="form-actions">
+          <button type="submit" class="btn btn-primary">{{if .edit_id}}{{t "common.save_changes"}}{{else}}{{t "crud.btn_save_mp"}}{{end}}</button>
+          {{if .edit_id}}<a class="btn" href="/manual-prices?{{.pagination.QueryString}}" hx-get="/manual-prices?{{.pagination.QueryString}}" hx-target="#crud-workspace" hx-swap="outerHTML">{{t "common.cancel"}}</a>{{end}}
+        </div>
+      </form>
+    </div>
+  </details>
+
+  <div class="section">
+    <div class="section-header">
+      <div class="crud-section-heading">
+        <h2 id="mp-list-heading" class="section-title">{{t "crud.mp_heading" "count" .pagination.Total}}</h2>
+        {{if gt .pagination.ActiveFilterCount 0}}
+        <span class="crud-filter-badge">{{if eq .pagination.ActiveFilterCount 1}}{{t "crud.filters_active_singular" "count" .pagination.ActiveFilterCount}}{{else}}{{t "crud.filters_active_plural" "count" .pagination.ActiveFilterCount}}{{end}}</span>
+        {{end}}
+      </div>
+    </div>
+
+    <form class="crud-filters{{if gt .pagination.ActiveFilterCount 0}} crud-filters--active{{end}}" method="get" action="/manual-prices" hx-get="/manual-prices" hx-target="#crud-workspace" hx-swap="outerHTML" hx-push-url="true">
+      <div class="crud-filters-row">
+        <div class="form-field crud-filter-search">
+          <label class="form-label" for="mp-search">{{t "crud.filter_search"}}</label>
+          <input id="mp-search" name="search" type="search" class="form-input" value="{{index .filter_values "search"}}" placeholder="{{t "crud.pagination.search_placeholder"}}">
+        </div>
+        <div class="form-field crud-filter-date">
+          <label class="form-label" for="mp-from">{{t "crud.pagination.date_from"}}</label>
+          <input id="mp-from" name="date_from" type="date" class="form-input form-input-mono" value="{{index .filter_values "date_from"}}">
+        </div>
+        <div class="form-field crud-filter-date">
+          <label class="form-label" for="mp-to">{{t "crud.pagination.date_to"}}</label>
+          <input id="mp-to" name="date_to" type="date" class="form-input form-input-mono" value="{{index .filter_values "date_to"}}">
+        </div>
+        <div class="form-field crud-filter-per-page">
+          <label class="form-label" for="mp-per-page">{{t "crud.pagination.per_page"}}</label>
+          <select id="mp-per-page" name="per_page" class="form-select">
+            <option value="10"{{if eq .pagination.PerPage 10}} selected{{end}}>10</option>
+            <option value="25"{{if eq .pagination.PerPage 25}} selected{{end}}>25</option>
+            <option value="50"{{if eq .pagination.PerPage 50}} selected{{end}}>50</option>
+            <option value="100"{{if eq .pagination.PerPage 100}} selected{{end}}>100</option>
+          </select>
+        </div>
+        <div class="crud-filters-actions">
+          <button type="submit" class="btn btn-primary">{{t "crud.pagination.filter_submit"}}</button>
+          <a class="btn" href="/manual-prices" hx-get="/manual-prices" hx-target="#crud-workspace" hx-swap="outerHTML" hx-push-url="true">{{t "crud.pagination.clear_filters"}}</a>
+        </div>
+      </div>
+    </form>
+
+    {{if .manual_prices}}
+    <div class="table-wrap"><table class="data-table">
+      <thead><tr>
+        <th scope="col">{{t "common.date"}}</th>
+        <th scope="col">{{t "common.instrument"}}</th>
+        <th scope="col" class="num">{{t "common.price"}}</th>
+        <th scope="col">{{t "common.currency"}}</th>
+        <th scope="col">{{t "common.notes"}}</th>
+        <th scope="col" class="num">{{t "common.actions"}}</th>
+      </tr></thead>
+      <tbody>
+        {{range .manual_prices}}
+        <tr{{if eq $.edit_id .ID}} class="is-editing"{{end}}>
+          <td class="mono">{{.PriceDate}}</td>
+          <td class="mono"><strong>{{if .InstrumentLabel}}{{.InstrumentLabel}}{{else}}{{.InstrumentID}}{{end}}</strong></td>
+          <td class="num"><strong>{{.PriceFmt}}</strong></td>
+          <td class="mono">{{.Currency}}</td>
+          <td class="text-muted table-notes" title="{{.Notes}}">{{if .Notes}}{{.Notes}}{{else}}<span class="text-subtle">&mdash;</span>{{end}}</td>
+          <td class="num"><span class="table-actions">
+            <button type="button" class="btn btn-sm{{if eq $.edit_id .ID}} btn-edit-active{{end}}" hx-get="/manual-prices/{{.ID}}/edit?{{$.pagination.QueryString}}" hx-target="#crud-workspace" hx-swap="outerHTML">{{t "common.edit"}}</button>
+            <button type="button" class="btn btn-sm btn-danger-quiet" hx-delete="/manual-prices/{{.ID}}?{{$.pagination.QueryString}}" hx-target="#crud-workspace" hx-swap="outerHTML" hx-confirm="{{t "crud.confirm_delete_mp" "instrument" .InstrumentDisplay "date" .PriceDate}}">{{t "common.delete"}}</button>
+          </span></td>
+        </tr>
+        {{end}}
+      </tbody>
+    </table></div>
+    {{template "crud_pagination" .pagination}}
+    {{else}}
+    {{template "crud_pagination" .pagination}}
+    <div class="empty-state">
+      {{if gt .pagination.ActiveFilterCount 0}}
+        <div class="empty-state-title">{{t "crud.empty_filtered_title"}}</div>
+        <p>{{t "crud.empty_filtered_body"}}</p>
+      {{else}}
+        <div class="empty-state-title">{{t "crud.empty_mp_title"}}</div>
+        <p>{{t "crud.empty_mp_body"}}</p>
+      {{end}}
+    </div>
+    {{end}}
+  </div>
+
+  <div class="section">
+    <div class="section-header">
+      <h2 class="section-title">{{t "crud.ep_heading" "count" (len .effective_prices)}}</h2>
+      <span class="section-note">{{t "crud.ep_note"}}</span>
+    </div>
+    {{if .effective_prices}}
+    <div class="table-wrap"><table class="data-table">
+      <thead><tr>
+        <th scope="col">{{t "common.instrument"}}</th>
+        <th scope="col">{{t "common.date"}}</th>
+        <th scope="col" class="num">{{t "crud.col_effective_price"}}</th>
+        <th scope="col">{{t "common.currency"}}</th>
+        <th scope="col">{{t "crud.col_source"}}</th>
+      </tr></thead>
+      <tbody>
+        {{range .effective_prices}}
+        <tr>
+          <td class="mono"><strong>{{if .InstrumentLabel}}{{.InstrumentLabel}}{{else}}{{.InstrumentID}}{{end}}</strong></td>
+          <td class="mono">{{.PriceDate}}</td>
+          <td class="num">{{.PriceFmt}}</td>
+          <td class="mono">{{.Currency}}</td>
+          <td><span class="badge{{if .IsManual}} badge-manual{{end}}">{{.Source}}</span></td>
+        </tr>
+        {{end}}
+      </tbody>
+    </table></div>
+    {{else}}
+    <div class="empty-state"><div class="empty-state-title">{{t "crud.empty_ep_title"}}</div><p>{{t "crud.empty_ep_body"}}</p></div>
+    {{end}}
+  </div>
+</section>
+{{end}}

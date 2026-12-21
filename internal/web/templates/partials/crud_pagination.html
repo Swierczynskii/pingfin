@@ -1,0 +1,20 @@
+{{define "crud_pagination"}}
+<nav class="crud-pagination{{if eq .Total 0}} crud-pagination--empty{{end}}" aria-label="pagination">
+  <span class="crud-pagination-summary">{{t "crud.pagination.showing" "from" .From "to" .To "total" .Total}}</span>
+  {{if gt .TotalPages 0}}
+  <div class="crud-pagination-controls">
+    <span class="crud-pagination-page">{{t "crud.pagination.page_of" "page" .Page "total_pages" .TotalPages}}</span>
+    {{if .HasPrev}}
+      <a class="btn btn-sm" href="{{.PrevURL}}" hx-get="{{.PrevURL}}" hx-target="#crud-workspace" hx-swap="outerHTML" hx-push-url="true">&larr; {{t "crud.pagination.previous"}}</a>
+    {{else}}
+      <span class="crud-pagination-disabled" aria-disabled="true">&larr; {{t "crud.pagination.previous"}}</span>
+    {{end}}
+    {{if .HasNext}}
+      <a class="btn btn-sm" href="{{.NextURL}}" hx-get="{{.NextURL}}" hx-target="#crud-workspace" hx-swap="outerHTML" hx-push-url="true">{{t "crud.pagination.next"}} &rarr;</a>
+    {{else}}
+      <span class="crud-pagination-disabled" aria-disabled="true">{{t "crud.pagination.next"}} &rarr;</span>
+    {{end}}
+  </div>
+  {{end}}
+</nav>
+{{end}}

@@ -1,0 +1,602 @@
+{{define "content_dashboard"}}
+{{ $d := .Dashboard }}
+{{ $ccy := $d.ReportingCurrency }}
+{{ $f := $d.Freshness }}
+<div class="dashboard-toolbar"{{ if $d.QuoteFreshness.LiveEnabled }} hx-get="{{ $d.QuoteFreshness.PollURL }}" hx-trigger='every 60s [document.visibilityState === "visible"]' hx-target="#dashboard-content" hx-swap="innerHTML"{{ end }}>
+  <div class="dashboard-toolbar-meta">
+    <div class="page-meta">
+      {{ t "common.as_of" }} <span class="mono">{{ $d.AsOfDateStr }}</span>
+      &middot; {{ t "dashboard.reporting_in" }} <strong class="mono">{{ $ccy }}</strong>
+    </div>
+    {{ template "quote_freshness" $d.QuoteFreshness }}
+  </div>
+  <div class="control-cluster">
+    <span class="control-cluster-label">{{ t "dashboard.switcher_currency_label" }}</span>
+    <div class="currency-switch" role="group" aria-label="{{ t "dashboard.reporting_currency_aria" }}">
+      {{ range $d.CurrencyOptions }}
+      <a
+        href="{{ .Href }}"
+        class="currency-switch-btn"
+        aria-pressed="{{ .Pressed }}"
+        hx-get="{{ .Href }}"
+        hx-target="#dashboard-content"
+        hx-swap="innerHTML"
+        hx-push-url="true"
+      >{{ .Code }}</a>
+      {{ end }}
+    </div>
+  </div>
+</div>
+
+{{ if $d.HasMissingFX }}
+<div class="banner banner-warning" role="status" style="margin-bottom: var(--space-5);">
+  <div class="banner-body">
+    <div class="banner-title">{{ t "dashboard.missing_fx_title" }}</div>
+    <div class="banner-message">
+      {{ t "dashboard.missing_fx_body" "currencies" $d.MissingFXJoined }}
+    </div>
+  </div>
+</div>
+{{ end }}
+
+<section class="hero-metric" aria-labelledby="net-worth-heading">
+  <div id="net-worth-heading" class="hero-label">{{ t "dashboard.net_worth_ccy" "ccy" $ccy }}</div>
+  <div class="hero-value privacy-mask">{{ $d.TotalNetWorthStr }}</div>
+  <div class="hero-sub">
+    {{ if $d.HasDelta }}
+      <span class="mono {{ $d.DeltaClass }}">
+        <span class="privacy-mask">{{ $d.DeltaAmountStr }}</span>
+        {{ if $d.HasDeltaPct }}({{ $d.DeltaPctStr }}){{ end }}
+      </span>
+      <span class="text-subtle">
+        &middot; {{ t "dashboard.vs" }} <span class="mono">{{ $d.DeltaReferenceStr }}</span>
+      </span>
+    {{ else if $d.HasData }}
+      <span class="text-subtle">{{ t "dashboard.first_snapshot" }}</span>
+    {{ else }}
+      <span class="delta-gain"><span class="privacy-mask">+0.00 {{ $ccy }}</span> (0.00%)</span>
+      <span class="text-subtle"> &middot; {{ t "dashboard.awaiting_entries" }}</span>
+    {{ end }}
+  </div>
+  <div class="hero-performance" aria-label="{{ t "dashboard.performance_aria" }}">
+    <span class="hero-performance-item">
+      <span class="text-subtle">{{ t "dashboard.performance_twr" }}</span>
+      <span class="mono {{ $d.TwrDelta }}">{{ $d.TwrStr }}</span>
+    </span>
+    <span class="hero-performance-item">
+      <span class="text-subtle">{{ t "dashboard.performance_cagr" }}</span>
+      <span class="mono {{ $d.CagrDelta }}">{{ $d.CagrStr }}</span>
+    </span>
+  </div>
+</section>
+
+<section class="freshness-strip" aria-label="{{ t "dashboard.freshness_aria" }}">
+  <span class="freshness-badge">
+    {{ t "dashboard.market_prices" }}
+    <strong class="mono">{{ $f.LatestMarketPriceDateStr }}</strong>
+  </span>
+  <span class="freshness-badge">
+    {{ t "dashboard.nbp_fx" }}
+    <strong class="mono">{{ $f.LatestFXRateDateStr }}</strong>
+  </span>
+  {{ if eq $f.ETLStatus "succeeded" }}
+  <span class="freshness-badge freshness-badge-ok">
+    {{ t "dashboard.etl_ok" "job_type" $f.ETLJobType }}
+    <strong class="mono">{{ if $f.HasETLFinished }}{{ $f.ETLFinishedShort }}{{ else }}ok{{ end }} UTC</strong>
+  </span>
+  {{ else if eq $f.ETLStatus "failed" }}
+  <span class="freshness-badge freshness-badge-error">
+    {{ t "dashboard.etl_failed" "job_type" $f.ETLJobType }}
+    <strong class="mono">{{ if $f.HasETLFinished }}{{ $f.ETLFinishedShort }}{{ else }}error{{ end }}</strong>
+  </span>
+  {{ else if eq $f.ETLStatus "running" }}
+  <span class="freshness-badge freshness-badge-warning">
+    {{ t "dashboard.etl_running" "job_type" $f.ETLJobType }}
+  </span>
+  {{ else }}
+  <span class="freshness-badge">
+    {{ t "dashboard.etl_sync" }} <strong class="mono">{{ t "dashboard.never" }}</strong>
+  </span>
+  {{ end }}
+  {{ if $f.HasMissingCPI }}
+  <a href="/bonds/cpi" class="freshness-badge freshness-badge-warning" style="text-decoration: none;">
+    {{ t "dashboard.missing_cpi" }} <strong>{{ if eq $f.MissingCPICount 1 }}{{ t "dashboard.edo_lot_singular" "count" $f.MissingCPICount }}{{ else }}{{ t "dashboard.edo_lot_plural" "count" $f.MissingCPICount }}{{ end }}</strong>
+  </a>
+  {{ end }}
+</section>
+
+<section class="section" aria-labelledby="allocation-heading">
+  <div class="section-header allocation-section-header">
+    <div class="allocation-section-heading">
+      <h2 id="allocation-heading" class="section-title">{{ t "dashboard.allocation_title" }}</h2>
+      <span class="section-note">{{ t "dashboard.allocation_note" }}</span>
+    </div>
+    {{ if $d.HasTiles }}
+    <div class="allocation-controls">
+      <div class="control-cluster">
+        <span class="control-cluster-label">{{ t "dashboard.allocation_mode_label" }}</span>
+        <div class="chart-control-group allocation-mode-group" role="tablist" aria-label="{{ t "dashboard.allocation_mode_aria" }}">
+          <button
+            type="button"
+            class="chart-mode-btn is-active"
+            role="tab"
+            id="allocation-mode-tab-assets"
+            aria-selected="true"
+            aria-controls="allocation-mode-panel-assets"
+            data-allocation-mode="assets"
+          >{{ t "dashboard.allocation_mode_assets" }}</button>
+          <button
+            type="button"
+            class="chart-mode-btn"
+            role="tab"
+            id="allocation-mode-tab-pillars"
+            aria-selected="false"
+            aria-controls="allocation-mode-panel-pillars"
+            data-allocation-mode="pillars"
+          >{{ t "dashboard.allocation_mode_pillars" }}</button>
+          <button
+            type="button"
+            class="chart-mode-btn"
+            role="tab"
+            id="allocation-mode-tab-currency"
+            aria-selected="false"
+            aria-controls="allocation-mode-panel-currency"
+            data-allocation-mode="currency"
+          >{{ t "dashboard.allocation_mode_currency" }}</button>
+          <button
+            type="button"
+            class="chart-mode-btn"
+            role="tab"
+            id="allocation-mode-tab-wrapper"
+            aria-selected="false"
+            aria-controls="allocation-mode-panel-wrapper"
+            data-allocation-mode="wrapper"
+          >{{ t "dashboard.allocation_mode_wrapper" }}</button>
+        </div>
+      </div>
+      <div class="control-cluster allocation-view-cluster" data-allocation-view-group>
+        <span class="control-cluster-label">{{ t "dashboard.allocation_view_label" }}</span>
+        <div class="chart-control-group allocation-view-group" role="tablist" aria-label="{{ t "dashboard.allocation_view_aria" }}">
+          <button
+            type="button"
+            class="chart-mode-btn is-active"
+            role="tab"
+            id="allocation-tab-treemap"
+            aria-selected="true"
+            aria-controls="allocation-panel-treemap"
+            data-allocation-view="treemap"
+          >{{ t "dashboard.view_treemap" }}</button>
+          <button
+            type="button"
+            class="chart-mode-btn"
+            role="tab"
+            id="allocation-tab-donut"
+            aria-selected="false"
+            aria-controls="allocation-panel-donut"
+            data-allocation-view="donut"
+          >{{ t "dashboard.view_donut" }}</button>
+        </div>
+      </div>
+    </div>
+    {{ end }}
+  </div>
+
+  {{ if $d.HasTiles }}
+  <div
+    id="allocation-mode-panel-assets"
+    class="allocation-mode-panel"
+    role="tabpanel"
+    aria-labelledby="allocation-mode-tab-assets"
+    data-allocation-mode-panel="assets"
+  >
+    <div
+      id="allocation-panel-treemap"
+      class="allocation-panel treemap-wrap"
+      role="tabpanel"
+      aria-labelledby="allocation-tab-treemap"
+      data-allocation-panel="treemap"
+    >
+      <div class="treemap-canvas" role="region" aria-label="{{ t "dashboard.treemap_aria" }}">
+        {{ range $d.Tiles }}
+        <a
+          href="{{ .Href }}"
+          class="treemap-tile {{ .SizeClass }}"
+          style="{{ .Style }}"
+          title="{{ .Label }} ({{ .TitleDetail }}) — {{ .ValueStr }} ({{ .WeightStr }})"
+          aria-label="{{ .Label }}, {{ .TitleDetail }}, {{ .ValueStr }}, {{ .WeightStr }}"
+        >
+          <div class="treemap-tile-top">
+            <span class="treemap-tile-label">{{ .Label }}</span>
+            <span class="treemap-tile-weight">{{ .WeightStr }}</span>
+          </div>
+          <div class="treemap-tile-bottom">
+            <span class="treemap-tile-value privacy-mask">{{ .ValueStr }}</span>
+            <span class="treemap-tile-sub">{{ .Subtitle }}</span>
+          </div>
+        </a>
+        {{ end }}
+      </div>
+    </div>
+
+    <div
+      id="allocation-panel-donut"
+      class="allocation-panel donut-wrap"
+      role="tabpanel"
+      aria-labelledby="allocation-tab-donut"
+      data-allocation-panel="donut"
+      hidden
+    >
+      <div class="donut-card" data-donut-card>
+        <div class="donut-chart-col">
+          <div class="donut-svg-wrap">
+            <svg
+              class="donut-svg"
+              viewBox="0 0 240 240"
+              role="img"
+              aria-label="{{ t "dashboard.donut_aria" }}"
+            >
+              {{ range $d.Slices }}
+              <a
+                href="{{ .Href }}"
+                class="donut-slice-link"
+                data-donut-slice="{{ .ID }}"
+                data-slice-label="{{ .Label }}"
+                data-slice-weight="{{ .WeightStr }}"
+                data-slice-value="{{ .ValueStr }}"
+                aria-label="{{ .Label }}, {{ .TitleDetail }}, {{ .ValueStr }}, {{ .WeightStr }}"
+              >
+                <path
+                  d="{{ .PathD }}"
+                  class="donut-slice-path"
+                  style="{{ .Style }}"
+                >
+                  <title>{{ .Label }} ({{ .TitleDetail }}) — {{ .ValueStr }} ({{ .WeightStr }})</title>
+                </path>
+              </a>
+              {{ end }}
+            </svg>
+            <div
+              class="donut-center"
+              data-donut-center
+              data-default-label="{{ t "dashboard.donut_total" }}"
+              data-default-weight="{{ $d.TotalWeightStr }}"
+              data-default-value="{{ $d.TotalNetWorthStr }}"
+            >
+              <span class="donut-center-label" data-donut-center-label>{{ t "dashboard.donut_total" }}</span>
+              <span class="donut-center-value mono privacy-mask" data-donut-center-value>{{ $d.TotalNetWorthStr }}</span>
+              <span class="donut-center-weight mono" data-donut-center-weight>{{ $d.TotalWeightStr }}</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="donut-legend" aria-label="{{ t "dashboard.donut_aria" }}">
+          {{ range $d.Legend }}
+          <a
+            href="{{ .Href }}"
+            class="donut-legend-row"
+            data-donut-legend="{{ .ID }}"
+            data-slice-label="{{ .Label }}"
+            data-slice-weight="{{ .WeightStr }}"
+            data-slice-value="{{ .ValueStr }}"
+            title="{{ .Label }} ({{ t .CategoryKey }}) — {{ .ValueStr }} ({{ .WeightStr }})"
+          >
+            <span class="donut-legend-main">
+              <span class="swatch" style="{{ .Style }}" aria-hidden="true"></span>
+              <span class="donut-legend-label">{{ .Label }}</span>
+            </span>
+            <span class="donut-legend-metrics">
+              <span class="donut-legend-weight mono">{{ .WeightStr }}</span>
+              <span class="donut-legend-value mono privacy-mask">{{ .ValueStr }}</span>
+            </span>
+          </a>
+          {{ end }}
+        </div>
+      </div>
+    </div>
+
+    <div class="treemap-legend">
+      <span class="treemap-legend-item">
+        <span class="swatch" style="background-color: var(--color-series-indigo);" aria-hidden="true"></span>
+        {{ t "dashboard.legend_investments" }}
+      </span>
+      <span class="treemap-legend-item">
+        <span class="swatch" style="background-color: var(--color-series-plum);" aria-hidden="true"></span>
+        {{ t "dashboard.legend_bonds_net" }}
+      </span>
+      <span class="treemap-legend-item">
+        <span class="swatch" style="background-color: var(--color-series-ochre);" aria-hidden="true"></span>
+        {{ t "dashboard.legend_cash" }}
+      </span>
+    </div>
+  </div>
+
+  <div
+    id="allocation-mode-panel-pillars"
+    class="allocation-mode-panel"
+    role="tabpanel"
+    aria-labelledby="allocation-mode-tab-pillars"
+    data-allocation-mode-panel="pillars"
+    hidden
+  >
+    <h3 class="allocation-breakdown-title">{{ t $d.Pillars.TitleKey }}</h3>
+    {{ template "allocation_donut_card" $d.Pillars }}
+    <div class="table-wrap">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th scope="col">{{ t "dashboard.col_asset_class" }}</th>
+            <th scope="col">{{ t "dashboard.col_description" }}</th>
+            <th scope="col" class="num">{{ t "dashboard.col_holdings" }}</th>
+            <th scope="col" class="num">{{ t "dashboard.col_weight" }}</th>
+            <th scope="col" class="num">{{ t "dashboard.col_value" "ccy" $ccy }}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {{ range $d.Categories }}
+          <tr>
+            <td>
+              <span class="swatch" style="{{ .Style }}" aria-hidden="true"></span>
+              <a class="pillar-link" href="{{ .Href }}">{{ t .LabelKey }}</a>
+            </td>
+            <td class="text-muted">{{ t .DescKey }}</td>
+            <td class="num">{{ .Count }}</td>
+            <td class="num">{{ .WeightStr }}</td>
+            <td class="num privacy-mask">{{ .ValueStr }}</td>
+          </tr>
+          {{ end }}
+        </tbody>
+        <tfoot>
+          <tr>
+            <td colspan="3">{{ t "dashboard.total_net_worth_source" }}</td>
+            <td class="num">{{ $d.TotalWeightStr }}</td>
+            <td class="num privacy-mask">{{ $d.TotalNetWorthStr }}</td>
+          </tr>
+        </tfoot>
+      </table>
+    </div>
+  </div>
+
+  <div
+    id="allocation-mode-panel-currency"
+    class="allocation-mode-panel"
+    role="tabpanel"
+    aria-labelledby="allocation-mode-tab-currency"
+    data-allocation-mode-panel="currency"
+    hidden
+  >
+    <h3 class="allocation-breakdown-title">{{ t $d.Currency.TitleKey }}</h3>
+    {{ template "allocation_donut_card" $d.Currency }}
+    {{ template "allocation_breakdown_table" $d.Currency }}
+  </div>
+
+  <div
+    id="allocation-mode-panel-wrapper"
+    class="allocation-mode-panel"
+    role="tabpanel"
+    aria-labelledby="allocation-mode-tab-wrapper"
+    data-allocation-mode-panel="wrapper"
+    hidden
+  >
+    <h3 class="allocation-breakdown-title">{{ t $d.Wrapper.TitleKey }}</h3>
+    {{ template "allocation_donut_card" $d.Wrapper }}
+    {{ template "allocation_breakdown_table" $d.Wrapper }}
+  </div>
+  {{ end }}
+  {{ template "rebalance_panel" . }}
+</section>
+
+<section class="section" aria-labelledby="history-heading">
+  <div class="section-header">
+    <h2 id="history-heading" class="section-title">{{ t "dashboard.history_title" }}</h2>
+    <div class="chart-controls-row">
+      <div class="control-cluster">
+        <span class="control-cluster-label">{{ t "dashboard.chart_range_label" }}</span>
+        <div class="chart-control-group" role="group" aria-label="{{ t "dashboard.chart_range_aria" }}">
+          <button type="button" class="chart-mode-btn" data-range="1M" aria-pressed="false">1M</button>
+          <button type="button" class="chart-mode-btn" data-range="3M" aria-pressed="false">3M</button>
+          <button type="button" class="chart-mode-btn" data-range="YTD" aria-pressed="false">YTD</button>
+          <button type="button" class="chart-mode-btn" data-range="1Y" aria-pressed="false">1Y</button>
+          <button type="button" class="chart-mode-btn" data-range="3Y" aria-pressed="false">3Y</button>
+          <button type="button" class="chart-mode-btn" data-range="5Y" aria-pressed="false">5Y</button>
+          <button type="button" class="chart-mode-btn is-active" data-range="ALL" aria-pressed="true">{{ t "dashboard.range_all" }}</button>
+        </div>
+      </div>
+      <div class="control-cluster">
+        <span class="control-cluster-label">{{ t "dashboard.chart_series_label" }}</span>
+        <div class="chart-control-group" role="group" aria-label="{{ t "dashboard.chart_series_aria" }}">
+          <button type="button" class="chart-mode-btn is-active" data-series-mode="total">{{ t "dashboard.mode_total" }}</button>
+          <button type="button" class="chart-mode-btn" data-series-mode="pillars">{{ t "dashboard.mode_pillars" }}</button>
+        </div>
+      </div>
+      <div class="chart-control-group" role="group" aria-label="{{ t "dashboard.toggle_inflation" }}">
+        <button type="button" class="chart-mode-btn" data-inflation-toggle aria-pressed="false" aria-disabled="false" data-cpi-disabled-title="{{ t "dashboard.cpi_pillars_disabled" }}">{{ t "dashboard.toggle_inflation" }}</button>
+      </div>
+    </div>
+  </div>
+  <div id="dashboard-period-summary" class="chart-period-summary" aria-label="{{ t "dashboard.period_summary_aria" }}" hidden>
+    <span class="chart-period-summary-item">
+      <span class="text-subtle">{{ t "dashboard.period_net_worth_delta" }}</span>
+      <span id="dashboard-period-delta" class="mono privacy-mask">&mdash;</span>
+      <span id="dashboard-period-delta-pct" class="mono"></span>
+    </span>
+    <span class="chart-period-summary-item">
+      <span class="text-subtle">{{ t "dashboard.period_twr" }}</span>
+      <span id="dashboard-period-twr" class="chart-return-pill mono">&mdash;</span>
+    </span>
+  </div>
+  <div
+    id="dashboard-history-chart"
+    class="dashboard-chart-container"
+    data-history-url="{{ $d.HistoryURL }}"
+  ></div>
+  <p id="dashboard-cpi-note" class="section-note" style="display: none; margin-top: var(--space-2);">
+    {{ t "dashboard.cpi_missing_note" }}
+  </p>
+  <div class="chart-legend">
+    <span class="legend-item" data-legend-series="total">
+      <span class="legend-swatch" style="background-color: var(--color-series-indigo);" aria-hidden="true"></span>
+      {{ t "dashboard.legend_total_net_worth" "ccy" $ccy }}
+    </span>
+    <span class="legend-item" data-legend-series="cost" hidden>
+      <span class="legend-swatch" style="background-color: var(--color-series-slate);" aria-hidden="true"></span>
+      {{ t "dashboard.legend_cost_basis" "ccy" $ccy }}
+    </span>
+    <span class="legend-item" data-legend-series="real" hidden>
+      <span class="legend-swatch" style="background-color: var(--color-loss, #b85d43);" aria-hidden="true"></span>
+      {{ t "dashboard.legend_real_cost_basis" "ccy" $ccy }}
+    </span>
+    <span class="legend-item" data-legend-series="investments" hidden>
+      <span class="legend-swatch" style="background-color: var(--color-series-indigo);" aria-hidden="true"></span>
+      {{ t "dashboard.legend_investments" }}
+    </span>
+    <span class="legend-item" data-legend-series="bonds" hidden>
+      <span class="legend-swatch" style="background-color: var(--color-series-plum);" aria-hidden="true"></span>
+      {{ t "dashboard.legend_bonds" }}
+    </span>
+    <span class="legend-item" data-legend-series="cash" hidden>
+      <span class="legend-swatch" style="background-color: var(--color-series-ochre);" aria-hidden="true"></span>
+      {{ t "dashboard.legend_cash_short" }}
+    </span>
+  </div>
+</section>
+
+{{ if not $d.HasData }}
+<section class="section" aria-labelledby="onboarding-heading">
+  <div class="section-header">
+    <h2 id="onboarding-heading" class="section-title">{{ t "dashboard.getting_started_title" }}</h2>
+    <span class="section-note">{{ t "dashboard.getting_started_note" }}</span>
+  </div>
+  <div class="empty-state">
+    <div class="empty-state-title">{{ t "dashboard.empty_title" }}</div>
+    <p>
+      {{ t "dashboard.empty_body" }}
+    </p>
+    <div class="empty-actions">
+      <a class="btn btn-primary btn-sm" href="/import">{{ t "dashboard.empty_cta_import" }}</a>
+      <a class="btn btn-sm" href="/transactions">{{ t "dashboard.empty_cta_transactions" }}</a>
+      <a class="btn btn-sm" href="/bonds">{{ t "dashboard.empty_cta_bonds" }}</a>
+      <a class="btn btn-sm" href="/cash-balances">{{ t "dashboard.empty_cta_cash" }}</a>
+    </div>
+    <p class="text-subtle" style="margin-top: var(--space-4); font-size: var(--text-xs);">
+      {{ t "dashboard.empty_sub" }}
+    </p>
+  </div>
+</section>
+{{ end }}
+{{end}}
+
+{{ define "allocation_donut_card" }}
+<div class="donut-card" data-donut-card>
+  <div class="donut-chart-col">
+    <div class="donut-svg-wrap">
+      <svg class="donut-svg" viewBox="0 0 240 240" role="img" aria-label="{{ t "dashboard.donut_aria" }}">
+        {{ range .Slices }}
+        {{ if .Href }}
+        <a
+          href="{{ .Href }}"
+          class="donut-slice-link"
+          data-donut-slice="{{ .ID }}"
+          data-slice-label="{{ .Label }}"
+          data-slice-weight="{{ .WeightStr }}"
+          data-slice-value="{{ .ValueStr }}"
+          aria-label="{{ .Label }}, {{ .ValueStr }}, {{ .WeightStr }}"
+        >
+        {{ else }}
+        <g
+          class="donut-slice-link"
+          tabindex="0"
+          role="graphics-symbol"
+          data-donut-slice="{{ .ID }}"
+          data-slice-label="{{ .Label }}"
+          data-slice-weight="{{ .WeightStr }}"
+          data-slice-value="{{ .ValueStr }}"
+          aria-label="{{ .Label }}, {{ .ValueStr }}, {{ .WeightStr }}"
+        >
+        {{ end }}
+          <path d="{{ .PathD }}" class="donut-slice-path" style="{{ .SliceStyle }}">
+            <title>{{ .Label }} — {{ .ValueStr }} ({{ .WeightStr }})</title>
+          </path>
+        {{ if .Href }}</a>{{ else }}</g>{{ end }}
+        {{ end }}
+      </svg>
+      <div
+        class="donut-center"
+        data-donut-center
+        data-default-label="{{ t "dashboard.donut_total" }}"
+        data-default-weight="{{ .TotalWeightStr }}"
+        data-default-value="{{ .TotalNetWorthStr }}"
+      >
+        <span class="donut-center-label" data-donut-center-label>{{ t "dashboard.donut_total" }}</span>
+        <span class="donut-center-value mono privacy-mask" data-donut-center-value>{{ .TotalNetWorthStr }}</span>
+        <span class="donut-center-weight mono" data-donut-center-weight>{{ .TotalWeightStr }}</span>
+      </div>
+    </div>
+  </div>
+  <div class="donut-legend" aria-label="{{ t "dashboard.donut_aria" }}">
+    {{ range .Legend }}
+    {{ if .Href }}
+    <a
+      href="{{ .Href }}"
+      class="donut-legend-row"
+      data-donut-legend="{{ .ID }}"
+      data-slice-label="{{ .Label }}"
+      data-slice-weight="{{ .WeightStr }}"
+      data-slice-value="{{ .ValueStr }}"
+      title="{{ .Label }} — {{ .ValueStr }} ({{ .WeightStr }})"
+    >
+    {{ else }}
+    <span
+      class="donut-legend-row"
+      data-donut-legend="{{ .ID }}"
+      data-slice-label="{{ .Label }}"
+      data-slice-weight="{{ .WeightStr }}"
+      data-slice-value="{{ .ValueStr }}"
+      title="{{ .Label }} — {{ .ValueStr }} ({{ .WeightStr }})"
+    >
+    {{ end }}
+      <span class="donut-legend-main">
+        <span class="swatch" style="{{ .SwatchStyle }}" aria-hidden="true"></span>
+        <span class="donut-legend-label">{{ .Label }}</span>
+      </span>
+      <span class="donut-legend-metrics">
+        <span class="donut-legend-weight mono">{{ .WeightStr }}</span>
+        <span class="donut-legend-value mono privacy-mask">{{ .ValueStr }}</span>
+      </span>
+    {{ if .Href }}</a>{{ else }}</span>{{ end }}
+    {{ end }}
+  </div>
+</div>
+{{ end }}
+
+{{ define "allocation_breakdown_table" }}
+<div class="table-wrap">
+  <table class="data-table">
+    <thead>
+      <tr>
+        <th scope="col">{{ t .ColumnKey }}</th>
+        <th scope="col" class="num">{{ t "dashboard.col_weight" }}</th>
+        <th scope="col" class="num">{{ t "dashboard.col_value" "ccy" .Currency }}</th>
+      </tr>
+    </thead>
+    <tbody>
+      {{ range .Legend }}
+      <tr>
+        <td>
+          <span class="swatch" style="{{ .SwatchStyle }}" aria-hidden="true"></span>
+          <span class="donut-legend-label">{{ .Label }}</span>
+        </td>
+        <td class="num">{{ .WeightStr }}</td>
+        <td class="num privacy-mask">{{ .ValueStr }}</td>
+      </tr>
+      {{ end }}
+    </tbody>
+    <tfoot>
+      <tr>
+        <td>{{ t "dashboard.total_net_worth_source" }}</td>
+        <td class="num">{{ .TotalWeightStr }}</td>
+        <td class="num privacy-mask">{{ .TotalNetWorthStr }}</td>
+      </tr>
+    </tfoot>
+  </table>
+</div>
+{{ end }}

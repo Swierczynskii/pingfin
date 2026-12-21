@@ -1,0 +1,11 @@
+{{define "content"}}
+<header class="page-header">
+  <h1 class="page-title">{{t "crud.title"}}</h1>
+  <span class="page-meta">{{t "crud.subtitle"}}</span>
+</header>
+{{template "crud_workspace" .}}
+{{end}}
+
+{{define "scripts"}}
+<script src="/static/js/crud.js?v={{ .AppVersion }}" defer></script>
+{{end}}

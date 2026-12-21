@@ -1,0 +1,33 @@
+{{define "content"}}
+<header class="page-header">
+  <h1 class="page-title">{{t "crud.title"}}</h1>
+  <span class="page-meta">{{t "crud.subtitle"}}</span>
+</header>
+{{template "crud_tabs" .}}
+<div class="subtab-bar">
+  <nav class="subtab-switch" aria-label="{{t "import.xtb_tabs_aria"}}">
+    <a class="subtab-switch-link" href="/import/bossa"{{if eq .active_import_tab "bossa"}} aria-current="page"{{end}}>BOSSA (CSV)</a>
+    <a class="subtab-switch-link" href="/import/xtb"{{if eq .active_import_tab "xtb"}} aria-current="page"{{end}}>XTB (.xlsx)</a>
+  </nav>
+  <span class="section-note">{{t "import.xtb_subtitle"}}</span>
+</div>
+<section class="crud-panel" aria-labelledby="xtb-upload-heading">
+  <div class="crud-panel-header">
+    <h2 id="xtb-upload-heading" class="crud-panel-title">{{t "import.xtb_upload_title"}}</h2>
+    <span class="section-note">{{t "import.xtb_upload_note_prefix"}} <span class="mono">Cash Operations</span> {{t "import.xtb_upload_note_and"}} <span class="mono">Open Positions!D5</span>{{with t "import.xtb_upload_note_suffix"}} {{.}}{{end}}</span>
+  </div>
+  <p class="import-desc">{{t "import.choose_file_hint"}}</p>
+  <form method="post" action="/import/xtb/preview" enctype="multipart/form-data" hx-post="/import/xtb/preview" hx-encoding="multipart/form-data" hx-target="#xtb-preview-region" hx-swap="innerHTML">
+    <div class="upload-bar">
+      <div class="upload-bar-input-group">
+        <label for="xtb-file" class="form-label">{{t "import.xtb_file_label"}}</label>
+        <input id="xtb-file" class="upload-file-input" name="file" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" required>
+      </div>
+      <button type="submit" class="btn btn-primary">{{t "import.btn_preview"}}</button>
+    </div>
+  </form>
+</section>
+<div id="xtb-preview-region" aria-live="polite">
+  {{if or .preview .result .banner}}{{template "xtb_preview" .}}{{end}}
+</div>
+{{end}}

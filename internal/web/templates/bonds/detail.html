@@ -1,0 +1,82 @@
+{{define "head_extra"}}
+<link rel="stylesheet" href="/static/css/bonds.css?v={{ .AppVersion }}">
+{{end}}
+
+{{define "content"}}
+<header class="page-header">
+  <div>
+    <a href="/bonds?as_of={{.as_of}}" style="font-size: var(--text-xs);">&larr; {{t "bonds.back_to_bonds"}}</a>
+    <h1 class="page-title mono" style="margin-top: var(--space-1);">{{.lot.EmissionCode}}</h1>
+    <div class="detail-meta">
+      <span class="badge badge-series">{{.lot.SeriesType}}</span>
+      <span class="badge {{if or (eq .lot.TaxWrapper "IKE") (eq .lot.TaxWrapper "IKZE")}}badge-exempt{{end}}">{{.lot.TaxWrapper}}</span>
+      <span>{{t "bonds.purchased"}} <strong class="mono">{{.lot_purchase_date_fmt}}</strong></span>
+      <span>&middot; {{t "bonds.matures"}} <strong class="mono">{{.val_maturity_date_fmt}}</strong></span>
+      <span>&middot; {{t "bonds.buy_price"}} <strong class="mono privacy-mask">{{.lot_purchase_price_fmt}}</strong></span>
+    </div>
+  </div>
+  <span class="page-meta">{{t "common.as_of"}} <span class="mono">{{.as_of}}</span></span>
+</header>
+
+<div id="bond-detail-content">
+  {{template "detail_content" .}}
+</div>
+{{end}}
+
+{{define "scripts"}}
+<script src="/static/vendor/lightweight-charts.standalone.production.js?v={{ .AppVersion }}"></script>
+<script src="/static/js/charts.js?v={{ .AppVersion }}"></script>
+<script>
+  (function () {
+    const I18N = {
+      empty: {{t "bonds.chart_empty" | tojson}},
+      error: {{t "bonds.chart_error" | tojson}},
+      net: {{t "bonds.chart_series_net" | tojson}},
+      gross: {{t "bonds.chart_series_gross" | tojson}},
+      cost: {{t "bonds.chart_series_cost" | tojson}},
+    };
+    const container = document.getElementById("bond-value-chart");
+    if (!container || typeof LightweightCharts === "undefined") return;
+
+    const seriesUrl = container.dataset.seriesUrl;
+    fetch(seriesUrl)
+      .then((res) => res.json())
+      .then((data) => {
+        if (!data.net_value || data.net_value.length === 0) {
+          container.innerHTML = '<div class="empty-state">' + I18N.empty + '</div>';
+          return;
+        }
+        const chart = PingFinCharts.createChart(container, 300);
+
+        const netSeries = chart.addSeries(LightweightCharts.LineSeries, {
+          color: "#2a6f5b",
+          lineWidth: 2,
+          title: I18N.net,
+        });
+        netSeries.setData(data.net_value);
+
+        const grossSeries = chart.addSeries(LightweightCharts.LineSeries, {
+          color: "#435b7c",
+          lineWidth: 1,
+          lineStyle: 2,
+          title: I18N.gross,
+        });
+        grossSeries.setData(data.gross_value);
+
+        const costSeries = chart.addSeries(LightweightCharts.LineSeries, {
+          color: "#9a8f82",
+          lineWidth: 1,
+          lineStyle: 1,
+          title: I18N.cost,
+        });
+        costSeries.setData(data.cost_basis);
+
+        chart.timeScale().fitContent();
+        PingFinCharts.bindResize(() => [{ chart, container }]);
+      })
+      .catch(() => {
+        container.innerHTML = '<div class="empty-state">' + I18N.error + '</div>';
+      });
+  })();
+</script>
+{{end}}

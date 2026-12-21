@@ -1,0 +1,6 @@
+{{define "settings_tabs"}}
+<nav class="tab-bar" aria-label="{{t "settings.tabs_aria"}}">
+  <a class="tab-link" href="/settings" {{if eq .ActiveSettingsTab "general"}}aria-current="page"{{end}}>{{t "settings.tab_general"}}</a>
+  <a class="tab-link" href="/ops" {{if eq .ActiveSettingsTab "backups"}}aria-current="page"{{end}}>{{t "settings.tab_backups"}}</a>
+</nav>
+{{end}}

@@ -1,0 +1,238 @@
+{{define "crud_transactions_section"}}
+<section aria-labelledby="tx-list-heading">
+  <details
+    id="tx-form-panel"
+    class="crud-panel crud-collapsible{{if .edit_id}} crud-panel--editing{{end}}"
+    {{if .open_form}}open{{end}}
+    {{if .edit_id}}data-crud-editing{{end}}
+  >
+    <summary class="crud-collapsible-summary">
+      <span class="crud-collapsible-heading">
+        <span class="crud-collapsible-plus" aria-hidden="true">+</span>
+        <span id="tx-form-heading" class="crud-panel-title">
+          {{if .edit_id}}{{t "crud.tx_edit" "id" .edit_id}}{{else}}{{t "crud.tx_new"}}{{end}}
+        </span>
+        {{if .edit_id}}<span class="badge badge-manual">{{t "crud.editing_badge"}}</span>{{end}}
+      </span>
+    </summary>
+    <div class="crud-collapsible-body">
+      <form
+        {{if .edit_id}}hx-put="/transactions/{{.edit_id}}" action="/transactions/{{.edit_id}}" data-crud-editing-form{{else}}hx-post="/transactions" action="/transactions"{{end}}
+        method="post" hx-target="#crud-workspace" hx-swap="outerHTML">
+        {{range $k, $v := .pagination.Hidden}}<input type="hidden" name="f_{{$k}}" value="{{$v}}">{{end}}
+
+        <div class="form-group">
+          <div class="form-group-title">{{t "crud.tx_group_core"}}</div>
+          <div class="form-grid">
+            <div class="form-field">
+              <label class="form-label" for="tx-account">{{t "common.account"}}</label>
+              <select id="tx-account" name="account_id" class="form-select{{with index .errors "account_id"}} is-invalid{{end}}" data-sync-currency="#tx-currency" required>
+                <option value="">{{t "crud.select_account"}}</option>
+                {{$sel := .form_values.Get "account_id"}}
+                {{range .accounts}}<option value="{{.ID}}" data-currency="{{.Currency}}"{{if eq $sel (printf "%d" .ID)}} selected{{end}}>{{.Name}} ({{.TaxWrapper}} &middot; {{.Currency}})</option>{{end}}
+              </select>
+              {{with index .errors "account_id"}}{{range .}}<span class="field-error">{{.}}</span>{{end}}{{end}}
+            </div>
+            <div class="form-field">
+              <label class="form-label" for="tx-type">{{t "common.type"}}</label>
+              <select id="tx-type" name="tx_type" class="form-select{{with index .errors "tx_type"}} is-invalid{{end}}">
+                {{$sel := .form_values.Or "tx_type" "BUY"}}
+                {{range .tx_types}}<option value="{{.}}"{{if eq $sel .}} selected{{end}}>{{.}}</option>{{end}}
+              </select>
+              {{with index .errors "tx_type"}}{{range .}}<span class="field-error">{{.}}</span>{{end}}{{end}}
+            </div>
+            <div class="form-field">
+              <label class="form-label" for="tx-instrument">{{t "crud.field_instrument_opt"}}</label>
+              <select id="tx-instrument" name="instrument_id" class="form-select{{with index .errors "instrument_id"}} is-invalid{{end}}">
+                <option value="">{{t "crud.option_cash_none"}}</option>
+                {{$sel := .form_values.Get "instrument_id"}}
+                {{range .instruments}}<option value="{{.ID}}"{{if eq $sel (printf "%d" .ID)}} selected{{end}}>{{.Ticker}} ({{.ExchangeMIC}}) &mdash; {{.Name}}</option>{{end}}
+              </select>
+              {{with index .errors "instrument_id"}}{{range .}}<span class="field-error">{{.}}</span>{{end}}{{end}}
+            </div>
+            <div class="form-field">
+              <label class="form-label" for="tx-trade-date">{{t "crud.field_trade_date"}}</label>
+              <input id="tx-trade-date" name="trade_date" type="date" class="form-input form-input-mono{{with index .errors "trade_date"}} is-invalid{{end}}" value="{{.form_values.Or "trade_date" .today_iso}}" required>
+              {{with index .errors "trade_date"}}{{range .}}<span class="field-error">{{.}}</span>{{end}}{{end}}
+            </div>
+            <div class="form-field">
+              <label class="form-label" for="tx-currency">{{t "common.currency"}}</label>
+              <input id="tx-currency" name="currency" type="text" maxlength="3" data-currency-input class="form-input form-input-mono{{with index .errors "currency"}} is-invalid{{end}}" value="{{.form_values.Or "currency" "PLN"}}" required>
+              {{with index .errors "currency"}}{{range .}}<span class="field-error">{{.}}</span>{{end}}{{end}}
+            </div>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <div class="form-group-title">{{t "crud.tx_group_amounts"}}</div>
+          <div class="form-grid">
+            <div class="form-field">
+              <label class="form-label" for="tx-quantity">{{t "common.quantity"}}</label>
+              <input id="tx-quantity" name="quantity" type="text" inputmode="decimal" class="form-input form-input-mono{{with index .errors "quantity"}} is-invalid{{end}}" value="{{.form_values.Or "quantity" "0"}}">
+              {{with index .errors "quantity"}}{{range .}}<span class="field-error">{{.}}</span>{{end}}{{end}}
+            </div>
+            <div class="form-field">
+              <label class="form-label" for="tx-price">{{t "crud.field_unit_price"}}</label>
+              <input id="tx-price" name="price" type="text" inputmode="decimal" class="form-input form-input-mono{{with index .errors "price"}} is-invalid{{end}}" value="{{.form_values.Or "price" "0"}}">
+              {{with index .errors "price"}}{{range .}}<span class="field-error">{{.}}</span>{{end}}{{end}}
+            </div>
+            <div class="form-field">
+              <label class="form-label" for="tx-gross">{{t "crud.field_gross_amount"}}</label>
+              <input id="tx-gross" name="gross_amount" type="text" inputmode="decimal" class="form-input form-input-mono{{with index .errors "gross_amount"}} is-invalid{{end}}" value="{{.form_values.Or "gross_amount" "0.00"}}">
+              {{with index .errors "gross_amount"}}{{range .}}<span class="field-error">{{.}}</span>{{end}}{{end}}
+            </div>
+            <div class="form-field">
+              <label class="form-label" for="tx-fee">{{t "common.fee"}}</label>
+              <input id="tx-fee" name="fee" type="text" inputmode="decimal" class="form-input form-input-mono{{with index .errors "fee"}} is-invalid{{end}}" value="{{.form_values.Or "fee" "0.00"}}">
+              {{with index .errors "fee"}}{{range .}}<span class="field-error">{{.}}</span>{{end}}{{end}}
+            </div>
+            <div class="form-field">
+              <label class="form-label" for="tx-tax">{{t "common.tax"}}</label>
+              <input id="tx-tax" name="tax" type="text" inputmode="decimal" class="form-input form-input-mono{{with index .errors "tax"}} is-invalid{{end}}" value="{{.form_values.Or "tax" "0.00"}}">
+              {{with index .errors "tax"}}{{range .}}<span class="field-error">{{.}}</span>{{end}}{{end}}
+            </div>
+            <div class="form-field">
+              <label class="form-label" for="tx-net">{{t "crud.field_net_amount_opt"}}</label>
+              <input id="tx-net" name="net_amount" type="text" inputmode="decimal" class="form-input form-input-mono{{with index .errors "net_amount"}} is-invalid{{end}}" value="{{.form_values.Get "net_amount"}}" placeholder="{{t "crud.placeholder_net_auto"}}">
+              {{with index .errors "net_amount"}}{{range .}}<span class="field-error">{{.}}</span>{{end}}{{end}}
+            </div>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <div class="form-group-title">{{t "crud.tx_group_extra"}}</div>
+          <div class="form-grid">
+            <div class="form-field">
+              <label class="form-label" for="tx-settlement-date">{{t "crud.field_settlement_date"}}</label>
+              <input id="tx-settlement-date" name="settlement_date" type="date" class="form-input form-input-mono{{with index .errors "settlement_date"}} is-invalid{{end}}" value="{{.form_values.Get "settlement_date"}}">
+              {{with index .errors "settlement_date"}}{{range .}}<span class="field-error">{{.}}</span>{{end}}{{end}}
+            </div>
+            <div class="form-field">
+              <label class="form-label" for="tx-fx-rate">{{t "crud.field_fx_rate_opt"}}</label>
+              <input id="tx-fx-rate" name="fx_rate" type="text" inputmode="decimal" class="form-input form-input-mono{{with index .errors "fx_rate"}} is-invalid{{end}}" value="{{.form_values.Get "fx_rate"}}" placeholder="{{t "crud.placeholder_fx_rate"}}">
+              {{with index .errors "fx_rate"}}{{range .}}<span class="field-error">{{.}}</span>{{end}}{{end}}
+            </div>
+            <div class="form-field form-field-wide">
+              <label class="form-label" for="tx-notes">{{t "common.notes"}}</label>
+              <input id="tx-notes" name="notes" type="text" class="form-input{{with index .errors "notes"}} is-invalid{{end}}" value="{{.form_values.Get "notes"}}" placeholder="{{t "crud.placeholder_optional_desc"}}">
+            </div>
+          </div>
+        </div>
+
+        <div class="form-actions">
+          <button type="submit" class="btn btn-primary">{{if .edit_id}}{{t "common.save_changes"}}{{else}}{{t "crud.btn_record_tx"}}{{end}}</button>
+          {{if .edit_id}}<a class="btn" href="/transactions?{{.pagination.QueryString}}" hx-get="/transactions?{{.pagination.QueryString}}" hx-target="#crud-workspace" hx-swap="outerHTML">{{t "common.cancel"}}</a>{{end}}
+        </div>
+      </form>
+    </div>
+  </details>
+
+  <div class="section">
+    <div class="section-header">
+      <div class="crud-section-heading">
+        <h2 id="tx-list-heading" class="section-title">{{t "crud.tx_heading" "count" .pagination.Total}}</h2>
+        {{if gt .pagination.ActiveFilterCount 0}}
+        <span class="crud-filter-badge">{{if eq .pagination.ActiveFilterCount 1}}{{t "crud.filters_active_singular" "count" .pagination.ActiveFilterCount}}{{else}}{{t "crud.filters_active_plural" "count" .pagination.ActiveFilterCount}}{{end}}</span>
+        {{end}}
+      </div>
+    </div>
+
+    <form class="crud-filters{{if gt .pagination.ActiveFilterCount 0}} crud-filters--active{{end}}" method="get" action="/transactions" hx-get="/transactions" hx-target="#crud-workspace" hx-swap="outerHTML" hx-push-url="true">
+      <div class="crud-filters-row">
+        <div class="form-field">
+          <label class="form-label" for="tx-acc-f">{{t "common.account"}}</label>
+          <select id="tx-acc-f" name="account_id" class="form-select">
+            <option value="">{{t "crud.pagination.all"}}</option>
+            {{range .accounts}}<option value="{{.ID}}"{{if eq (index $.filter_values "account_id") (printf "%d" .ID)}} selected{{end}}>{{.Name}}</option>{{end}}
+          </select>
+        </div>
+        <div class="form-field">
+          <label class="form-label" for="tx-type-f">{{t "common.type"}}</label>
+          <select id="tx-type-f" name="tx_type" class="form-select">
+            <option value="">{{t "crud.pagination.all"}}</option>
+            {{range .tx_types}}<option value="{{.}}"{{if eq (index $.filter_values "tx_type") .}} selected{{end}}>{{.}}</option>{{end}}
+          </select>
+        </div>
+        <div class="form-field crud-filter-search">
+          <label class="form-label" for="tx-search">{{t "crud.filter_search"}}</label>
+          <input id="tx-search" name="search" type="search" class="form-input" value="{{index .filter_values "search"}}" placeholder="{{t "crud.pagination.search_placeholder"}}">
+        </div>
+        <div class="form-field crud-filter-date">
+          <label class="form-label" for="tx-from">{{t "crud.pagination.date_from"}}</label>
+          <input id="tx-from" name="date_from" type="date" class="form-input form-input-mono" value="{{index .filter_values "date_from"}}">
+        </div>
+        <div class="form-field crud-filter-date">
+          <label class="form-label" for="tx-to">{{t "crud.pagination.date_to"}}</label>
+          <input id="tx-to" name="date_to" type="date" class="form-input form-input-mono" value="{{index .filter_values "date_to"}}">
+        </div>
+        <div class="form-field crud-filter-per-page">
+          <label class="form-label" for="tx-per-page">{{t "crud.pagination.per_page"}}</label>
+          <select id="tx-per-page" name="per_page" class="form-select">
+            <option value="10"{{if eq .pagination.PerPage 10}} selected{{end}}>10</option>
+            <option value="25"{{if eq .pagination.PerPage 25}} selected{{end}}>25</option>
+            <option value="50"{{if eq .pagination.PerPage 50}} selected{{end}}>50</option>
+            <option value="100"{{if eq .pagination.PerPage 100}} selected{{end}}>100</option>
+          </select>
+        </div>
+        <div class="crud-filters-actions">
+          <button type="submit" class="btn btn-primary">{{t "crud.pagination.filter_submit"}}</button>
+          <a class="btn" href="/transactions" hx-get="/transactions" hx-target="#crud-workspace" hx-swap="outerHTML" hx-push-url="true">{{t "crud.pagination.clear_filters"}}</a>
+        </div>
+      </div>
+    </form>
+
+    {{if .transactions}}
+    <div class="table-wrap"><table class="data-table">
+      <thead><tr>
+        <th scope="col">{{t "common.date"}}</th>
+        <th scope="col">{{t "common.account"}}</th>
+        <th scope="col">{{t "common.type"}}</th>
+        <th scope="col">{{t "common.instrument"}}</th>
+        <th scope="col" class="num">{{t "common.qty"}}</th>
+        <th scope="col" class="num">{{t "common.price"}}</th>
+        <th scope="col" class="num">{{t "common.gross"}}</th>
+        <th scope="col" class="num">{{t "common.fee_tax"}}</th>
+        <th scope="col" class="num">{{t "common.net"}}</th>
+        <th scope="col">{{t "common.ccy"}}</th>
+        <th scope="col" class="num">{{t "common.actions"}}</th>
+      </tr></thead>
+      <tbody>
+        {{range .transactions}}
+        <tr{{if eq $.edit_id .ID}} class="is-editing"{{end}}>
+          <td class="mono">{{.TradeDate}}</td>
+          <td>{{if .AccountName}}{{.AccountName}}{{else}}{{.AccountID}}{{end}}</td>
+          <td><span class="badge {{.TxBadgeClass}}">{{.TxType}}</span></td>
+          <td>
+            <span class="mono{{if not .InstrumentLabel}} text-subtle{{end}}">{{if .InstrumentLabel}}{{.InstrumentLabel}}{{else}}&mdash;{{end}}</span>
+            {{if .Notes}}<span class="row-subtext" title="{{.Notes}}">{{.Notes}}</span>{{end}}
+          </td>
+          <td class="num">{{.QuantityFmt}}</td>
+          <td class="num">{{.PriceFmt}}</td>
+          <td class="num">{{.GrossFmt}}</td>
+          <td class="num text-muted">{{.FeeFmt}} / {{.TaxFmt}}</td>
+          <td class="num"><strong>{{.NetFmt}}</strong></td>
+          <td class="mono">{{.Currency}}</td>
+          <td class="num"><span class="table-actions">
+            <button type="button" class="btn btn-sm{{if eq $.edit_id .ID}} btn-edit-active{{end}}" hx-get="/transactions/{{.ID}}/edit?{{$.pagination.QueryString}}" hx-target="#crud-workspace" hx-swap="outerHTML">{{t "common.edit"}}</button>
+            <button type="button" class="btn btn-sm btn-danger-quiet" hx-delete="/transactions/{{.ID}}?{{$.pagination.QueryString}}" hx-target="#crud-workspace" hx-swap="outerHTML" hx-confirm="{{t "crud.confirm_delete_tx" "id" .ID "tx_type" .TxType "date" .TradeDate}}">{{t "common.delete"}}</button>
+          </span></td>
+        </tr>
+        {{end}}
+      </tbody>
+    </table></div>
+    {{template "crud_pagination" .pagination}}
+    {{else}}
+    {{template "crud_pagination" .pagination}}
+    <div class="empty-state">
+      {{if gt .pagination.ActiveFilterCount 0}}
+        <div class="empty-state-title">{{t "crud.empty_filtered_title"}}</div>
+        <p>{{t "crud.empty_filtered_body"}}</p>
+      {{else}}
+        <div class="empty-state-title">{{t "crud.empty_tx_title"}}</div>
+        <p>{{t "crud.empty_tx_body"}}</p>
+      {{end}}
+    </div>
+    {{end}}
+  </div>
+</section>
+{{end}}

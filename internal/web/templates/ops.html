@@ -1,0 +1,37 @@
+{{define "content"}}
+<header class="page-header">
+  <h1 class="page-title">{{t "ops.title"}}</h1>
+  <span class="page-meta">{{t "ops.database"}} <span class="mono">{{.DBPath}}</span>{{if .DBExists}} &middot; <span class="mono">{{.DBSizeBytes}}</span> {{t "ops.bytes"}}{{else}} &middot; {{t "ops.not_initialized"}}{{end}}</span>
+</header>
+{{template "settings_tabs" .}}
+<section class="section" aria-labelledby="backup-heading">
+  <div class="section-header"><h2 id="backup-heading" class="section-title">{{t "ops.backup_title"}}</h2><span class="section-note">{{t "ops.backup_note_prefix"}} <span class="mono">VACUUM INTO</span></span></div>
+  <p class="text-muted" style="margin-bottom: var(--space-4);">{{t "ops.backup_desc"}}</p>
+  <div>{{if .DBExists}}<a class="btn btn-primary" href="/ops/backup" download>{{t "ops.btn_download_backup"}}</a>{{else}}<span class="text-subtle">{{t "ops.init_before_backup"}}</span>{{end}}</div>
+</section>
+<section class="section" aria-labelledby="export-heading">
+  <div class="section-header"><h2 id="export-heading" class="section-title">{{t "ops.export_title"}}</h2><span class="section-note">{{t "ops.export_note" "count" (len .UserTables)}}</span></div>
+  <p class="text-muted" style="margin-bottom: var(--space-4);">{{t "ops.export_desc_prefix"}} <span class="mono">app_settings</span> {{t "ops.export_desc_mid"}} <span class="mono">[REDACTED]</span>.</p>
+  <div style="display: flex; flex-wrap: wrap; gap: var(--space-3);">{{if .DBExists}}<a class="btn" href="/ops/export.json" download>{{t "ops.btn_export_json"}}</a><a class="btn" href="/ops/export.zip" download>{{t "ops.btn_export_zip"}}</a>{{else}}<span class="text-subtle">{{t "ops.init_before_export"}}</span>{{end}}</div>
+</section>
+<section class="section" aria-labelledby="restore-heading">
+  <div class="section-header"><h2 id="restore-heading" class="section-title">{{t "ops.restore_title"}}</h2><span class="section-note">{{t "ops.restore_note"}}</span></div>
+  <div class="banner banner-warning" role="note" style="margin-bottom: var(--space-4);"><div class="banner-body"><div class="banner-title">{{t "ops.restore_warn_title"}}</div><div class="banner-message">{{t "ops.restore_warn_prefix"}} <span class="mono">VACUUM INTO</span> {{t "ops.restore_warn_suffix"}}</div></div></div>
+  {{if .EtlLocked}}<div class="banner banner-warning" role="alert" style="margin-bottom: var(--space-4);"><div class="banner-body"><div class="banner-title">{{t "ops.etl_active_title"}}</div><div class="banner-message">{{t "ops.etl_active_body"}}</div></div></div>{{end}}
+  <form method="post" action="/ops/restore" enctype="multipart/form-data">
+    <div style="display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3);">
+      <label for="backup-file" class="text-muted">{{t "ops.backup_file_label"}}</label>
+      <input id="backup-file" name="file" type="file" accept=".db,.sqlite,.sqlite3,application/octet-stream" required>
+      <button type="submit" class="btn btn-primary">{{t "ops.btn_restore"}}</button>
+    </div>
+  </form>
+  {{with .RestoreResult}}
+  <div style="margin-top: var(--space-5);">
+    <div class="section-header"><h3 class="section-title">{{t "ops.restored_counts_title"}}</h3>{{if .SnapshotPath}}<span class="section-note">{{t "ops.rollback_snapshot"}} <span class="mono">{{.SnapshotPath}}</span></span>{{end}}</div>
+    <div class="table-wrap"><table class="data-table"><thead><tr><th scope="col">{{t "ops.col_table"}}</th><th scope="col" class="num">{{t "ops.col_rows"}}</th></tr></thead><tbody>
+    {{range $table, $count := .TableCounts}}<tr><td class="mono">{{$table}}</td><td class="num">{{$count}}</td></tr>{{end}}
+    </tbody></table></div>
+  </div>
+  {{end}}
+</section>
+{{end}}

@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="{{ .Lang }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <meta
+    name="htmx-config"
+    content='{"responseHandling":[{"code":"204","swap":false},{"code":"[23]..","swap":true},{"code":"409","swap":true},{"code":"422","swap":true},{"code":"[45]..","swap":false,"error":true}]}'
+  >
+  <title>{{ .Title }}</title>
+  <style>html{background-color:#f7f4ee;color:#1f201d;color-scheme:light}</style>
+  <script>(function(){try{if(localStorage.getItem('pingfin_privacy')==='1'){document.documentElement.dataset.privacy='on';}}catch(_err){}})();</script>
+  <link rel="stylesheet" href="/static/css/tokens.css?v={{ .AppVersion }}">
+  <link rel="stylesheet" href="/static/css/app.css?v={{ .AppVersion }}">
+  <script src="/static/vendor/htmx.min.js?v={{ .AppVersion }}" defer></script>
+  {{ template "head_extra" . }}
+</head>
+<body>
+  <div class="app-shell">
+    <header class="mobile-header">
+      <a class="brand-link" href="/">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <span>PingFin</span>
+      </a>
+      <div class="mobile-header-actions">
+        <span id="mobile-htmx-indicator" class="htmx-indicator" aria-live="polite">{{ t "shell.syncing" }}</span>
+        {{ template "privacy_toggle" . }}
+      </div>
+    </header>
+
+    <aside class="sidebar" aria-label="{{ t "nav.primary_aria" }}">
+      <div>
+        <div class="sidebar-brand">
+          <a class="brand-link" href="/">
+            <span class="brand-mark" aria-hidden="true"></span>
+            <span>PingFin</span>
+          </a>
+        </div>
+        <nav class="sidebar-nav">
+          {{ range .NavItems }}
+          <a
+            class="sidebar-link"
+            href="{{ .Href }}"
+            {{ if eq .Key $.ActiveNav }}aria-current="page"{{ end }}
+          >{{ .Label }}</a>
+          {{ end }}
+        </nav>
+      </div>
+      <div class="sidebar-footer">
+        <div class="sidebar-footer-actions">
+          <button
+            type="button"
+            class="btn sidebar-sync-btn"
+            hx-post="/etl/trigger"
+            hx-target="#status-banner"
+            hx-swap="innerHTML"
+          >{{ t "shell.sync_data" }}</button>
+          {{ template "privacy_toggle" . }}
+        </div>
+        <div id="global-htmx-indicator" class="htmx-indicator" aria-live="polite">{{ t "shell.updating" }}</div>
+        <div class="sidebar-footer-note">{{ t "shell.footer_note" }}</div>
+        <div class="sidebar-version" title="PingFin v{{ .AppVersion }}">v{{ .AppVersion }}</div>
+      </div>
+    </aside>
+
+    <main id="main-content" class="app-main" hx-indicator="#global-htmx-indicator">
+      <div id="status-banner" class="status-banner-region" aria-live="polite">
+        <div id="etl-status"></div>
+        {{ if .Banner }}{{ template "banner" . }}{{ end }}
+      </div>
+      {{ template "content" . }}
+    </main>
+
+    <nav class="mobile-nav" aria-label="{{ t "nav.mobile_aria" }}">
+      {{ range .NavItems }}
+      <a
+        class="mobile-nav-link"
+        href="{{ .Href }}"
+        {{ if eq .Key $.ActiveNav }}aria-current="page"{{ end }}
+      >{{ .Label }}</a>
+      {{ end }}
+    </nav>
+  </div>
+  <script>
+    (function () {
+      var STORAGE_KEY = "pingfin_privacy";
+      var root = document.documentElement;
+      var buttons = document.querySelectorAll("[data-privacy-toggle]");
+      function isOn() {
+        return root.dataset.privacy === "on";
+      }
+      function apply(on, persist) {
+        if (on) {
+          root.dataset.privacy = "on";
+        } else {
+          delete root.dataset.privacy;
+        }
+        buttons.forEach(function (btn) {
+          btn.setAttribute("aria-pressed", on ? "true" : "false");
+          btn.classList.toggle("is-active", on);
+        });
+        if (persist) {
+          try {
+            if (on) {
+              localStorage.setItem(STORAGE_KEY, "1");
+            } else {
+              localStorage.removeItem(STORAGE_KEY);
+            }
+          } catch (_err) {}
+        }
+      }
+      apply(isOn(), false);
+      buttons.forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          apply(!isOn(), true);
+        });
+      });
+    })();
+  </script>
+  {{ template "scripts" . }}
+</body>
+</html>
+{{define "privacy_toggle"}}
+<button
+  type="button"
+  class="btn btn-sm privacy-toggle"
+  data-privacy-toggle
+  aria-pressed="false"
+  aria-label="{{ t "shell.privacy_toggle" }}"
+  title="{{ t "shell.privacy_toggle" }}"
+>
+  <svg class="privacy-icon privacy-icon-eye" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+  <svg class="privacy-icon privacy-icon-eye-off" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.94 17.94A10.94 10.94 0 0 1 12 19c-7 0-11-7-11-7a21.8 21.8 0 0 1 5.06-5.94"></path><path d="M9.9 4.24A10.94 10.94 0 0 1 12 5c7 0 11 7 11 7a21.8 21.8 0 0 1-3.17 4.19"></path><path d="M14.12 14.12a3 3 0 1 1-4.24-4.24"></path><line x1="1" y1="1" x2="23" y2="23"></line></svg>
+  <span>{{ t "shell.privacy_toggle" }}</span>
+</button>
+{{end}}
