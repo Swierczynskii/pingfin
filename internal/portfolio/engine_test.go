@@ -126,8 +126,6 @@ func asOfPtr(s string) *time.Time {
 	return &d
 }
 
-// --- Pure performance math (port of test_investments.py) -------------------
-
 func TestXIRRHandVerifiedCases(t *testing.T) {
 	rate := portfolio.CalculateXIRR([]portfolio.CashFlow{
 		{Date: date("2025-01-01"), Amount: dec("-1000")},
@@ -207,8 +205,6 @@ func TestTWRChainingAcrossExternalCashFlows(t *testing.T) {
 	}
 }
 
-// --- FIFO / dividends / fees ----------------------------------------------
-
 func seedFIFO(t *testing.T) (*db.DBManager, db.Instrument) {
 	t.Helper()
 	mgr := newTestManager(t)
@@ -275,12 +271,11 @@ func TestFIFOMultipleBuysPartialSellDividendsReversalsAndFees(t *testing.T) {
 	if len(detail.Transactions) != 6 {
 		t.Errorf("detail transactions = %d, want 6", len(detail.Transactions))
 	}
-	// Transaction ledger is newest-first.
+
 	if detail.Transactions[0].TxType != "FEE" {
 		t.Errorf("first tx = %q, want FEE", detail.Transactions[0].TxType)
 	}
 
-	// Grouping modes.
 	byAccount := opts
 	byAccount.GroupBy = "account"
 	gReport, err := portfolio.ComputeReport(ctx, mgr.Queries(), byAccount)
@@ -560,14 +555,6 @@ func TestLumpSumInvarianceXIRRMarksCAGREqualsTWR(t *testing.T) {
 	}
 }
 
-// --- pin-41v4: ADJUSTMENT/INTEREST symmetry in TWR -------------------------
-//
-// Regression: an XTB CFD Swap FEE (+external CF) paired with a Close
-// Trade ADJUSTMENT profit (previously 0 external CF) produced a
-// spurious -17.1% one-day TWR crash. Positive ADJUSTMENT must act
-// like a dividend (negative external CF) and negative ADJUSTMENT
-// like a fee/loss (positive external CF); INTEREST likewise.
-
 func seedHoldings10000(t *testing.T, mgr *db.DBManager, accID int64, instID int64) {
 	t.Helper()
 	mustTx(t, mgr, db.TransactionInput{AccountID: accID, InstrumentID: &instID, TxType: "BUY", TradeDate: "2025-01-01", Quantity: dec("100"), Price: dec("100"), GrossAmount: dec("10000"), Currency: "PLN"})
@@ -614,7 +601,7 @@ func TestTWRNegativeAdjustmentLoss(t *testing.T) {
 	acc := mustAccount(t, mgr, db.AccountInput{Name: "XTB PLN", Broker: "XTB", AccountType: "BROKERAGE", Currency: "PLN"})
 	inst := mustInstrument(t, mgr, db.InstrumentInput{ExchangeMIC: "XWAR", Ticker: "HOLD", Name: "Holdings", AssetClass: "EQUITY", Currency: "PLN"})
 	seedHoldings10000(t, mgr, acc.ID, inst.ID)
-	// Nil-instrument CFD close loss of 2000 PLN: pre-CF value 8000/10000.
+
 	mustTx(t, mgr, db.TransactionInput{AccountID: acc.ID, TxType: "ADJUSTMENT", TradeDate: "2025-01-10", GrossAmount: dec("-2000"), Currency: "PLN"})
 
 	report := computePLN(t, mgr, "2025-01-10")
@@ -628,13 +615,12 @@ func TestTWRGuardStandaloneLossExceedsHoldings(t *testing.T) {
 	acc := mustAccount(t, mgr, db.AccountInput{Name: "XTB PLN", Broker: "XTB", AccountType: "BROKERAGE", Currency: "PLN"})
 	inst := mustInstrument(t, mgr, db.InstrumentInput{ExchangeMIC: "XWAR", Ticker: "HOLD", Name: "Holdings", AssetClass: "EQUITY", Currency: "PLN"})
 	seedHoldings10000(t, mgr, acc.ID, inst.ID)
-	// Loss (15000) exceeds holdings (10000): pre_cf_val < 0 must be
-	// guarded (period skipped), not a negative growth factor.
+
 	mustTx(t, mgr, db.TransactionInput{AccountID: acc.ID, TxType: "ADJUSTMENT", TradeDate: "2025-01-10", GrossAmount: dec("-15000"), Currency: "PLN"})
 
 	report := computePLN(t, mgr, "2025-01-10")
 	decPtrEq(t, "twr (guarded, unchanged)", report.Summary.TWR, "0.000000")
-	// The loss is still fully visible in accounting totals.
+
 	decEq(t, "realized_gain", report.Summary.RealizedGain, "-15000.00")
 	decEq(t, "total_return", report.Summary.TotalReturn, "-15000.00")
 
@@ -671,10 +657,7 @@ func TestInterestAndTaxTWRConsistency(t *testing.T) {
 			mustTx(t, mgr, db.TransactionInput{AccountID: acc.ID, InstrumentID: instPtr, TxType: "TAX", TradeDate: "2025-01-10", Tax: dec("100"), Currency: "PLN"})
 
 			report := computePLN(t, mgr, "2025-01-10")
-			// Net day cash flow -500 (interest) + 100 (tax) = -400;
-			// pre-CF value 10400/10000 = +4%. Dividends differ by
-			// attribution: instrument TAX reduces dividends_net,
-			// account-level TAX surfaces in fees.
+
 			decPtrEq(t, "twr", report.Summary.TWR, "0.040000")
 			decEq(t, "dividends_net", report.Summary.DividendsNet, tc.wantDividends)
 			decEq(t, "fees", report.Summary.Fees, tc.wantFees)
@@ -683,10 +666,6 @@ func TestInterestAndTaxTWRConsistency(t *testing.T) {
 	}
 }
 
-// pin-m5j4: a standalone FEE, TAX, or negative ADJUSTMENT on a day with
-// zero open holdings (priorValue == 0, totalValue == 0) must not enter
-// the initial-deployment branch and multiply cumulativeTWR by 0/dailyCF,
-// which previously stuck TWR at -100% forever and left CAGR nil.
 func TestZeroHoldingsOutflowDoesNotZeroTWRAndCAGR(t *testing.T) {
 	for _, tc := range []struct {
 		name string
@@ -715,10 +694,10 @@ func TestZeroHoldingsOutflowDoesNotZeroTWRAndCAGR(t *testing.T) {
 			mgr := newTestManager(t)
 			acc := mustAccount(t, mgr, db.AccountInput{Name: "XTB PLN", Broker: "XTB", AccountType: "BROKERAGE", Currency: "PLN"})
 			inst := mustInstrument(t, mgr, db.InstrumentInput{ExchangeMIC: "XWAR", Ticker: "CDR", Name: "CD Projekt", AssetClass: "EQUITY", Currency: "PLN"})
-			// Deposit + pre-holding outflow before any BUY.
+
 			mustTx(t, mgr, db.TransactionInput{AccountID: acc.ID, TxType: "DEPOSIT", TradeDate: "2024-01-01", GrossAmount: dec("2000"), Currency: "PLN"})
 			mustTx(t, mgr, tc.tx(acc.ID, inst.ID))
-			// First BUY + 20% appreciation.
+
 			mustTx(t, mgr, db.TransactionInput{AccountID: acc.ID, InstrumentID: &inst.ID, TxType: "BUY", TradeDate: "2024-06-01", Quantity: dec("10"), Price: dec("100"), GrossAmount: dec("1000"), Currency: "PLN"})
 			seedMarketPrice(t, mgr, inst.ID, "2024-06-01", 100_000_000, "PLN")
 			seedMarketPrice(t, mgr, inst.ID, "2025-06-01", 120_000_000, "PLN")
@@ -741,9 +720,6 @@ func TestCalculateTWRZeroHoldingsOutflowIgnored(t *testing.T) {
 	decPtrEq(t, "twr", got, "0.200000")
 }
 
-// Splits: pin-1rq9 requires retroactive adjustment of pre-split lots.
-// The Python engine ignores market_splits, but the golden fixture is
-// invariant under the adjustment (see TestGoldenPortfolioParity).
 func TestSplitAdjustsOpenLotsChronologically(t *testing.T) {
 	mgr := newTestManager(t)
 	acc := mustAccount(t, mgr, db.AccountInput{Name: "XTB USD", Broker: "XTB", AccountType: "BROKERAGE", Currency: "USD"})
@@ -776,8 +752,6 @@ func TestPositionDetailNotFound(t *testing.T) {
 		t.Errorf("detail = %+v, want nil", detail)
 	}
 }
-
-// --- Golden-master parity --------------------------------------------------
 
 type goldenPoint struct {
 	Date      string `json:"date"`
@@ -1002,25 +976,20 @@ func TestGoldenPortfolioParity(t *testing.T) {
 	}
 }
 
-// TestPriceHistoryCarryForwardWeekendFirstTx (pin-k6cz): first tx on a
-// Sunday whose last market price is Friday's must still value at the
-// Friday close (seed <= fromDate), manual prices in (fromDate, asOf]
-// override same-day market prices, and pre-first-tx dates (other than
-// the seed lookup) produce no series points.
 func TestPriceHistoryCarryForwardWeekendFirstTx(t *testing.T) {
 	mgr := newTestManager(t)
 	ctx := context.Background()
 	acc := mustAccount(t, mgr, db.AccountInput{Name: "Broker", Broker: "XTB", AccountType: "BROKERAGE", TaxWrapper: "STANDARD", Currency: "PLN"})
 	inst := mustInstrument(t, mgr, db.InstrumentInput{ExchangeMIC: "XAMS", Ticker: "IWDA", Name: "iShares", AssetClass: "ETF", Currency: "PLN"})
 	seedMarketPrice(t, mgr, inst.ID, "2023-12-07", 90_000_000, "PLN")
-	seedMarketPrice(t, mgr, inst.ID, "2023-12-08", 100_000_000, "PLN") // Friday
-	seedMarketPrice(t, mgr, inst.ID, "2023-12-11", 110_000_000, "PLN") // Monday
+	seedMarketPrice(t, mgr, inst.ID, "2023-12-08", 100_000_000, "PLN")
+	seedMarketPrice(t, mgr, inst.ID, "2023-12-11", 110_000_000, "PLN")
 	seedMarketPrice(t, mgr, inst.ID, "2023-12-12", 120_000_000, "PLN")
 	if _, err := db.CreateManualPrice(ctx, mgr.Queries(), db.ManualPriceInput{InstrumentID: inst.ID, PriceDate: "2023-12-12", Price: dec("220"), Currency: "PLN"}); err != nil {
 		t.Fatalf("CreateManualPrice: %v", err)
 	}
 	mustTx(t, mgr, db.TransactionInput{
-		AccountID: acc.ID, InstrumentID: &inst.ID, TxType: "BUY", TradeDate: "2023-12-10", // Sunday
+		AccountID: acc.ID, InstrumentID: &inst.ID, TxType: "BUY", TradeDate: "2023-12-10",
 		Quantity: dec("10"), GrossAmount: dec("1000.00"), Currency: "PLN",
 	})
 	series, err := portfolio.GetPerformanceSeries(ctx, mgr.Queries(), portfolio.ReportOptions{
@@ -1030,9 +999,9 @@ func TestPriceHistoryCarryForwardWeekendFirstTx(t *testing.T) {
 		t.Fatalf("GetPerformanceSeries: %v", err)
 	}
 	want := []struct{ date, value string }{
-		{"2023-12-10", "1000"}, // Sunday: Friday close carried forward
+		{"2023-12-10", "1000"},
 		{"2023-12-11", "1100"},
-		{"2023-12-12", "2200"}, // manual overrides market 120
+		{"2023-12-12", "2200"},
 	}
 	if len(series) != len(want) {
 		t.Fatalf("series len = %d, want %d (%v)", len(series), len(want), series)

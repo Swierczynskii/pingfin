@@ -46,7 +46,7 @@ func (in RebalanceInput) Validate() error {
 		}
 	}
 	sum := in.TargetInvestmentsPct.Add(in.TargetBondsPct).Add(in.TargetCashPct)
-	if !sum.Equal(decimal.NewFromInt(100)) {
+	if !sum.Equal(money.Hundred) {
 		return fmt.Errorf("target percentages must sum to 100%% (got %s%%)", sum.String())
 	}
 	return nil
@@ -59,12 +59,11 @@ func BuyOnlyRebalance(in RebalanceInput) (RebalanceSplit, error) {
 	if in.NewCash.IsZero() {
 		return RebalanceSplit{}, nil
 	}
-	hundred := decimal.NewFromInt(100)
 	current := [3]decimal.Decimal{in.CurrentInvestments, in.CurrentBonds, in.CurrentCash}
 	weights := [3]decimal.Decimal{
-		in.TargetInvestmentsPct.Div(hundred),
-		in.TargetBondsPct.Div(hundred),
-		in.TargetCashPct.Div(hundred),
+		in.TargetInvestmentsPct.Div(money.Hundred),
+		in.TargetBondsPct.Div(money.Hundred),
+		in.TargetCashPct.Div(money.Hundred),
 	}
 	totalCurrent := current[0].Add(current[1]).Add(current[2])
 	total := totalCurrent.Add(in.NewCash)
@@ -80,7 +79,7 @@ func BuyOnlyRebalance(in RebalanceInput) (RebalanceSplit, error) {
 	active := [3]bool{true, true, true}
 	for {
 		freeCount := 0
-		sumFixed := decimal.Zero
+		sumFixed := money.Zero
 		for i := 0; i < 3; i++ {
 			if active[i] {
 				freeCount++
@@ -91,13 +90,13 @@ func BuyOnlyRebalance(in RebalanceInput) (RebalanceSplit, error) {
 		if freeCount == 0 {
 			break
 		}
-		sumFreeWeights := decimal.Zero
+		sumFreeWeights := money.Zero
 		for i := 0; i < 3; i++ {
 			if active[i] {
 				sumFreeWeights = sumFreeWeights.Add(weights[i])
 			}
 		}
-		mu := decimal.NewFromInt(1).Sub(sumFixed).Sub(sumFreeWeights).Div(decimal.NewFromInt(int64(freeCount)))
+		mu := money.One.Sub(sumFixed).Sub(sumFreeWeights).Div(decimal.NewFromInt(int64(freeCount)))
 		newCapped := false
 		for i := 0; i < 3; i++ {
 			if active[i] && lower[i].GreaterThan(weights[i].Add(mu)) {
@@ -114,7 +113,7 @@ func BuyOnlyRebalance(in RebalanceInput) (RebalanceSplit, error) {
 			}
 			for i := 0; i < 3; i++ {
 				if out[i].IsNegative() {
-					out[i] = decimal.Zero
+					out[i] = money.Zero
 				}
 			}
 			precision := int32(2)
@@ -124,7 +123,7 @@ func BuyOnlyRebalance(in RebalanceInput) (RebalanceSplit, error) {
 			for i := 0; i < 3; i++ {
 				out[i] = money.RoundHalfUp(out[i], precision)
 				if out[i].IsNegative() {
-					out[i] = decimal.Zero
+					out[i] = money.Zero
 				}
 			}
 			residual := in.NewCash.Sub(out[0].Add(out[1]).Add(out[2]))

@@ -6,7 +6,6 @@ import (
 	"github.com/shopspring/decimal"
 )
 
-// mutableLot is an open FIFO lot (Python _MutableLot).
 type mutableLot struct {
 	txID              int64
 	accountID         int64
@@ -20,14 +19,6 @@ type mutableLot struct {
 	nativeCurrency    string
 }
 
-// ledgerAccumulator accumulates FIFO state for one (account, instrument).
-// openQty/openCost are maintained incrementally (BUY adds qty and
-// qty*unitCost, SELL subtracts consumed qty/cost, splits adjust by the
-// exact lot recomputation delta) so performance-series snapshots sum
-// ledger keys instead of re-walking every open lot on every date. The
-// aggregates are exactly Σ remainingQuantity and Σ remaining*unitCost
-// over lots: decimal mul/add are exact, and the only inexact op (split
-// unit-cost division) is mirrored via the per-lot delta on splits.
 type ledgerAccumulator struct {
 	lots            []*mutableLot
 	openQty         decimal.Decimal
@@ -49,18 +40,13 @@ type ledgerKey struct {
 	instrumentID int64
 }
 
-// ledgerBook owns all ledgers plus chronological split application state.
 type ledgerBook struct {
 	ledgers   map[ledgerKey]*ledgerAccumulator
 	fx        *fxConverter
 	reporting ReportingCurrency
 	splits    map[int64][]splitEvent
-	applied   map[int64]int // next split index per instrument
+	applied   map[int64]int
 
-	// Account-level (no instrument) signed cashflows in reporting
-	// currency: ADJUSTMENT is realized gain/loss, INTEREST is income.
-	// They have no position row, so report.go folds them into the
-	// summary totals directly.
 	accountAdjustments decimal.Decimal
 	accountInterest    decimal.Decimal
 }
@@ -75,8 +61,6 @@ func newLedgerBook(fx *fxConverter, reporting ReportingCurrency, splits map[int6
 	}
 }
 
-// applySplitsUpTo applies pending splits for one instrument with
-// split_date <= upTo to lots acquired before each split date.
 func (b *ledgerBook) applySplitsUpTo(instrumentID int64, upTo time.Time) {
 	events := b.splits[instrumentID]
 	idx := b.applied[instrumentID]
@@ -105,7 +89,6 @@ func (b *ledgerBook) applySplitsUpTo(instrumentID int64, upTo time.Time) {
 	b.applied[instrumentID] = idx
 }
 
-// applySplitsUpToAll applies pending splits for every instrument.
 func (b *ledgerBook) applySplitsUpToAll(upTo time.Time) {
 	for instID := range b.splits {
 		b.applySplitsUpTo(instID, upTo)
@@ -145,11 +128,6 @@ func standaloneFeeNative(tx txRow) decimal.Decimal {
 	return tx.netAmount.Abs()
 }
 
-// signedCashNative is the signed brokerage-cash delta of a cash
-// operation whose direction carries meaning (ADJUSTMENT, INTEREST):
-// net amount when present (XTB stores net == gross == amount for
-// these rows, and net_worth's cash delta for ADJUSTMENT is exactly
-// net), otherwise the signed gross amount.
 func signedCashNative(tx txRow) decimal.Decimal {
 	if !tx.netAmount.IsZero() {
 		return tx.netAmount
@@ -167,12 +145,6 @@ func standaloneTaxNative(tx txRow) decimal.Decimal {
 	return tx.netAmount.Abs()
 }
 
-// applyTransaction applies one transaction to the FIFO ledger, returning
-// (externalCashFlow, accountLevelFee) in reporting currency: external
-// cash flow > 0 for capital added (buys, standalone fees), < 0 for capital
-// returned (sells, net dividends, interest, positive adjustments).
-// Mirrors _apply_transaction, with the pin-41v4 correction that
-// ADJUSTMENT/INTEREST (and nil-instrument TAX) are no longer ignored.
 func (b *ledgerBook) applyTransaction(tx txRow) (decimal.Decimal, decimal.Decimal) {
 	conv := func(amt decimal.Decimal) decimal.Decimal {
 		return b.fx.convert(amt, tx.currency, string(b.reporting), tx.tradeDate, tx.fxRate)
@@ -184,10 +156,6 @@ func (b *ledgerBook) applyTransaction(tx txRow) (decimal.Decimal, decimal.Decima
 			feeRep := conv(standaloneFeeNative(tx))
 			return feeRep, feeRep
 		case "TAX":
-			// Account-level tax drag, symmetric with instrument-linked
-			// TAX and with nil-instrument FEE above: positive external
-			// cash flow, reported via the unassigned-fee channel so it
-			// reduces total return.
 			taxRep := conv(standaloneTaxNative(tx))
 			return taxRep, taxRep
 		case "ADJUSTMENT":
@@ -202,7 +170,6 @@ func (b *ledgerBook) applyTransaction(tx txRow) (decimal.Decimal, decimal.Decima
 		return decZero, decZero
 	}
 
-	// Chronological split adjustment for lots held before this transaction.
 	b.applySplitsUpTo(*tx.instrumentID, tx.tradeDate)
 
 	key := ledgerKey{accountID: tx.accountID, instrumentID: *tx.instrumentID}
@@ -301,22 +268,11 @@ func (b *ledgerBook) applyTransaction(tx txRow) (decimal.Decimal, decimal.Decima
 		return taxRep, decZero
 
 	case "ADJUSTMENT":
-		// Signed realized cash: a positive adjustment (e.g. XTB CFD
-		// close-trade profit, cashback, refund) is cash returned to
-		// the investor, like a dividend (negative external cash
-		// flow); a negative adjustment (CFD close-trade loss,
-		// credit-out) is cash paid out, like a fee (positive
-		// external cash flow). Returning 0 here (the old behaviour)
-		// left the offsetting FEE unopposed in TWR and produced a
-		// spurious one-day crash (pin-41v4).
 		adjRep := conv(signedCashNative(tx))
 		acc.realizedGain = acc.realizedGain.Add(adjRep)
 		return adjRep.Neg(), decZero
 
 	case "INTEREST":
-		// Interest received is investment income, like a dividend:
-		// negative external cash flow so it boosts the TWR numerator.
-		// A negative interest row (reversal) symmetrically drags.
 		intRep := conv(signedCashNative(tx))
 		acc.interestNet = acc.interestNet.Add(intRep)
 		return intRep.Neg(), decZero

@@ -107,7 +107,6 @@ func TestADR7Example2EDO0334(t *testing.T) {
 		eq(t, "exempt early_net", ex.EarlyRedemptionNetValueMinor, int64(969_920))
 		eq(t, "tax saved", ex.EarlyRedemptionNetValueMinor-std.EarlyRedemptionNetValueMinor, int64(32_285))
 	}
-	// OKI is taxed like STANDARD.
 	oki := bonds.ValuateBondLot(mk(bonds.TaxOKI, 10_000), valDate, cpiMap, nil)
 	eq(t, "OKI belka", oki.BelkaTaxMinor, int64(32_285))
 
@@ -162,13 +161,12 @@ func TestOTSEmpiricalISDA(t *testing.T) {
 		val := bonds.ValuateBondLot(lot, matDate, nil, nil)
 		eq(t, c.code+" gross", val.GrossValueMinor, c.want)
 	}
-	// Cross-year OTS spanning leap boundary: 2024-11-15 +3M -> days split 2024 leap / 2025 common.
 	lot := bonds.BondLot{
 		EmissionCode: "OTSX", SeriesType: bonds.SeriesOTS, PurchaseDate: d("2024-11-15"),
 		Quantity: 1, FirstPeriodRateBps: 300,
 	}
 	val := bonds.ValuateBondLot(lot, d("2025-02-15"), nil, nil)
-	eq(t, "cross-year gross", val.GrossValueMinor, int64(10_076)) // 47/366 + 45/365 -> 75.51 -> 76
+	eq(t, "cross-year gross", val.GrossValueMinor, int64(10_076))
 	eq(t, "cross-year matured", val.IsMatured, true)
 }
 
@@ -332,7 +330,6 @@ func TestMarchStartEDOPreliminaryJanuaryRates(t *testing.T) {
 }
 
 func TestManualJanuaryOverrideVerbatimVsGUSPrelim(t *testing.T) {
-	// Manual 2025-01 carries revised 490 (not prelim 530) -> Y2 rate 490+150=640.
 	lot := bonds.BondLot{
 		EmissionCode: "EDO0334", SeriesType: bonds.SeriesEDO, PurchaseDate: d("2024-03-08"),
 		Quantity: 25, FirstPeriodRateBps: 680, MarginBps: 150, EarlyRedemptionFeeMinor: 200,
@@ -348,7 +345,7 @@ func TestManualJanuaryOverrideVerbatimVsGUSPrelim(t *testing.T) {
 func TestBelkaRoundingCeilingAndExempt(t *testing.T) {
 	eq(t, "ceil 7.125 -> 713 minor? base 3750*19%", bonds.ComputeBelkaTaxMinor(3750, bonds.TaxStandard), int64(713))
 	eq(t, "exact", bonds.ComputeBelkaTaxMinor(100, bonds.TaxStandard), int64(19))
-	eq(t, "ceil fraction", bonds.ComputeBelkaTaxMinor(101, bonds.TaxStandard), int64(20)) // 19.19 -> 20
+	eq(t, "ceil fraction", bonds.ComputeBelkaTaxMinor(101, bonds.TaxStandard), int64(20))
 	eq(t, "ike", bonds.ComputeBelkaTaxMinor(3750, bonds.TaxIKE), int64(0))
 	eq(t, "ikze", bonds.ComputeBelkaTaxMinor(3750, bonds.TaxIKZE), int64(0))
 	eq(t, "zero base", bonds.ComputeBelkaTaxMinor(0, bonds.TaxStandard), int64(0))
@@ -374,9 +371,6 @@ func TestValuationBeforePurchaseAndFullyRedeemed(t *testing.T) {
 	}
 }
 
-// TestBondLotEvaluatorMatchesFullValuation pins the light evaluator to the
-// full grosz-exact valuation (IncludeMaturityProjection=false) across series
-// types, wrappers, redemptions, missing CPI, and boundary dates.
 func TestBondLotEvaluatorMatchesFullValuation(t *testing.T) {
 	cpi := map[string]int64{
 		"2024-01": 390, "2024-07": 420, "2025-01": 530, "2025-07": 450,
@@ -419,7 +413,6 @@ func TestBondLotEvaluatorMatchesFullValuation(t *testing.T) {
 			}
 		}
 	}
-	// Missing CPI: no rows at all -> EDO freezes at period 2 start.
 	lot := lots[0]
 	ev := bonds.NewBondLotEvaluator(lot, bonds.ValuateOptions{IncludeMaturityProjection: false})
 	for _, ds := range []string{"2024-03-15", "2025-03-14", "2025-03-15", "2025-03-16", "2026-01-01", "2034-03-15"} {

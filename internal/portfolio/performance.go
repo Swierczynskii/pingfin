@@ -10,10 +10,9 @@ import (
 	"github.com/shopspring/decimal"
 
 	"pingfin/internal/db/sqlcdb"
+	"pingfin/internal/timeutil"
 )
 
-// rateFromFloat formats a float rate exactly like Python f"{rate:.6f}"
-// then quantizes to 6 places half-up (no-op after formatting).
 func rateFromFloat(rate float64) decimal.Decimal {
 	d, err := decimal.NewFromString(strconv.FormatFloat(rate, 'f', 6, 64))
 	if err != nil {
@@ -22,10 +21,31 @@ func rateFromFloat(rate float64) decimal.Decimal {
 	return quantizeRate(d)
 }
 
-// CalculateXIRR calculates annualized XIRR (ACT/365) via Newton-Raphson
-// with bisection fallback, mirroring calculate_xirr. Returns nil when
-// undefined or non-convergent. maxIterations <= 0 uses the Python
-// defaults (100 iterations, 1e-9 tolerance).
+func chainTWRStep(cumulative, priorValue, endValue, cashFlow decimal.Decimal) (decimal.Decimal, bool) {
+	if priorValue.GreaterThan(decZero) {
+		preCfVal := endValue.Sub(cashFlow)
+		if preCfVal.GreaterThanOrEqual(decZero) {
+			return cumulative.Mul(preCfVal.Div(priorValue)), true
+		}
+		return cumulative, false
+	}
+	if cashFlow.GreaterThan(decZero) && endValue.GreaterThan(decZero) {
+		return cumulative.Mul(endValue.Div(cashFlow)), true
+	}
+	return cumulative, false
+}
+
+func cagrFromTWR(twr decimal.Decimal, firstDate, lastDate time.Time) *decimal.Decimal {
+	if timeutil.DaysBetween(firstDate, lastDate) <= 0 {
+		return nil
+	}
+	growth := decOne.Add(twr)
+	if !growth.GreaterThan(decZero) {
+		return nil
+	}
+	return CalculateCAGR(decOne, growth, firstDate, lastDate)
+}
+
 func CalculateXIRR(cashFlows []CashFlow, maxIterations int, tolerance float64) *decimal.Decimal {
 	if maxIterations <= 0 {
 		maxIterations = 100
@@ -79,11 +99,11 @@ func CalculateXIRR(cashFlows []CashFlow, maxIterations int, tolerance float64) *
 		return nil
 	}
 	d0 := cleaned[0].date
-	if days := int(cleaned[len(cleaned)-1].date.Sub(d0).Hours() / 24); days <= 0 {
+	if timeutil.DaysBetween(d0, cleaned[len(cleaned)-1].date) <= 0 {
 		return nil
 	}
 	for i := range cleaned {
-		cleaned[i].years = float64(int(cleaned[i].date.Sub(d0).Hours()/24)) / 365.0
+		cleaned[i].years = float64(timeutil.DaysBetween(d0, cleaned[i].date)) / 365.0
 	}
 
 	npv := func(rate float64) float64 {
@@ -111,7 +131,6 @@ func CalculateXIRR(cashFlows []CashFlow, maxIterations int, tolerance float64) *
 		return total
 	}
 
-	// 1. Newton-Raphson from a sensible initial guess.
 	rate := 0.1
 	for range maxIterations {
 		val := npv(rate)
@@ -137,7 +156,6 @@ func CalculateXIRR(cashFlows []CashFlow, maxIterations int, tolerance float64) *
 		rate = nextRate
 	}
 
-	// 2. Bisection fallback across progressive brackets.
 	grid := []float64{-0.9999, -0.99, -0.9, -0.75, -0.5, -0.25, -0.1, 0.0, 0.05, 0.1, 0.2, 0.5, 1.0, 2.0, 5.0, 10.0, 50.0, 200.0}
 	var bracket [2]float64
 	found := false
@@ -182,9 +200,8 @@ func CalculateXIRR(cashFlows []CashFlow, maxIterations int, tolerance float64) *
 	return &r
 }
 
-// CalculateCAGR calculates compound annual growth rate (ACT/365).
 func CalculateCAGR(startValue, endValue decimal.Decimal, startDate, endDate time.Time) *decimal.Decimal {
-	days := int(dateOnly(endDate).Sub(dateOnly(startDate)).Hours() / 24)
+	days := timeutil.DaysBetween(dateOnly(startDate), dateOnly(endDate))
 	if days <= 0 || startValue.LessThanOrEqual(decZero) || endValue.LessThanOrEqual(decZero) {
 		return nil
 	}
@@ -200,9 +217,6 @@ func CalculateCAGR(startValue, endValue decimal.Decimal, startDate, endDate time
 	return &r
 }
 
-// CalculateTWR calculates cumulative time-weighted return as a decimal
-// fraction, chaining sub-period growth factors (end-of-day cash flow
-// convention). Mirrors calculate_twr.
 func CalculateTWR(periods []TwrPeriod) *decimal.Decimal {
 	if len(periods) == 0 {
 		return nil
@@ -215,23 +229,12 @@ func CalculateTWR(periods []TwrPeriod) *decimal.Decimal {
 	priorValue := decZero
 	hasActive := false
 	for _, period := range ordered {
-		endVal := period.EndingValue
-		cf := period.NetCashFlow
-		if priorValue.GreaterThan(decZero) {
-			preCfVal := endVal.Sub(cf)
-			if preCfVal.GreaterThanOrEqual(decZero) {
-				cumulative = cumulative.Mul(preCfVal.Div(priorValue))
-				hasActive = true
-			}
-		} else if cf.GreaterThan(decZero) && endVal.GreaterThan(decZero) {
-			// Only chain an initial deployment when holdings exist
-			// after the cash flow; a standalone outflow on a
-			// zero-holdings day (endVal == 0) must not zero cumulative
-			// TWR permanently (pin-m5j4).
-			cumulative = cumulative.Mul(endVal.Div(cf))
+		var stepped bool
+		cumulative, stepped = chainTWRStep(cumulative, priorValue, period.EndingValue, period.NetCashFlow)
+		if stepped {
 			hasActive = true
 		}
-		priorValue = endVal
+		priorValue = period.EndingValue
 	}
 	if !hasActive {
 		return nil
@@ -240,10 +243,6 @@ func CalculateTWR(periods []TwrPeriod) *decimal.Decimal {
 	return &r
 }
 
-// GetPerformanceSeries computes the dated portfolio valuation, cost
-// basis, and cumulative TWR (%) series. Mirrors get_performance_series.
-// Series points come from the same single-replay engine as
-// ComputeReport (see replayLedger in shared.go).
 func GetPerformanceSeries(ctx context.Context, q *sqlcdb.Queries, opts ReportOptions) ([]PerformancePoint, error) {
 	now := resolveNow(opts.Now)
 	asOf := normalizeAsOfAt(opts.AsOfDate, now)

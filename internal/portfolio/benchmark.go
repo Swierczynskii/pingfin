@@ -14,6 +14,8 @@ import (
 	"github.com/shopspring/decimal"
 
 	"pingfin/internal/db/sqlcdb"
+	"pingfin/internal/money"
+	"pingfin/internal/timeutil"
 )
 
 const (
@@ -98,8 +100,8 @@ func ComputeBenchmarkSeries(ctx context.Context, q *sqlcdb.Queries, dates []time
 		return []BenchmarkPoint{}, "", nil
 	}
 
-	startStr := normalizedDates[0].Format("2006-01-02")
-	endStr := normalizedDates[len(normalizedDates)-1].Format("2006-01-02")
+	startStr := timeutil.FormatISODate(normalizedDates[0])
+	endStr := timeutil.FormatISODate(normalizedDates[len(normalizedDates)-1])
 
 	var seed *benchmarkPricePoint
 	seedRow, err := q.GetLatestMarketPriceAsOfForInstrument(ctx, sqlcdb.GetLatestMarketPriceAsOfForInstrumentParams{
@@ -107,13 +109,13 @@ func ComputeBenchmarkSeries(ctx context.Context, q *sqlcdb.Queries, dates []time
 		PriceDate:    startStr,
 	})
 	if err == nil {
-		sd, parseErr := time.Parse("2006-01-02", seedRow.PriceDate)
+		sd, parseErr := timeutil.ParseISODate(seedRow.PriceDate)
 		if parseErr != nil {
 			return nil, "", parseErr
 		}
 		seed = &benchmarkPricePoint{
-			Date:  dateOnly(sd),
-			Price: decimal.NewFromInt(seedRow.PriceMicros).Div(decimal.NewFromInt(1_000_000)),
+			Date:  sd,
+			Price: money.ScaledIntToDecimal(seedRow.PriceMicros, money.ScaleMicros),
 		}
 	} else if !errors.Is(err, sql.ErrNoRows) {
 		return nil, "", err
@@ -129,13 +131,13 @@ func ComputeBenchmarkSeries(ctx context.Context, q *sqlcdb.Queries, dates []time
 	}
 	prices := make([]benchmarkPricePoint, 0, len(rangeRows))
 	for _, row := range rangeRows {
-		pd, parseErr := time.Parse("2006-01-02", row.PriceDate)
+		pd, parseErr := timeutil.ParseISODate(row.PriceDate)
 		if parseErr != nil {
 			return nil, "", parseErr
 		}
 		prices = append(prices, benchmarkPricePoint{
-			Date:  dateOnly(pd),
-			Price: decimal.NewFromInt(row.PriceMicros).Div(decimal.NewFromInt(1_000_000)),
+			Date:  pd,
+			Price: money.ScaledIntToDecimal(row.PriceMicros, money.ScaleMicros),
 		})
 	}
 
@@ -270,7 +272,7 @@ func AlignCPIBenchmarkSeries(dates []time.Time, entries []cpiRateEntry) []Benchm
 			continue
 		}
 
-		days := curDate.Sub(prevDate).Hours() / 24.0
+		days := float64(timeutil.DaysBetween(prevDate, curDate))
 		if days > 0 {
 			annualRate := float64(activeBps) / 10000.0
 			base := 1.0 + annualRate

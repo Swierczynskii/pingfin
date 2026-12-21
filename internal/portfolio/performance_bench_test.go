@@ -22,7 +22,6 @@ func benchPerformanceFixture() ([]txRow, map[int64]priceHistory, *fxConverter, t
 	history := map[int64]priceHistory{}
 	for inst := int64(1); inst <= 5; inst++ {
 		id := inst
-		// Monthly buys over the year.
 		for m := 0; m < 12; m++ {
 			day := start.AddDate(0, m, 0)
 			qty := decimal.NewFromInt(10)
@@ -40,7 +39,6 @@ func benchPerformanceFixture() ([]txRow, map[int64]priceHistory, *fxConverter, t
 				currency:     "PLN",
 			})
 		}
-		// Daily prices for the year.
 		h := priceHistory{}
 		for day := start; !day.After(asOf); day = day.AddDate(0, 0, 1) {
 			h.dates = append(h.dates, day)
@@ -48,7 +46,6 @@ func benchPerformanceFixture() ([]txRow, map[int64]priceHistory, *fxConverter, t
 		}
 		history[inst] = h
 	}
-	// One sell to exercise lot consumption.
 	sellInst := int64(1)
 	txs = append(txs, txRow{
 		id: 9999, accountID: 1, accountName: "Bench", taxWrapper: "STANDARD",
@@ -60,11 +57,6 @@ func benchPerformanceFixture() ([]txRow, map[int64]priceHistory, *fxConverter, t
 	return txs, history, fx, asOf
 }
 
-// BenchmarkBuildPerformanceSeries benchmarks the performance-series
-// path. Since pin-nmfr, the series is built inside replayLedger with
-// running qty/cost aggregates (the old standalone
-// buildPerformanceSeries double-replay was deleted), so the benchmark
-// targets that shared replay directly.
 func BenchmarkBuildPerformanceSeries(b *testing.B) {
 	txs, history, fx, asOf := benchPerformanceFixture()
 	d := &reportData{fx: fx, txs: txs, splits: map[int64][]splitEvent{}, priceHistory: history}

@@ -11,20 +11,13 @@ import (
 	"pingfin/internal/db/sqlcdb"
 )
 
-// reportData is the shared, once-per-request bulk load behind
-// ComputeReport, GetPerformanceSeries, and the net-worth snapshot /
-// history: accounts (active map + all rows), instruments, FX rates,
-// latest effective prices, (filtered) transactions, and splits are
-// each queried exactly once and handed to pure compute helpers. Price
-// history (the large effective-price series) loads lazily, only when
-// a performance series is actually built.
 type reportData struct {
-	accounts     map[int64]accountRow // active accounts only
+	accounts     map[int64]accountRow
 	allAccounts  []sqlcdb.Account
 	instruments  map[int64]instrumentRow
 	fx           *fxConverter
 	latestPrices map[int64]EffectivePriceRecord
-	txs          []txRow // filtered by the load options
+	txs          []txRow
 	splits       map[int64][]splitEvent
 	asOf         time.Time
 	now          time.Time
@@ -98,13 +91,6 @@ func (d *reportData) ensurePriceHistory(ctx context.Context, q *sqlcdb.Queries, 
 	return nil
 }
 
-// replayLedger runs the FIFO ledger exactly once over d.txs. When
-// includePerformance is set it snapshots the portfolio value/cost/TWR
-// on every transaction and price-history date (using the accumulators'
-// running open qty/cost aggregates rather than re-summing lots), and
-// returns the final book plus the XIRR cash flows collected en route.
-// With performance disabled it is a plain all-transactions replay
-// identical to the historical ComputeReport loop.
 func replayLedger(d *reportData, currency ReportingCurrency, asOf time.Time, includePerformance bool) (*ledgerBook, []CashFlow, decimal.Decimal, []PerformancePoint) {
 	book := newLedgerBook(d.fx, currency, d.splits)
 	xirrCashFlows := make([]CashFlow, 0, len(d.txs))
@@ -112,7 +98,6 @@ func replayLedger(d *reportData, currency ReportingCurrency, asOf time.Time, inc
 	apply := func(tx txRow) {
 		extCF, acctFee := book.applyTransaction(tx)
 		if !extCF.IsZero() {
-			// XIRR sign convention: investor outflow is negative.
 			xirrCashFlows = append(xirrCashFlows, CashFlow{Date: tx.tradeDate, Amount: extCF.Neg()})
 		}
 		unassignedFees = unassignedFees.Add(acctFee)
@@ -130,10 +115,6 @@ func replayLedger(d *reportData, currency ReportingCurrency, asOf time.Time, inc
 	}
 
 	firstDate := d.txs[0].tradeDate
-	// loadTransactions returns txs sorted by tradeDate, so the grouped
-	// replay below consumes them with a walking index instead of cloning
-	// every txRow into per-date buckets. The map path remains as a
-	// fallback for any unsorted caller-constructed data.
 	txsSorted := true
 	for i := 1; i < len(d.txs); i++ {
 		if d.txs[i].tradeDate.Before(d.txs[i-1].tradeDate) {
@@ -192,8 +173,6 @@ func replayLedger(d *reportData, currency ReportingCurrency, asOf time.Time, inc
 				applyDayTx(tx)
 			}
 		}
-		// Splits effective on/before today adjust lots held at today's
-		// valuation even on dates with no transactions.
 		book.applySplitsUpToAll(curDate)
 
 		totalValue := decZero
@@ -211,27 +190,7 @@ func replayLedger(d *reportData, currency ReportingCurrency, asOf time.Time, inc
 			}
 		}
 
-		if priorValue.GreaterThan(decZero) {
-			preCfVal := totalValue.Sub(dailyCF)
-			// Guard: a standalone cash outflow larger than the
-			// remaining holdings (e.g. a CFD loss settled after the
-			// position is gone, pin-41v4) would make preCfVal
-			// negative and flip the growth factor's sign. Skip the
-			// period instead; the loss beyond current holdings is
-			// dropped from TWR (it still hits XIRR/total return).
-			if preCfVal.GreaterThanOrEqual(decZero) {
-				cumulativeTWR = cumulativeTWR.Mul(preCfVal.Div(priorValue))
-			}
-		} else if dailyCF.GreaterThan(decZero) && totalValue.GreaterThan(decZero) {
-			// Initial capital deployment into holdings: only chain a
-			// sub-period when holdings actually exist after the cash
-			// flow. Standalone fees, taxes, or negative adjustments on
-			// a zero-holdings day (priorValue == 0, totalValue == 0)
-			// must not multiply cumulativeTWR by 0 / dailyCF = 0
-			// (pin-m5j4).
-			cumulativeTWR = cumulativeTWR.Mul(totalValue.Div(dailyCF))
-		}
-
+		cumulativeTWR, _ = chainTWRStep(cumulativeTWR, priorValue, totalValue, dailyCF)
 		priorValue = totalValue
 		twrPct := quantizePct(cumulativeTWR.Sub(decOne).Mul(decHundred))
 		points = append(points, PerformancePoint{

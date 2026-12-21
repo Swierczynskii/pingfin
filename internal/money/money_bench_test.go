@@ -33,9 +33,6 @@ func BenchmarkScaledIntToDecimal(b *testing.B) {
 	}
 }
 
-// TestScaledIntToDecimalParity pins the fast-path against the original
-// 28-digit Div implementation for every power-of-ten scale (and a few
-// non-powers, which must fall back to Div unchanged).
 func TestScaledIntToDecimalParity(t *testing.T) {
 	t.Parallel()
 	values := []int64{0, 1, -1, 7, -7, 100, 490, 9999, 123456, -123456, 150_000_000, 9_999_999_999, -9_999_999_999}

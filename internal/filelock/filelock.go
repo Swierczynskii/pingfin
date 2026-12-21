@@ -8,6 +8,19 @@ import (
 	"syscall"
 )
 
+type AlreadyRunningError struct {
+	LockPath string
+}
+
+func (e *AlreadyRunningError) Error() string {
+	return fmt.Sprintf("Another ETL run is already in progress (lock held: %s)", e.LockPath)
+}
+
+func IsAlreadyRunning(err error) bool {
+	var target *AlreadyRunningError
+	return errors.As(err, &target)
+}
+
 type Lock struct {
 	Path string
 	file *os.File

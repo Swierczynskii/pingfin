@@ -22,7 +22,6 @@ func BenchmarkBondLotEvaluator(b *testing.B) {
 	b.ReportAllocs()
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
-		// Fresh valuations across the first (in-progress) years.
 		for m := 0; m < 12; m++ {
 			benchBondSink = ev.Valuate(d("2025-06-15").AddDate(0, m, 0))
 		}

@@ -15,7 +15,6 @@ func nwDec(s string) decimal.Decimal {
 	return d
 }
 
-// Port of test_treemap_other_bucket_stays_last_even_when_tail_sum_exceeds_top_holdings.
 func TestTreemapOtherBucketStaysLast(t *testing.T) {
 	raw := make([]rawTreemapItem, 0, 14)
 	for i := 1; i <= 14; i++ {
@@ -45,7 +44,6 @@ func TestTreemapOtherBucketStaysLast(t *testing.T) {
 	if len(slices) == 0 || slices[len(slices)-1].ID != "treemap-other" {
 		t.Fatalf("donut last = %+v", slices[len(slices)-1])
 	}
-	// Geometry fills 100x100 (in normalized coords, area sum ~10000).
 	total := 0.0
 	for _, tile := range tiles {
 		total += tile.Width * tile.Height
@@ -58,8 +56,6 @@ func TestTreemapOtherBucketStaysLast(t *testing.T) {
 	}
 }
 
-// Port of the single-holding donut case in
-// test_donut_slices_match_treemap_and_handle_single_holding.
 func TestDonutSingleHoldingFullRing(t *testing.T) {
 	raw := []rawTreemapItem{{
 		id: "inv-1", label: "VWCE", subtitle: "Vanguard FTSE All-World",
@@ -87,7 +83,6 @@ func TestDonutSingleHoldingFullRing(t *testing.T) {
 	}
 }
 
-// Port of test_aspect_ratio_aware_treemap_preserves_area_and_visual_proportion (core assertions).
 func TestTreemapAspectRatioPreservesArea(t *testing.T) {
 	weights := []struct {
 		label string

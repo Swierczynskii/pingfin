@@ -44,7 +44,6 @@ func TestScaledConversions(t *testing.T) {
 
 func TestDivisionPrecision28(t *testing.T) {
 	t.Parallel()
-	// 1/3 at precision 28 must carry 28 fractional digits.
 	got := decimal.NewFromInt(1).Div(decimal.NewFromInt(3))
 	if len(got.String()) < 29 {
 		t.Fatalf("expected ~28-digit division result, got %q", got.String())

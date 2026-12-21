@@ -102,7 +102,6 @@ func TestGoldenBondsExactGrosz(t *testing.T) {
 		t.Fatal("no golden cases")
 	}
 
-	// cpi_map_effective must be reproducible from raw rows via BuildBondCPIMap.
 	rows := make([]bonds.CPIMonthlyRow, 0, len(gf.CPIMonthlyRows))
 	for _, r := range gf.CPIMonthlyRows {
 		rows = append(rows, bonds.CPIMonthlyRow{YearMonth: r.YearMonth, YoyBps: r.YoyBps, Notes: r.Notes})
@@ -160,7 +159,6 @@ func TestGoldenBondsExactGrosz(t *testing.T) {
 			}
 			got := normalizeDates(toMap(t, gotRaw)).(map[string]any)
 			if !reflect.DeepEqual(got, want) {
-				// Report differing top-level keys concisely.
 				keys := map[string]bool{}
 				for k := range got {
 					keys[k] = true

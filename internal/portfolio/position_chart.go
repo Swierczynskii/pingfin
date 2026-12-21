@@ -8,6 +8,7 @@ import (
 
 	"pingfin/internal/db/sqlcdb"
 	"pingfin/internal/money"
+	"pingfin/internal/timeutil"
 )
 
 type PositionPricePoint struct {
@@ -70,7 +71,7 @@ func GetPositionChartData(ctx context.Context, q *sqlcdb.Queries, instrumentID i
 	}
 	instSplits := splits[instrumentID]
 
-	fromDate := time.Date(1900, 1, 1, 0, 0, 0, 0, time.UTC)
+	fromDate := timeutil.Date(1900, time.January, 1)
 	historyMap, _, err := loadPriceHistoryWithLatest(ctx, q, []int64{instrumentID}, fromDate, asOf, now)
 	if err != nil {
 		return nil, err

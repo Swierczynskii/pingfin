@@ -18,8 +18,6 @@ import (
 	"pingfin/internal/portfolio"
 )
 
-// --- golden fixture (testdata/golden/net_worth.json) ------------------------
-
 type nwGoldenHistoryPoint struct {
 	Date        string `json:"date"`
 	Total       string `json:"total"`
@@ -144,7 +142,6 @@ func TestGoldenNetWorthParity(t *testing.T) {
 		want := golden.Reports[ccy]
 		opts := portfolio.NetWorthOptions{ReportingCurrency: ccy, AsOfDate: asOf}
 
-		// Raw CPI map (no MF preliminary substitution).
 		rawCPI, err := portfolio.LoadCPIMonthlyMap(ctx, mgr.Queries())
 		if err != nil {
 			t.Fatalf("%s LoadCPIMonthlyMap: %v", ccy, err)
@@ -161,7 +158,6 @@ func TestGoldenNetWorthParity(t *testing.T) {
 			t.Errorf("raw CPI 2025-01 must not be the MF preliminary value %d", bonds.MFPreliminaryJanCPIBps["2025-01"])
 		}
 
-		// History: exact daily values.
 		history, err := portfolio.ComputeNetWorthHistory(ctx, mgr.Queries(), opts)
 		if err != nil {
 			t.Fatalf("%s ComputeNetWorthHistory: %v", ccy, err)
@@ -182,7 +178,6 @@ func TestGoldenNetWorthParity(t *testing.T) {
 			decEq(t, prefix+" cost_basis", gp.CostBasis, wp.CostBasis)
 		}
 
-		// Snapshot.
 		snap, err := portfolio.ComputeNetWorthSnapshot(ctx, mgr.Queries(), opts)
 		if err != nil {
 			t.Fatalf("%s ComputeNetWorthSnapshot: %v", ccy, err)
@@ -362,8 +357,6 @@ func BenchmarkNetWorthGoldenHistoryOnly(b *testing.B) {
 	}
 }
 
-// --- nil / empty DB ---------------------------------------------------------
-
 func sumAllocationValues(slices []portfolio.AllocationSlice) decimal.Decimal {
 	total := decimal.Zero
 	for _, s := range slices {
@@ -468,8 +461,6 @@ func TestNetWorthEmptyDBSnapshot(t *testing.T) {
 		t.Fatalf("empty snapshot = %+v", snap)
 	}
 }
-
-// --- populated DB (port of test_dashboard.py _build_populated_db) -----------
 
 func mustTxNet(t *testing.T, mgr *db.DBManager, in db.TransactionInput) {
 	t.Helper()
@@ -711,7 +702,6 @@ func TestNetWorthDerivedCashMulticurrencyAndManualOverride(t *testing.T) {
 	}
 	decEq(t, "multi cash USD", snapUSD.CashTotal, "1175.00")
 
-	// Manual PLN snapshot overrides derived PLN only; EUR keeps deriving.
 	if _, err := db.CreateCashBalance(ctx, mgr.Queries(), db.CashBalanceInput{AccountID: acc.ID, AsOfDate: "2026-04-18", Currency: "PLN", Balance: dec("2500.00")}); err != nil {
 		t.Fatal(err)
 	}
@@ -719,7 +709,7 @@ func TestNetWorthDerivedCashMulticurrencyAndManualOverride(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// 2500 manual PLN + 700 EUR * 4.50 = 5650.00
+
 	decEq(t, "override cash PLN", snapOverride.CashTotal, "5650.00")
 }
 
@@ -743,14 +733,6 @@ func TestNetWorthBuyOnlyBrokerageNoNegativeCash(t *testing.T) {
 	decEq(t, "buy-only total", snap.TotalNetWorth, "1500.00")
 }
 
-// Whole-portfolio TWR/CAGR (pin-p4ea): deposits/withdrawals on derived
-// brokerage cash are external flows; the buy (cash -> holdings) is
-// internal. The holding gains 2000 (10000 -> 12000) while a mid-period
-// deposit sits in cash; in the final period that 2000 gain accrues on
-// the 12000 total base, so TWR is exactly 2000/12000 = 0.166667 — the
-// deposit/withdrawal themselves contribute a factor of exactly 1.
-// Over the 365-day span CAGR equals TWR, in PLN and (at a flat 4.00
-// FX rate) in USD alike.
 func TestNetWorthWholePortfolioTWRDepositWithdrawal(t *testing.T) {
 	mgr := newTestManager(t)
 	ctx := context.Background()
@@ -784,12 +766,6 @@ func TestNetWorthWholePortfolioTWRDepositWithdrawal(t *testing.T) {
 	decPtrEq(t, "whole CAGR USD", snapUSD.CAGR, "0.166667")
 }
 
-// Manual cash deltas and bond purchase/redemption are external flows
-// (pin-p4ea): cash 9000 -> 12000 mid-period, an OTS lot bought for
-// 1000 and redeemed (pre-maturity, so its net value is the 1000
-// nominal throughout) for 1050. The only return is the 50 payout gain
-// on the 13000 base of the redemption period: TWR = 50/13000 =
-// 0.003846.
 func TestNetWorthWholePortfolioTWRManualCashAndBonds(t *testing.T) {
 	mgr := newTestManager(t)
 	ctx := context.Background()
@@ -828,12 +804,10 @@ func TestNetWorthWholePortfolioTWRManualCashAndBonds(t *testing.T) {
 	decEq(t, "whole total (bonds redeemed)", snap.TotalNetWorth, "12000.00")
 	decEq(t, "whole bonds total", snap.BondsTotal, "0.00")
 	decPtrEq(t, "whole TWR bonds", snap.TWR, "0.003846")
-	// 365-day span: CAGR equals TWR.
+
 	decPtrEq(t, "whole CAGR bonds", snap.CAGR, "0.003846")
 }
 
-// Empty and single-snapshot portfolios degrade gracefully (pin-p4ea):
-// no history -> both nil; one snapshot -> TWR 0, CAGR nil ("—").
 func TestNetWorthWholePortfolioPerformanceDegenerate(t *testing.T) {
 	mgr := newTestManager(t)
 	ctx := context.Background()
@@ -860,12 +834,6 @@ func TestNetWorthWholePortfolioPerformanceDegenerate(t *testing.T) {
 	}
 }
 
-// Bug 1a (pin-p4ea review): a buy-only brokerage account has no
-// derived cash series (its derived cash would go negative and it has
-// no funding transactions), so its BUY must count as an inflow into
-// the investments pillar — otherwise the purchase reads as pure gain
-// on the pre-existing 9000 cash base (~+11.11% fake TWR). Flat price:
-// exact TWR/CAGR 0.
 func TestNetWorthWholePortfolioTWRBuyOnlyBrokerage(t *testing.T) {
 	mgr := newTestManager(t)
 	ctx := context.Background()
@@ -893,14 +861,6 @@ func TestNetWorthWholePortfolioTWRBuyOnlyBrokerage(t *testing.T) {
 	decPtrEq(t, "buy-only CAGR", snap.CAGR, "0.000000")
 }
 
-// Bug 1b (pin-p4ea review): a brokerage account whose cash is a manual
-// cash_balances override gets no derived-cash debit on BUY, so the buy
-// must count as an investments-pillar inflow. The 1000 purchase on a
-// 9000 base must not read as ~+11% gain; only the later 1000 -> 1200
-// price gain counts: TWR = CAGR = +2% over the 365-day span. When the
-// user also lowers the manual snapshot by the buy amount on the same
-// day, the −1000 snapshot delta and +1000 buy flow cancel (same-date
-// bucketing) and only the price gain on the 9000 base remains.
 func TestNetWorthWholePortfolioTWRManualOverrideBrokerage(t *testing.T) {
 	run := func(t *testing.T, loweredSnapshot bool) *portfolio.NetWorthSnapshot {
 		mgr := newTestManager(t)
@@ -940,22 +900,12 @@ func TestNetWorthWholePortfolioTWRManualOverrideBrokerage(t *testing.T) {
 		decEq(t, "lowered total", snap.TotalNetWorth, "9200.00")
 		decEq(t, "lowered cash", snap.CashTotal, "8000.00")
 		decEq(t, "lowered investments", snap.InvestmentsTotal, "1200.00")
-		// Feb period: total unchanged at 9000 (delta −1000 cancels buy
-		// +1000); final gain 200 on the 9000 base => 0.022222.
+
 		decPtrEq(t, "lowered TWR", snap.TWR, "0.022222")
 		decPtrEq(t, "lowered CAGR", snap.CAGR, "0.022222")
 	})
 }
 
-// Bug 2 (pin-p4ea review): bond redemptions with no recorded payout
-// are valued per redeemed quantity on the redemption date. OTS lot:
-// bought 2025-01-01, 10 × 100 PLN, 36.50% rate; matures 2025-04-01
-// (90 days: accrued/bond = 100.00 × 0.365 × 90/365 = 9.00 PLN, Belka
-// 19% = 1.71, net 107.29/bond). Two same-day redemptions (4 + 6) on
-// the maturity date must pay out 10 × 107.29 = 1072.90 in total —
-// maturity interest included, no early-redemption fee, no double
-// count of a shared before/after drop. TWR = 72.90/10000 = 0.007290
-// (old rd−1-vs-rd differencing gave −2000 outflow / +10% TWR here).
 func TestNetWorthWholePortfolioTWRBondRedemptionAtMaturityNoPayout(t *testing.T) {
 	mgr := newTestManager(t)
 	ctx := context.Background()

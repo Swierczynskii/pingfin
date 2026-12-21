@@ -42,7 +42,6 @@ func TestRepoPurchaseRedemptionPeriodRatesCPI(t *testing.T) {
 	eq(t, "purchase price", lot.PurchasePriceMinor, int64(9_990))
 	eq(t, "purchase date", lot.PurchaseDate.Format("2006-01-02"), "2024-10-15")
 
-	// Update
 	updated, err := bonds.UpdateBondPurchase(ctx, q, lotID, bonds.BondPurchaseInput{
 		EmissionCode: "EDO1034", SeriesType: bonds.SeriesEDO, PurchaseDate: d("2024-10-15"),
 		Quantity: 10, PurchasePriceMinor: 10_000, TaxWrapper: bonds.TaxIKE,
@@ -54,7 +53,6 @@ func TestRepoPurchaseRedemptionPeriodRatesCPI(t *testing.T) {
 	lot, _ = bonds.GetBondLot(ctx, q, lotID)
 	eq(t, "wrapper updated", lot.TaxWrapper, bonds.TaxIKE)
 
-	// Redemption validation: before purchase, over-quantity, missing lot.
 	if _, err := bonds.CreateBondRedemption(ctx, q, bonds.BondRedemptionInput{
 		LotID: lotID, RedemptionDate: d("2024-10-01"), RedemptionType: bonds.RedemptionEarly, Quantity: 1,
 	}); err == nil || !strings.Contains(err.Error(), "cannot be earlier") {
@@ -76,7 +74,6 @@ func TestRepoPurchaseRedemptionPeriodRatesCPI(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Second redemption exceeding remaining (10-4=6).
 	if _, err := bonds.CreateBondRedemption(ctx, q, bonds.BondRedemptionInput{
 		LotID: lotID, RedemptionDate: d("2025-07-15"), RedemptionType: bonds.RedemptionEarly, Quantity: 7,
 	}); err == nil {
@@ -90,7 +87,6 @@ func TestRepoPurchaseRedemptionPeriodRatesCPI(t *testing.T) {
 	eq(t, "redemption qty", lots[0].Redemptions[0].Quantity, int64(4))
 	eq(t, "redemption notes trimmed", lots[0].Redemptions[0].Notes, "partial")
 
-	// Period rates
 	if err := bonds.UpsertBondPeriodRate(ctx, q, lotID, 2, 850, " override "); err != nil {
 		t.Fatal(err)
 	}
@@ -106,7 +102,6 @@ func TestRepoPurchaseRedemptionPeriodRatesCPI(t *testing.T) {
 		t.Fatalf("delete rate ok=%v err=%v", ok, err)
 	}
 
-	// Delete redemption returns lot id.
 	backLot, err := bonds.DeleteBondRedemption(ctx, q, redID)
 	if err != nil || backLot == nil || *backLot != lotID {
 		t.Fatalf("delete redemption lot=%v err=%v", backLot, err)
@@ -115,7 +110,6 @@ func TestRepoPurchaseRedemptionPeriodRatesCPI(t *testing.T) {
 		t.Fatalf("delete absent redemption lot=%v err=%v", backLot, err)
 	}
 
-	// CPI: GUS January -> MF preliminary in GetCPIMap; manual preserved.
 	if err := bonds.UpsertCPIMonthly(ctx, q, "2025-01", 490, "GUS DBW (revised)"); err != nil {
 		t.Fatal(err)
 	}
@@ -137,7 +131,6 @@ func TestRepoPurchaseRedemptionPeriodRatesCPI(t *testing.T) {
 		t.Fatalf("delete cpi ok=%v err=%v", ok, err)
 	}
 
-	// Missing lot -> nil, nil.
 	missing, err := bonds.GetBondLot(ctx, q, 424242)
 	if err != nil || missing != nil {
 		t.Fatalf("missing lot = %v err=%v", missing, err)

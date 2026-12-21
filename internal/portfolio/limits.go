@@ -10,6 +10,7 @@ import (
 
 	"pingfin/internal/db/sqlcdb"
 	"pingfin/internal/money"
+	"pingfin/internal/timeutil"
 )
 
 type IKZELimitMode string
@@ -26,7 +27,7 @@ type StatutoryContributionLimits struct {
 }
 
 func limitPLN(minor int64) decimal.Decimal {
-	return money.ScaledIntToDecimal(minor, money.ScaleMinor)
+	return money.MinorToDecimal(minor)
 }
 
 var statutoryContributionLimits = map[int]StatutoryContributionLimits{
@@ -213,7 +214,7 @@ func bondContributionsByWrapper(ctx context.Context, q *sqlcdb.Queries, asOf, ye
 func ComputeContributionLimits(ctx context.Context, q *sqlcdb.Queries, opts LimitOptions) (*ContributionLimits, error) {
 	asOf := normalizeAsOf(opts.AsOfDate)
 	year := asOf.Year()
-	yearStart := dateOnly(time.Date(year, time.January, 1, 0, 0, 0, 0, time.UTC))
+	yearStart := timeutil.Date(year, time.January, 1)
 	mode := normalizeIKZELimitMode(opts.IKZEMode)
 	result := &ContributionLimits{Year: year, IKZEMode: mode}
 	if q == nil {

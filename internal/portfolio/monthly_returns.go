@@ -1,6 +1,7 @@
 package portfolio
 
 import (
+	"slices"
 	"sort"
 
 	"github.com/shopspring/decimal"
@@ -58,9 +59,7 @@ func ComputeMonthlyReturns(series []PerformancePoint) []YearlyReturnsRow {
 		prevIndex = endIndex
 	}
 
-	sort.Slice(years, func(i, j int) bool {
-		return years[i] < years[j]
-	})
+	slices.Sort(years)
 
 	yearStart := decOne
 	for _, y := range years {
