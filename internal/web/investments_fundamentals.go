@@ -13,7 +13,9 @@ import (
 
 	"pingfin/internal/db"
 	"pingfin/internal/db/sqlcdb"
+	"pingfin/internal/money"
 	"pingfin/internal/portfolio"
+	"pingfin/internal/timeutil"
 )
 
 type invFundamentalsView struct {
@@ -54,16 +56,14 @@ func invFormatNullableRatioE4(value sql.NullInt64) string {
 	if !value.Valid {
 		return "—"
 	}
-	ratio := decimal.NewFromInt(value.Int64).Div(decimal.NewFromInt(10000))
-	return ratio.StringFixed(2)
+	return money.ScaledIntToDecimal(value.Int64, money.ScaleBps).StringFixed(2)
 }
 
 func invFormatNullableBps(value sql.NullInt64) string {
 	if !value.Valid {
 		return "—"
 	}
-	pct := decimal.NewFromInt(value.Int64).Div(decimal.NewFromInt(100))
-	return invFormatPctDec(pct, false)
+	return invFormatPctDec(money.ScaledIntToDecimal(value.Int64, money.ScaleMinor), false)
 }
 
 func invFormatNullableMarketCap(value sql.NullInt64, currency sql.NullString, fallback string) string {
@@ -74,16 +74,14 @@ func invFormatNullableMarketCap(value sql.NullInt64, currency sql.NullString, fa
 	if currency.Valid && strings.TrimSpace(currency.String) != "" {
 		ccy = strings.ToUpper(strings.TrimSpace(currency.String))
 	}
-	amount := decimal.NewFromInt(value.Int64).Div(decimal.NewFromInt(100))
-	return invFormatMoneyDec(amount, ccy)
+	return invFormatMoneyDec(money.ScaledIntToDecimal(value.Int64, money.ScaleMinor), ccy)
 }
 
 func invFormatNullablePriceMicros(value sql.NullInt64, currency string) string {
 	if !value.Valid {
 		return "—"
 	}
-	price := decimal.NewFromInt(value.Int64).Div(decimal.NewFromInt(1000000))
-	return invFormatMoneyDec(price, currency)
+	return invFormatMoneyDec(money.ScaledIntToDecimal(value.Int64, money.ScaleMicros), currency)
 }
 
 func invFormatNullableText(value sql.NullString) string {
@@ -98,9 +96,9 @@ func invFormatFetchedDate(raw string) string {
 	if trimmed == "" {
 		return ""
 	}
-	for _, layout := range []string{time.RFC3339Nano, time.RFC3339, "2006-01-02"} {
+	for _, layout := range []string{time.RFC3339Nano, time.RFC3339, timeutil.DateLayout} {
 		if parsed, err := time.Parse(layout, trimmed); err == nil {
-			return parsed.Format("2006-01-02")
+			return parsed.Format(timeutil.DateLayout)
 		}
 	}
 	if len(trimmed) >= 10 {
@@ -112,7 +110,7 @@ func invFormatFetchedDate(raw string) string {
 func invRangeMarkerStyle(price, low, high decimal.Decimal) template.CSS {
 	pct := decimal.NewFromInt(50)
 	if high.GreaterThan(low) {
-		pct = price.Sub(low).Div(high.Sub(low)).Mul(decimal.NewFromInt(100))
+		pct = price.Sub(low).Div(high.Sub(low)).Mul(money.Hundred)
 	}
 	pctFloat, _ := pct.Float64()
 	if pctFloat < 0 {
@@ -154,8 +152,8 @@ func invFundamentalsViewFrom(detail *portfolio.PositionDetail, row sqlcdb.Instru
 	if row.Week52LowMicros.Valid && row.Week52HighMicros.Valid && row.Week52HighMicros.Int64 >= row.Week52LowMicros.Int64 && row.Week52HighMicros.Int64 > 0 {
 		view.HasRangeBar = true
 		if detail.EffectivePrice != nil {
-			low := decimal.NewFromInt(row.Week52LowMicros.Int64).Div(decimal.NewFromInt(1000000))
-			high := decimal.NewFromInt(row.Week52HighMicros.Int64).Div(decimal.NewFromInt(1000000))
+			low := money.ScaledIntToDecimal(row.Week52LowMicros.Int64, money.ScaleMicros)
+			high := money.ScaledIntToDecimal(row.Week52HighMicros.Int64, money.ScaleMicros)
 			view.HasRangeMarker = true
 			view.RangeMarkerStyle = invRangeMarkerStyle(detail.EffectivePrice.Price, low, high)
 			view.CurrentPriceStr = invFormatMoneyDec(detail.EffectivePrice.Price, detail.EffectivePrice.Currency)

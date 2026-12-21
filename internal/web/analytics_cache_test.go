@@ -18,12 +18,9 @@ import (
 
 	"pingfin/internal/db"
 
-	_ "modernc.org/sqlite" // test-only external connection
+	_ "modernc.org/sqlite"
 )
 
-// analyticsSeedServer builds a server over a seeded temp DB (one
-// brokerage account, one BUY, one manual price) with dashboard,
-// investments, and CRUD routes registered.
 type analyticsSeed struct {
 	handler http.Handler
 	server  *Server
@@ -95,19 +92,15 @@ func perfLastValue(t *testing.T, rec *httptest.ResponseRecorder) float64 {
 	return payload.Series[len(payload.Series)-1].Value
 }
 
-// TestAnalyticsCacheInvalidatedByInProcessWrite: a successful CRUD
-// POST through the HTTP layer bumps the write generation, so the
-// next /investments/performance.json recomputes instead of serving
-// the warm entry.
 func TestAnalyticsCacheInvalidatedByInProcessWrite(t *testing.T) {
 	env := newAnalyticsSeedServer(t)
 	const perfURL = "/investments/performance.json?currency=PLN&as_of=2026-06-15"
 
 	before := perfLastValue(t, env.get(perfURL))
-	if before != 1200 { // 10 x 120 manual price
+	if before != 1200 {
 		t.Fatalf("seeded perf value = %v, want 1200", before)
 	}
-	// Warm hit: same value, and the cache now holds a series entry.
+
 	if got := perfLastValue(t, env.get(perfURL)); got != before {
 		t.Fatalf("warm perf value = %v, want %v", got, before)
 	}
@@ -129,14 +122,11 @@ func TestAnalyticsCacheInvalidatedByInProcessWrite(t *testing.T) {
 	assertStatus(t, rec, http.StatusOK, "POST transaction")
 
 	after := perfLastValue(t, env.get(perfURL))
-	if after != 2400 { // 20 x 120
+	if after != 2400 {
 		t.Fatalf("perf value after in-process write = %v, want 2400 (stale cache served)", after)
 	}
 }
 
-// TestAnalyticsCacheInvalidatedByExternalWrite: a write from an
-// independent connection (the ETL-subprocess pattern) changes
-// PRAGMA data_version, so the next request recomputes.
 func TestAnalyticsCacheInvalidatedByExternalWrite(t *testing.T) {
 	env := newAnalyticsSeedServer(t)
 	const perfURL = "/investments/performance.json?currency=PLN&as_of=2026-06-15"
@@ -158,14 +148,11 @@ func TestAnalyticsCacheInvalidatedByExternalWrite(t *testing.T) {
 	}
 
 	after := perfLastValue(t, env.get(perfURL))
-	if after != 2000 { // 10 x 200
+	if after != 2000 {
 		t.Fatalf("perf value after external write = %v, want 2000 (stale cache served)", after)
 	}
 }
 
-// TestAnalyticsCacheInvalidatedBySwap: DBManager.Swap (the restore
-// path) bumps the write generation, so cached dashboard/investments
-// payloads from the pre-restore file are not served afterwards.
 func TestAnalyticsCacheInvalidatedBySwap(t *testing.T) {
 	env := newAnalyticsSeedServer(t)
 	const perfURL = "/investments/performance.json?currency=PLN&as_of=2026-06-15"
@@ -175,7 +162,6 @@ func TestAnalyticsCacheInvalidatedBySwap(t *testing.T) {
 		t.Fatalf("seeded perf value = %v, want 1200", before)
 	}
 
-	// Replacement DB: same schema, manual price 500.00 instead of 120.00.
 	altPath := filepath.Join(t.TempDir(), "alt.db")
 	alt, _, err := db.OpenInitialized(altPath)
 	dashMust(t, err, "OpenInitialized alt")
@@ -219,22 +205,16 @@ func TestAnalyticsCacheInvalidatedBySwap(t *testing.T) {
 	}
 
 	after := perfLastValue(t, env.get(perfURL))
-	if after != 5000 { // 10 x 500 (restored file, not the cached 1200)
+	if after != 5000 {
 		t.Fatalf("perf value after Swap = %v, want 5000 (stale cache served)", after)
 	}
 
-	// Dashboard payload also reflects the restored file (spot check
-	// the history JSON is served and parses).
 	rec := env.get("/dashboard/history.json?currency=PLN&as_of=2026-06-15")
 	assertStatus(t, rec, http.StatusOK, "history.json after Swap")
 }
 
-// TestAnalyticsCacheSharedBetweenDashboardAndInvestments (pin-k6cz):
-// a cold GET / populates the default /investments entry so the next
-// investments/performance request is a cache hit (same entry), and
-// vice versa a cold /investments populates the entry reused by /.
 func TestAnalyticsCacheSharedBetweenDashboardAndInvestments(t *testing.T) {
-	// / first, then /investments.
+
 	env := newAnalyticsSeedServer(t)
 	rec := env.get("/?currency=PLN&as_of=2026-06-15")
 	assertStatus(t, rec, http.StatusOK, "GET /")
@@ -253,15 +233,13 @@ func TestAnalyticsCacheSharedBetweenDashboardAndInvestments(t *testing.T) {
 	}
 	rec = env.get("/investments?currency=PLN&as_of=2026-06-15")
 	assertStatus(t, rec, http.StatusOK, "GET /investments after /")
-	// The overview was served from the dashboard-populated entry:
-	// its report pointer is unchanged (no second computation).
+
 	version := analyticsVersion(context.Background(), env.mgr)
 	rk, _ := invCacheKeys(version, defaultInvOptions("PLN", time.Date(2026, 6, 15, 0, 0, 0, 0, time.UTC)), time.Date(2026, 6, 15, 0, 0, 0, 0, time.UTC))
 	if e, ok := env.server.analytics.reports.get(rk); !ok || e != shared {
 		t.Fatalf("investments entry after GET /investments = %v (ok=%v), want dashboard-shared entry", e, ok)
 	}
 
-	// /investments first, then / reuses the same report entry.
 	env2 := newAnalyticsSeedServer(t)
 	if got := perfLastValue(t, env2.get("/investments/performance.json?currency=PLN&as_of=2026-06-15")); got != 1200 {
 		t.Fatalf("perf value = %v, want 1200", got)
@@ -285,8 +263,6 @@ func TestAnalyticsCacheSharedBetweenDashboardAndInvestments(t *testing.T) {
 	}
 }
 
-// TestAnalyticsCacheBounded: inserting more distinct keys than the
-// bound evicts oldest entries (FIFO) rather than growing unbounded.
 func TestAnalyticsCacheBounded(t *testing.T) {
 	c := newAnalyticsCache()
 	for i := 0; i < analyticsCacheMaxEntries+5; i++ {
@@ -305,8 +281,6 @@ func TestAnalyticsCacheBounded(t *testing.T) {
 	}
 }
 
-// TestAnalyticsCacheBondPortfolioSeries verifies /bonds/portfolio-series.json
-// caches its encoded JSON payload per DB version and invalidates on write.
 func TestAnalyticsCacheBondPortfolioSeries(t *testing.T) {
 	dbPath := filepath.Join(t.TempDir(), "bonds-cache.db")
 	mgr, _, err := db.OpenInitialized(dbPath)
@@ -344,7 +318,6 @@ func TestAnalyticsCacheBondPortfolioSeries(t *testing.T) {
 		t.Fatalf("cached body mismatch:\nfirst:  %s\nsecond: %s", rec1.Body.String(), rec2.Body.String())
 	}
 
-	// Simulate write invalidation via NotifyWrite.
 	mgr.NotifyWrite()
 	rec3 := httptest.NewRecorder()
 	handler.ServeHTTP(rec3, httptest.NewRequest(http.MethodGet, "/bonds/portfolio-series.json?as_of=2026-06-15", nil))
@@ -356,8 +329,6 @@ func TestAnalyticsCacheBondPortfolioSeries(t *testing.T) {
 		t.Fatalf("bondSeries cache size after write = %d, want 2 (new version entry)", n2)
 	}
 }
-
-// --- golden fixture benchmarks (copy to temp; never mutate original) ---
 
 func benchGoldenServer(b *testing.B) http.Handler {
 	b.Helper()
@@ -393,7 +364,6 @@ func benchGET(handler http.Handler, target string) {
 	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, target, nil))
 }
 
-// Cold-cache (single iteration), dashboard page + history payload.
 func BenchmarkGoldenDashboardCold(b *testing.B) {
 	handler := benchGoldenServer(b)
 	b.ResetTimer()
@@ -403,10 +373,9 @@ func BenchmarkGoldenDashboardCold(b *testing.B) {
 	}
 }
 
-// Warm-cache (analytics cache hit after first iteration).
 func BenchmarkGoldenDashboardWarm(b *testing.B) {
 	handler := benchGoldenServer(b)
-	benchGET(handler, "/?currency=PLN&as_of=2025-12-31") // warm the cache
+	benchGET(handler, "/?currency=PLN&as_of=2025-12-31")
 	b.ResetTimer()
 	for range b.N {
 		benchGET(handler, "/?currency=PLN&as_of=2025-12-31")

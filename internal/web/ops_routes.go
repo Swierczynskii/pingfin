@@ -1,17 +1,11 @@
-// Operations routes (port of web/ops_routes.py) plus settings routes
-// registration: GET /ops, GET /ops/backup, GET /ops/export.json,
-// GET /ops/export.zip, POST /ops/restore, GET /settings,
-// POST /settings/market-data.
 package web
 
 import (
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"os"
 	"path/filepath"
-	"strings"
 	"time"
 
 	"pingfin/internal/db"
@@ -19,15 +13,9 @@ import (
 	"pingfin/internal/ops"
 )
 
-// RegisterSettingsOpsRoutes registers settings + ops templates and routes.
-// mgr is the live DBManager; restore goes through mgr.Swap() so subsequent
-// requests immediately read the restored file.
 func RegisterSettingsOpsRoutes(s *Server, mgr *db.DBManager) {
 	s.setDBManager(mgr)
 	ts := s.Templates()
-	// Registration errors surface on first render; still register routes so
-	// tests report the template failure via 500 rather than 404. Panic is
-	// avoided to keep the server constructible in tests.
 	_ = ts.RegisterPage("settings", "templates/settings.html", "templates/partials/settings_form.html", "templates/partials/settings_tabs.html")
 	_ = ts.RegisterPage("ops", "templates/ops.html", "templates/partials/settings_tabs.html")
 
@@ -69,9 +57,7 @@ func opsPageContext(s *Server, mgr *db.DBManager, r *http.Request, banner *Banne
 		"UserTables":        ops.UserOwnedTables,
 		"Lang":              lang,
 	}
-	if banner != nil {
-		data["Banner"] = *banner
-	}
+	setBanner(data, banner, "")
 	if result != nil {
 		data["RestoreResult"] = result
 	}
@@ -160,56 +146,11 @@ func handleGetExportZIP(mgr *db.DBManager) http.HandlerFunc {
 	}
 }
 
-func extractUploadedBytes(r *http.Request) ([]byte, error) {
-	contentType := strings.ToLower(r.Header.Get("Content-Type"))
-	if strings.Contains(contentType, "multipart/form-data") {
-		if err := r.ParseMultipartForm(64 << 20); err != nil && r.MultipartForm == nil {
-			return nil, &ops.ValidationError{Message: "Malformed multipart/form-data upload payload."}
-		}
-		if r.MultipartForm != nil {
-			if files, ok := r.MultipartForm.File["file"]; ok && len(files) > 0 {
-				f, err := files[0].Open()
-				if err != nil {
-					return nil, err
-				}
-				defer func() { _ = f.Close() }()
-				return io.ReadAll(f)
-			}
-			// Python fallback: first file part with a filename.
-			for _, files := range r.MultipartForm.File {
-				if len(files) == 0 {
-					continue
-				}
-				f, err := files[0].Open()
-				if err != nil {
-					return nil, err
-				}
-				defer func() { _ = f.Close() }()
-				return io.ReadAll(f)
-			}
-			// Python fallback payload: first non-file field value.
-			for _, vals := range r.MultipartForm.Value {
-				if len(vals) > 0 {
-					return []byte(vals[0]), nil
-				}
-			}
-		}
-		return nil, &ops.ValidationError{Message: "Malformed multipart/form-data upload payload."}
-	}
-	return io.ReadAll(r.Body)
-}
-
 func renderRestoreResponse(s *Server, mgr *db.DBManager, r *http.Request, w http.ResponseWriter, banner Banner, status int, result *ops.RestoreResult) {
 	if IsHtmxRequest(r) {
-		w.Header().Set("HX-Retarget", "#status-banner")
-		w.Header().Set("HX-Reswap", "innerHTML")
-		data := map[string]any{"Lang": LangFromContext(r.Context()), "Banner": banner}
-		if err := s.Templates().RenderPartial(w, r, "banner", data, status); err != nil {
-			writeJSONDetail(w, status, banner.Message)
-		}
+		writeHTMXBanner(w, r, s.Templates(), LangFromContext(r.Context()), banner, status)
 		return
 	}
-	// Non-HTMX busy (409): JSON detail per write-guard conventions.
 	if status == http.StatusConflict {
 		writeJSONDetail(w, status, banner.Message)
 		return
@@ -220,7 +161,7 @@ func renderRestoreResponse(s *Server, mgr *db.DBManager, r *http.Request, w http
 
 func handlePostRestore(s *Server, mgr *db.DBManager) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		uploaded, err := extractUploadedBytes(r)
+		uploaded, err := extractUploadedFileBytes(r, 64<<20, &ops.ValidationError{Message: "Malformed multipart/form-data upload payload."})
 		if err != nil {
 			renderRestoreResponse(s, mgr, r, w, Banner{Level: "error", Title: "Invalid restore upload", Message: err.Error(), Dismissible: true}, http.StatusBadRequest, nil)
 			return

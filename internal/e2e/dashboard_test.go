@@ -7,9 +7,6 @@ import (
 	"testing"
 )
 
-// TestDashboardRendersSeededNetWorth covers the core dashboard journey:
-// the snapshot page renders every asset pillar from the seeded ledger and
-// its history JSON agrees with the headline total.
 func TestDashboardRendersSeededNetWorth(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
@@ -50,8 +47,6 @@ func TestDashboardRendersSeededNetWorth(t *testing.T) {
 	}
 }
 
-// TestDashboardCurrencySwitchAndCPIContract covers PLN/USD switching and
-// the inflation toggle contract (the CPI readings the chart needs).
 func TestDashboardCurrencySwitchAndCPIContract(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
@@ -65,9 +60,7 @@ func TestDashboardCurrencySwitchAndCPIContract(t *testing.T) {
 	}
 
 	plnTotal, usdTotal := pln.lastPoint(t).Total, usd.lastPoint(t).Total
-	// The seeded 2024-06-30 NBP mid for USD is 4.05 PLN; both reports
-	// convert the other side through that same rate, so the totals must
-	// be reciprocal up to rounding.
+
 	got := plnTotal / usdTotal
 	if math.Abs(got-4.05) > 0.005 {
 		t.Errorf("PLN/USD total ratio = %.4f, want 4.05", got)
@@ -81,8 +74,6 @@ func TestDashboardCurrencySwitchAndCPIContract(t *testing.T) {
 	}
 }
 
-// TestDashboardLanguageSwitch covers the EN/PL i18n journey end to end:
-// save the language in settings, then observe the dashboard render in it.
 func TestDashboardLanguageSwitch(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
@@ -105,8 +96,6 @@ func TestDashboardLanguageSwitch(t *testing.T) {
 	e.assertContains(e.mustGet("/"), "PingFin — Overview")
 }
 
-// TestDashboardHistoryValidation verifies user-facing input handling on
-// the history endpoint (bad currency falls back, bad date is a 400).
 func TestDashboardHistoryValidation(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)

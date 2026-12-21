@@ -10,9 +10,6 @@ import (
 	"testing"
 )
 
-// TestOpsBackupRestoreRoundTrip downloads an online backup, mutates the
-// ledger, restores the backup through the UI, and verifies the mutation
-// is gone afterwards.
 func TestOpsBackupRestoreRoundTrip(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
@@ -47,7 +44,6 @@ func TestOpsBackupRestoreRoundTrip(t *testing.T) {
 		t.Errorf("total after restore = %v, want %v", got, want)
 	}
 
-	// Invalid uploads are rejected by backup validation.
 	e.mustStatus(e.postMultipart("/ops/restore", "file", "junk.db", []byte("not a database"), nil), http.StatusBadRequest)
 	empty := e.postMultipart("/ops/restore", "file", "empty.db", nil, nil)
 	e.mustStatus(empty, http.StatusBadRequest)
@@ -59,7 +55,6 @@ type exportPayload struct {
 	Tables     map[string][]map[string]interface{} `json:"tables"`
 }
 
-// TestOpsExportJSONAndZIP covers both user-data exports.
 func TestOpsExportJSONAndZIP(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)

@@ -27,7 +27,6 @@ func TestUiLanguageMiddlewareENPLAndStaticSkip(t *testing.T) {
 		}
 	}
 
-	// /static/ is skipped: no lang stored by this middleware.
 	seen = nil
 	req := httptest.NewRequest(http.MethodGet, "/static/css/app.css", nil)
 	handler.ServeHTTP(httptest.NewRecorder(), req)
@@ -35,8 +34,6 @@ func TestUiLanguageMiddlewareENPLAndStaticSkip(t *testing.T) {
 		t.Fatalf("static: ctx lang = %v, want [en] (default)", seen)
 	}
 
-	// /health is skipped entirely: the language func (a DB lookup in
-	// production) must not be called on the cold-start probe path.
 	calls := 0
 	healthHandler := UiLanguageMiddleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
@@ -45,7 +42,7 @@ func TestUiLanguageMiddlewareENPLAndStaticSkip(t *testing.T) {
 	if calls != 0 {
 		t.Fatalf("/health: lang func called %d times, want 0", calls)
 	}
-	// Near-miss paths are not skipped.
+
 	healthHandler.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/healthz", nil))
 	if calls != 1 {
 		t.Fatalf("/healthz: lang func calls = %d, want 1", calls)
@@ -69,7 +66,6 @@ func TestEtlWriteGuard409AndHtmxHeaders(t *testing.T) {
 
 	sameOrigin := map[string]string{"Sec-Fetch-Site": "same-origin", "Origin": "http://127.0.0.1:3000"}
 
-	// Unlocked: mutations pass.
 	locked = false
 	req := httptest.NewRequest(http.MethodPost, "/_test/mutate", nil)
 	req.Host = "127.0.0.1:3000"
@@ -84,7 +80,7 @@ func TestEtlWriteGuard409AndHtmxHeaders(t *testing.T) {
 
 	locked = true
 	for _, method := range []string{http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete} {
-		// Non-HTMX: 409 JSON detail (EN).
+
 		req := httptest.NewRequest(method, "/_test/mutate", nil)
 		req.Host = "127.0.0.1:3000"
 		for k, v := range sameOrigin {
@@ -103,7 +99,6 @@ func TestEtlWriteGuard409AndHtmxHeaders(t *testing.T) {
 			t.Fatalf("%s detail = %q", method, body["detail"])
 		}
 
-		// HTMX: 409 banner with retarget/reswap headers.
 		req = httptest.NewRequest(method, "/_test/mutate", nil)
 		req.Host = "127.0.0.1:3000"
 		for k, v := range sameOrigin {
@@ -123,7 +118,6 @@ func TestEtlWriteGuard409AndHtmxHeaders(t *testing.T) {
 		}
 	}
 
-	// Reads bypass while locked.
 	req = httptest.NewRequest(http.MethodGet, "/_test/mutate", nil)
 	rec = httptest.NewRecorder()
 	guard.ServeHTTP(rec, req)
@@ -131,7 +125,6 @@ func TestEtlWriteGuard409AndHtmxHeaders(t *testing.T) {
 		t.Fatalf("GET while locked status = %d, want 200", rec.Code)
 	}
 
-	// Exempt path bypasses while locked.
 	for _, path := range []string{"/etl/trigger", "/etl/quotes/refresh"} {
 		req = httptest.NewRequest(http.MethodPost, path, nil)
 		rec = httptest.NewRecorder()
@@ -167,7 +160,7 @@ func TestEtlWriteGuardPolishBanner(t *testing.T) {
 	if !strings.Contains(body, "banner-warning") {
 		t.Fatalf("body missing banner-warning: %q", body)
 	}
-	// Polish write-guard title from pl.json.
+
 	want := translator.Translate("pl", "write_guard.title")
 	if !strings.Contains(body, want) {
 		t.Fatalf("body missing PL title %q: %q", want, body)

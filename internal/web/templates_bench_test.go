@@ -8,14 +8,11 @@ import (
 	"github.com/shopspring/decimal"
 )
 
-// BenchmarkTemplateRenderFullPage measures a full base.html render
-// (pin-9293 buffer pooling): allocs/op should drop once execute()
-// reuses pooled buffers instead of a fresh bytes.Buffer per render.
 func BenchmarkTemplateRenderFullPage(b *testing.B) {
 	ts := testTemplates(&testing.T{})
 	req := langRequest("en")
 	data := map[string]any{"Ccy": "PLN", "Title": "Dash"}
-	// Warm the lazy parse.
+
 	rec := httptest.NewRecorder()
 	if err := ts.RenderPageOrPartial(rec, req, "testpage", "content", data, http.StatusOK); err != nil {
 		b.Fatalf("warmup render: %v", err)

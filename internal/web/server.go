@@ -1,7 +1,3 @@
-// PingFin Go web server (port of web/app.py): Go 1.22+ net/http ServeMux
-// bound strictly to 127.0.0.1 via internal/config, embedded static assets
-// under /static/, GET /health, and the middleware stack
-// SameOrigin -> UiLanguage -> EtlWriteGuard around every route.
 package web
 
 import (
@@ -24,34 +20,21 @@ import (
 //go:embed static
 var staticFS embed.FS
 
-// StatusFunc returns the latest ETL status for dbPath. Injectable for tests.
 type StatusFunc func(ctx context.Context, dbPath string) (etl.Status, error)
 
-// Options carries injectable dependencies for NewServer (zero values get
-// production defaults).
 type Options struct {
-	AppVersion string
-	EtlRunner  EtlRunner
-	LockHeld   func(dbPath string) bool
-	UILanguage UILanguageFunc
-	StatusFunc StatusFunc
-	// YFinanceAvailable reports whether yfinance is runnable at request
-	// time; nil falls back to PINGFIN_YFINANCE_CMD probing. Injectable so
-	// settings tests can render both states without mutating the env.
-	YFinanceAvailable func() bool
-	// DBManager, when set, serves the UI language from the manager's
-	// pooled connection + cache instead of opening a fresh read-only
-	// connection per request. Route registration (Register*Routes)
-	// also supplies its manager via setDBManager.
-	DBManager *db.DBManager
-	// RegisterRoutes, when set, is called with the Server before the
-	// handler is served so page tickets can mount extra routes.
+	AppVersion         string
+	EtlRunner          EtlRunner
+	LockHeld           func(dbPath string) bool
+	UILanguage         UILanguageFunc
+	StatusFunc         StatusFunc
+	YFinanceAvailable  func() bool
+	DBManager          *db.DBManager
 	RegisterRoutes     func(s *Server)
 	Now                func() time.Time
 	LiveQuoteRefresher LiveQuoteRefresher
 }
 
-// Server is the PingFin HTTP server.
 type Server struct {
 	cfg                config.Config
 	appVersion         string
@@ -67,12 +50,7 @@ type Server struct {
 
 	mux *http.ServeMux
 
-	// dbMgr is the manager used for cached UI language + analytics
-	// write-generation bumps; set from Options or the first Register* call.
-	dbMgr atomic.Pointer[db.DBManager]
-
-	// analytics caches dashboard/investments computations (see
-	// analytics_cache.go); keyed by DBManager write/data versions.
+	dbMgr     atomic.Pointer[db.DBManager]
 	analytics *analyticsCache
 
 	mu       sync.Mutex
@@ -80,9 +58,6 @@ type Server struct {
 	httpSrv  *http.Server
 }
 
-// NewServer validates the loopback bind, loads i18n/templates, and wires
-// routes + middleware. Port 0 is accepted and means an ephemeral port
-// (config.Config.Validate in main still enforces a concrete port there).
 func NewServer(cfg config.Config, opts Options) (*Server, error) {
 	if cfg.Bind != config.LoopbackHost {
 		return nil, fmt.Errorf("pingfin web must bind %q only (got %q)", config.LoopbackHost, cfg.Bind)
@@ -153,9 +128,6 @@ func NewServer(cfg config.Config, opts Options) (*Server, error) {
 		analytics:          newAnalyticsCache(),
 	}
 	if uiLanguage == nil {
-		// Prefer the DBManager's cached language (pooled connection);
-		// fall back to the legacy per-request read-only open when no
-		// manager has been supplied (tests constructing bare servers).
 		pathFunc := defaultUILanguageFunc(cfg.DBPath)
 		uiLanguage = func(ctx context.Context) string {
 			if m := s.dbMgr.Load(); m != nil {
@@ -175,17 +147,12 @@ func NewServer(cfg config.Config, opts Options) (*Server, error) {
 	return s, nil
 }
 
-// setDBManager records the manager backing this server (first non-nil
-// wins) so the UI-language middleware and analytics cache can use its
-// pooled connection, write generation, and data_version. Called from
-// Options.DBManager and from each Register*Routes helper.
 func (s *Server) setDBManager(mgr *db.DBManager) {
 	if mgr != nil && s.dbMgr.Load() == nil {
 		s.dbMgr.CompareAndSwap(nil, mgr)
 	}
 }
 
-// Config returns the server's (validated) config.
 func (s *Server) Config() config.Config { return s.cfg }
 
 func (s *Server) nowTime() time.Time {
@@ -195,13 +162,10 @@ func (s *Server) nowTime() time.Time {
 	return s.now()
 }
 
-// AppVersion returns the injected template version string.
 func (s *Server) AppVersion() string { return s.appVersion }
 
-// Translator returns the server translator.
 func (s *Server) Translator() *Translator { return s.translator }
 
-// YFinanceAvailable reports whether yfinance can run in this process.
 func (s *Server) YFinanceAvailable() bool {
 	if s.yfinanceAvailable == nil {
 		return etl.YFinanceAvailable(etl.YFinanceCmdFromEnv())
@@ -209,30 +173,24 @@ func (s *Server) YFinanceAvailable() bool {
 	return s.yfinanceAvailable()
 }
 
-// Templates returns the template registry (page tickets use RegisterPage
-// / ParsePage and RenderPageOrPartial).
 func (s *Server) Templates() *Templates { return s.templates }
 
-// RenderPageOrPartial renders partial for HTMX, the full page otherwise.
 func (s *Server) RenderPageOrPartial(w http.ResponseWriter, r *http.Request, fullKey string, partialKey string, data map[string]any, statusCode int) {
 	if err := s.templates.RenderPageOrPartial(w, r, fullKey, partialKey, data, statusCode); err != nil {
 		http.Error(w, "Internal Server Error", http.StatusInternalServerError)
 	}
 }
 
-// RenderPartial renders a registered partial entry.
 func (s *Server) RenderPartial(w http.ResponseWriter, r *http.Request, name string, data map[string]any, statusCode int) {
 	if err := s.templates.RenderPartial(w, r, name, data, statusCode); err != nil {
 		http.Error(w, "Internal Server Error", http.StatusInternalServerError)
 	}
 }
 
-// Handle registers a handler on the mux. Call before ListenAndServe.
 func (s *Server) Handle(pattern string, handler http.Handler) {
 	s.mux.Handle(pattern, handler)
 }
 
-// HandleFunc registers a handler func on the mux. Call before serving.
 func (s *Server) HandleFunc(pattern string, handler http.HandlerFunc) {
 	s.mux.HandleFunc(pattern, handler)
 }
@@ -251,15 +209,6 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("POST /etl/quotes/refresh", s.handleEtlQuotesRefresh)
 }
 
-// staticHandler serves embedded /static/ assets with cache headers.
-// embed.FS files have a zero ModTime, so FileServerFS alone sends no
-// Cache-Control/ETag and every navigation re-downloads CSS/JS.
-//
-//   - Versioned assets (?v=... present) and /static/fonts/: long-lived
-//     immutable caching in release builds; in dev (AppVersion "dev")
-//     no-cache + ETag so local CSS edits reload immediately.
-//   - Unversioned assets: public, max-age=86400 with an ETag derived
-//     from AppVersion and 304 handling on If-None-Match.
 func (s *Server) staticHandler(root fs.FS) http.Handler {
 	fileServer := http.StripPrefix("/static/", http.FileServerFS(root))
 	isDev := s.appVersion == "" || s.appVersion == "dev"
@@ -276,8 +225,6 @@ func (s *Server) staticHandler(root fs.FS) http.Handler {
 		if versioned {
 			if isDev {
 				w.Header().Set("Cache-Control", "no-cache")
-				// The dev ETag is constant, so honoring it would mask
-				// local edits; revalidation falls through to a 200.
 				honorNotModified = false
 			} else {
 				w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
@@ -294,7 +241,6 @@ func (s *Server) staticHandler(root fs.FS) http.Handler {
 	})
 }
 
-// staticETag builds a weak ETag from the app version.
 func staticETag(version string) string {
 	if version == "" {
 		version = "dev"
@@ -303,8 +249,6 @@ func staticETag(version string) string {
 	return fmt.Sprintf(`W/"%s"`, version)
 }
 
-// ifNoneMatchMatches reports whether an If-None-Match header value
-// (a comma-separated list of entity tags, weak comparison) matches etag.
 func ifNoneMatchMatches(header, etag string) bool {
 	if header == "" {
 		return false
@@ -323,9 +267,6 @@ func (s *Server) handleHealth(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 }
 
-// etlStatus polls ETL state through the shared DBManager pools when
-// one is configured (RO pool for snapshots; pin-9293), falling back to
-// the injectable StatusFunc only for manager-less servers/tests.
 func (s *Server) etlStatus(ctx context.Context) (etl.Status, error) {
 	if mgr := s.dbMgr.Load(); mgr != nil {
 		return etl.GetLatestStatusForManager(ctx, mgr)
@@ -356,8 +297,7 @@ func (s *Server) handleEtlTrigger(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if status.IsRunning {
-		w.Header().Set("HX-Retarget", "#status-banner")
-		w.Header().Set("HX-Reswap", "innerHTML")
+		setHTMXStatusBannerHeaders(w)
 		data := EtlStatusData(status, false, true, jobType)
 		data["Lang"] = LangFromContext(r.Context())
 		s.RenderPartial(w, r, "etl_status", data, http.StatusConflict)
@@ -372,8 +312,6 @@ func (s *Server) handleEtlTrigger(w http.ResponseWriter, r *http.Request) {
 	s.RenderPartial(w, r, "etl_status", data, http.StatusAccepted)
 }
 
-// Handler returns the full middleware chain around the mux:
-// SameOrigin (outermost) -> UiLanguage -> EtlWriteGuard -> mux.
 func (s *Server) Handler() http.Handler {
 	writeGuard := EtlWriteGuardMiddleware(s.bumpGenerationOnWrite(s.mux), WriteGuardOptions{
 		DBPath:     s.cfg.DBPath,
@@ -386,8 +324,6 @@ func (s *Server) Handler() http.Handler {
 	return SameOriginMiddleware(uiLanguage)
 }
 
-// Addr returns the configured listen address, or the actual listener
-// address once serving (ephemeral Port 0 resolves there).
 func (s *Server) Addr() string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -397,8 +333,6 @@ func (s *Server) Addr() string {
 	return net.JoinHostPort(s.cfg.Bind, fmt.Sprint(s.cfg.Port))
 }
 
-// ListenAndServe binds 127.0.0.1:Port and serves until Shutdown.
-// Loopback is re-validated here (defense in depth against mutated Config).
 func (s *Server) ListenAndServe() error {
 	if s.cfg.Bind != config.LoopbackHost {
 		return fmt.Errorf("pingfin web must bind %q only (got %q)", config.LoopbackHost, s.cfg.Bind)
@@ -420,7 +354,6 @@ func (s *Server) ListenAndServe() error {
 	return nil
 }
 
-// Shutdown gracefully stops the server (nil-safe when not serving).
 func (s *Server) Shutdown(ctx context.Context) error {
 	s.mu.Lock()
 	srv := s.httpSrv

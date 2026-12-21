@@ -1,13 +1,3 @@
-// Package e2e exercises PingFin end to end: a real HTTP server (loopback
-// listener, full middleware stack, every registered route) on top of a
-// real SQLite WAL database seeded with the deterministic synthetic
-// dataset from internal/testdb. External services (NBP, GUS, Stooq) are
-// served by local httptest stubs, so the suite is network-free and
-// reproducible.
-//
-// These tests deliberately assert user-visible behavior (rendered pages,
-// JSON payloads, persisted rows, downloaded files) instead of internal
-// implementation details, which is what makes them worth their runtime.
 package e2e
 
 import (
@@ -30,7 +20,6 @@ import (
 	"pingfin/internal/web"
 )
 
-// asOf is the deterministic valuation date matching the seeded dataset.
 const asOf = testdb.AsOf
 
 type etlCall struct {
@@ -49,8 +38,7 @@ type env struct {
 
 	mu      sync.Mutex
 	etlRuns []etlCall
-	// etlRunner overrides the default fake runner (which only records
-	// calls). Tests can install one that also writes etl_runs rows.
+
 	etlRunner      web.EtlRunner
 	quoteRefresher web.LiveQuoteRefresher
 }
@@ -179,7 +167,6 @@ func newEnvForPathWithClock(t *testing.T, dbPath string, clock func() time.Time)
 	return e
 }
 
-// response is a fully buffered HTTP response.
 type response struct {
 	status int
 	header http.Header
@@ -195,8 +182,6 @@ func (r *response) json(t *testing.T, dst any) {
 	}
 }
 
-// sameOriginHeaders mimics a browser issuing a same-origin request, which
-// the CSRF middleware requires for mutating methods.
 func (e *env) sameOriginHeaders() map[string]string {
 	return map[string]string{
 		"Origin":         e.base,
@@ -260,8 +245,6 @@ func (e *env) mustPutForm(path string, form url.Values) *response {
 	return e.mustStatus(e.putForm(path, form), http.StatusOK)
 }
 
-// urlValuesReader re-reads encoded form values so retries in a test get a
-// fresh body.
 func urlValuesReader(form url.Values) io.Reader {
 	if form == nil {
 		return strings.NewReader("")
@@ -269,7 +252,6 @@ func urlValuesReader(form url.Values) io.Reader {
 	return strings.NewReader(form.Encode())
 }
 
-// postMultipart uploads one file field plus optional form values.
 func (e *env) postMultipart(path, field, filename string, content []byte, values map[string]string) *response {
 	e.t.Helper()
 	var buf bytes.Buffer
@@ -330,8 +312,6 @@ func (e *env) scalar(query string, args ...any) int64 {
 	return n
 }
 
-// --- dashboard history ------------------------------------------------------
-
 type historyPoint struct {
 	Time        string  `json:"time"`
 	Total       float64 `json:"total"`
@@ -356,7 +336,6 @@ func (e *env) history(currency, date string) historyPayload {
 	return payload
 }
 
-// lastPoint returns the final history point (the as-of snapshot).
 func (p historyPayload) lastPoint(t *testing.T) historyPoint {
 	t.Helper()
 	if len(p.Series) == 0 {
@@ -364,8 +343,6 @@ func (p historyPayload) lastPoint(t *testing.T) historyPoint {
 	}
 	return p.Series[len(p.Series)-1]
 }
-
-// --- ETL helpers ------------------------------------------------------------
 
 func (e *env) etlCalls() []etlCall {
 	e.mu.Lock()
@@ -385,8 +362,6 @@ func (e *env) setQuoteRefresher(r web.LiveQuoteRefresher) {
 	e.quoteRefresher = r
 }
 
-// acquireEtlLock takes the real ETL flock for this database, exactly like
-// a running `pingfin etl` subprocess would, and releases it on cleanup.
 func (e *env) acquireEtlLock() *etl.EtlLock {
 	e.t.Helper()
 	lock := etl.NewEtlLock(e.dbPath)
@@ -410,5 +385,4 @@ func (e *env) mustPostMultipart(path, field, filename string, content []byte, va
 	return e.mustStatus(e.postMultipart(path, field, filename, content, values), http.StatusOK)
 }
 
-// urlValues is a compact url.Values constructor for single-field forms.
 func urlValues(key, value string) url.Values { return url.Values{key: {value}} }

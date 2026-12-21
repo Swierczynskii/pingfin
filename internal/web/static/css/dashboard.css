@@ -1,5 +1,3 @@
-/* Net Worth dashboard styles — Haishoku Sōkan editorial palette (extends app.css) */
-
 .dashboard-toolbar {
   display: flex;
   flex-wrap: wrap;
@@ -8,8 +6,6 @@
   gap: var(--space-3);
   margin-bottom: var(--space-5);
 }
-
-/* --- Hero performance (whole-portfolio TWR/CAGR, pin-p4ea) ---------------- */
 
 .hero-performance {
   display: flex;
@@ -24,8 +20,6 @@
   align-items: baseline;
   gap: var(--space-2);
 }
-
-/* --- Freshness Strip ------------------------------------------------------ */
 
 .freshness-strip {
   display: flex;
@@ -85,8 +79,6 @@
 .freshness-badge-error strong {
   color: var(--color-loss);
 }
-
-/* --- Portfolio Allocation (Treemap & Donut) ------------------------------- */
 
 .allocation-section-header {
   flex-wrap: wrap;
@@ -265,8 +257,6 @@
   gap: var(--space-1);
 }
 
-/* --- Allocation Donut Chart ----------------------------------------------- */
-
 .donut-card {
   display: grid;
   grid-template-columns: minmax(14rem, 17.5rem) minmax(0, 1fr);
@@ -419,8 +409,6 @@
   text-align: right;
   color: var(--color-ink-secondary);
 }
-
-/* --- Net Worth History Chart ---------------------------------------------- */
 
 .dashboard-chart-container {
   width: 100%;

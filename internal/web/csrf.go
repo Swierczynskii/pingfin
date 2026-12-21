@@ -1,5 +1,3 @@
-// SameOrigin CSRF defense-in-depth middleware (port of web/csrf.py),
-// hardened for HTTPS reverse-proxy deployments (Caddy / Tailscale / Cloudflare).
 package web
 
 import (
@@ -21,17 +19,11 @@ var allowedFetchSites = map[string]bool{
 	"none":        true,
 }
 
-// forwardedProto returns the client-facing scheme from X-Forwarded-Proto
-// ("http" or "https"), or "" if absent/unrecognized. Because PingFin binds
-// strictly to 127.0.0.1 behind a local edge proxy (Caddy, tailscale serve,
-// or cloudflared), X-Forwarded-Proto reflects the TLS termination at the edge.
 func forwardedProto(r *http.Request) string {
 	raw := r.Header.Get("X-Forwarded-Proto")
 	if raw == "" {
 		return ""
 	}
-	// Multi-hop chains (e.g. Cloudflare -> Caddy -> PingFin) list the
-	// client-facing protocol first.
 	first, _, _ := strings.Cut(raw, ",")
 	switch strings.ToLower(strings.TrimSpace(first)) {
 	case "https":
@@ -43,9 +35,6 @@ func forwardedProto(r *http.Request) string {
 	}
 }
 
-// RequestIsHTTPS reports whether the client connected over HTTPS either
-// directly (r.TLS != nil) or via the local reverse proxy
-// (X-Forwarded-Proto: https).
 func RequestIsHTTPS(r *http.Request) bool {
 	if r == nil {
 		return false
@@ -53,9 +42,6 @@ func RequestIsHTTPS(r *http.Request) bool {
 	return r.TLS != nil || forwardedProto(r) == "https"
 }
 
-// expectedRequestScheme returns "https" or "http" when the transport scheme is
-// known (direct TLS or explicit X-Forwarded-Proto), or "" when unproxied plain
-// HTTP has no forwarded header (e.g. local dev on 127.0.0.1:3000).
 func expectedRequestScheme(r *http.Request) string {
 	if r.TLS != nil {
 		return "https"
@@ -63,9 +49,6 @@ func expectedRequestScheme(r *http.Request) string {
 	return forwardedProto(r)
 }
 
-// stripDefaultPort removes :443 for https or :80 for http so that explicit
-// default ports in Host or Origin compare equal (e.g. "host:443" == "host"
-// under https, while non-default ports like :8443 or :3000 remain intact).
 func stripDefaultPort(host, scheme string) string {
 	h, port, err := net.SplitHostPort(host)
 	if err != nil {
@@ -100,10 +83,6 @@ func matchesOrigin(urlValue, hostHeader, expectedScheme string) bool {
 	return strings.EqualFold(parsedHost, reqHost)
 }
 
-// IsSameOriginRequest reports whether the request satisfies the same-origin
-// checks of csrf.py: safe methods always pass; otherwise Sec-Fetch-Site,
-// Origin, then Referer must corroborate the Host header (and transport scheme
-// when TLS or X-Forwarded-Proto is present).
 func IsSameOriginRequest(r *http.Request) bool {
 	if safeMethods[strings.ToUpper(r.Method)] {
 		return true
@@ -144,8 +123,6 @@ func headerValue(r *http.Request, name string) (string, bool) {
 	return values[0], true
 }
 
-// SameOriginMiddleware rejects cross-origin mutating requests with 403.
-// It is the outermost middleware in the stack (see server.go).
 func SameOriginMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !IsSameOriginRequest(r) {

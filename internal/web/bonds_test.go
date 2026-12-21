@@ -139,18 +139,14 @@ func TestBondsOverviewEmptyAndHTMXPartial(t *testing.T) {
 	}
 	assertNotContains(t, rec, `action="/bonds/purchases"`, `action="/bonds/cpi"`, "Add Bond Purchase")
 
-	// HTMX overview returns the full page (Python parity, pin-7tux):
-	// bonds_overview has no HTMX partial on GET.
 	rec = env.get("/bonds?as_of=2026-04-15", map[string]string{"HX-Request": "true"})
 	assertStatus(t, rec, http.StatusOK, "overview htmx")
 	assertContains(t, rec, "No bond lots recorded yet", "<!DOCTYPE html>")
 
-	// Invalid as_of -> 400 JSON detail.
 	rec = env.get("/bonds?as_of=not-a-date", nil)
 	assertStatus(t, rec, http.StatusBadRequest, "overview bad as_of")
 	assertContains(t, rec, `Invalid as_of date 'not-a-date'. Use YYYY-MM-DD.`)
 
-	// Empty portfolio series.
 	rec = env.get("/bonds/portfolio-series.json?as_of=2026-04-15", nil)
 	assertStatus(t, rec, http.StatusOK, "empty portfolio series")
 	var emptyPayload map[string]any
@@ -177,8 +173,7 @@ func TestBondsTOSPurchaseDetailSeriesJSON(t *testing.T) {
 
 	rec := env.post(t, "/bonds/purchases", tosPurchaseForm(), bondsHTMXHeaders)
 	assertStatus(t, rec, http.StatusOK, "create TOS purchase HTMX")
-	// pin-kvja: /bonds overview shows only the per-series summary (no lot
-	// dump); the lot itself lives in /transactions/bonds and /bonds/1.
+
 	assertContains(t, rec, "Holdings by Series", "10 655,29 PLN", "10 909,00 PLN",
 		"/transactions/bonds?series=TOS&amp;as_of=2026-04-15")
 	assertNotContains(t, rec, "<!DOCTYPE html>", "TOS1027")
@@ -188,7 +183,6 @@ func TestBondsTOSPurchaseDetailSeriesJSON(t *testing.T) {
 	assertContains(t, detail, "Valuation Waterfall", "10 655,29 PLN", "153,71 PLN", "11 533,33 PLN",
 		`data-series-url="/bonds/1/series.json?as_of=2026-04-15"`)
 
-	// HTMX detail -> full page (Python parity, pin-7tux).
 	detailHTMX := env.get("/bonds/1?as_of=2026-04-15", map[string]string{"HX-Request": "true"})
 	assertStatus(t, detailHTMX, http.StatusOK, "detail htmx")
 	assertContains(t, detailHTMX, "Valuation Waterfall", "<!DOCTYPE html>")
@@ -227,7 +221,6 @@ func TestBondsTOSPurchaseDetailSeriesJSON(t *testing.T) {
 		t.Fatalf("series last gross = %+v", lastGross)
 	}
 
-	// Missing lot detail / series -> 404 JSON.
 	for _, path := range []string{"/bonds/999?as_of=2026-04-15", "/bonds/999/series.json?as_of=2026-04-15"} {
 		rec := env.get(path, nil)
 		assertStatus(t, rec, http.StatusNotFound, path)
@@ -261,19 +254,16 @@ func TestBondsEDOMissingCPIAndCPICRUD(t *testing.T) {
 	assertContains(t, overview, "9 376,35 PLN", "9 859,20 PLN")
 	assertNotContains(t, overview, "CPI missing")
 
-	// Bad CPI month -> 422 overview with validation error.
 	bad := env.post(t, "/bonds/cpi", url.Values{
 		"as_of": {"2027-09-15"}, "year_month": {"2027-13"}, "yoy_pct": {"2.80"},
 	}, bondsHTMXHeaders)
 	assertStatus(t, bad, http.StatusUnprocessableEntity, "bad CPI month")
 	assertContains(t, bad, "Month must be in YYYY-MM format (e.g. 2025-01).")
 
-	// DELETE CPI (overview HTMX) -> missing badge returns for 2027-01.
 	delRes := env.del("/bonds/cpi/2027-01?as_of=2027-09-15", bondsHTMXHeaders)
 	assertStatus(t, delRes, http.StatusOK, "delete CPI")
 	assertContains(t, delRes, "CPI missing", "2027-01")
 
-	// POST delete variant for another CPI entry, then 404 on re-delete.
 	delPost := env.post(t, "/bonds/cpi/2026-01/delete?as_of=2027-09-15", url.Values{}, bondsHTMXHeaders)
 	assertStatus(t, delPost, http.StatusOK, "delete CPI via POST")
 	missing := env.del("/bonds/cpi/2026-01?as_of=2027-09-15", bondsHTMXHeaders)
@@ -320,7 +310,6 @@ func TestBondsRedemptionsAndDeleteCycles(t *testing.T) {
 	assertStatus(t, delR, http.StatusOK, "delete redemption")
 	assertContains(t, delR, "20 of 50 bonds")
 
-	// POST delete variant for redemption 2, then 404 for missing redemption.
 	delR2 := env.post(t, "/bonds/redemptions/2/delete?as_of=2025-07-15", url.Values{}, bondsHTMXHeaders)
 	assertStatus(t, delR2, http.StatusOK, "delete redemption via POST")
 	assertContains(t, delR2, "50 of 50 bonds")
@@ -328,13 +317,11 @@ func TestBondsRedemptionsAndDeleteCycles(t *testing.T) {
 	assertStatus(t, missingRed, http.StatusNotFound, "delete missing redemption")
 	assertContains(t, missingRed, "Bond redemption not found")
 
-	// Redemption for missing lot -> 404.
 	missingLot := env.post(t, "/bonds/purchases/999/redemptions", url.Values{
 		"as_of": {"2025-07-15"}, "redemption_date": {"2025-07-15"}, "quantity": {"1"},
 	}, bondsHTMXHeaders)
 	assertStatus(t, missingLot, http.StatusNotFound, "redemption missing lot")
 
-	// Delete purchase lot (POST variant in a fresh env would reuse id 1) -> empty state.
 	delLot := env.post(t, "/bonds/purchases/1/delete?as_of=2025-07-15", url.Values{}, bondsHTMXHeaders)
 	assertStatus(t, delLot, http.StatusOK, "delete lot via POST")
 	assertContains(t, delLot, "No bond lots recorded yet")
@@ -348,7 +335,6 @@ func TestBondsCRUDHTMXEndToEnd(t *testing.T) {
 	t.Parallel()
 	env := newBondsTestEnv(t)
 
-	// 1. Invalid TOS purchase -> 422 workspace, purchase panel open, margin hidden.
 	badTOS := url.Values{
 		"as_of": {"2026-04-15"}, "view": {"crud"}, "emission_code": {"TOS1027"}, "series_type": {"TOS"},
 		"purchase_date": {"2024-10-15"}, "quantity": {"0"}, "first_period_rate": {"5.95"},
@@ -367,12 +353,10 @@ func TestBondsCRUDHTMXEndToEnd(t *testing.T) {
 		t.Fatalf("margin field not hidden for TOS:\n%s", body[marginStart:marginStart+80])
 	}
 
-	// Non-HTMX CRUD validation renders the full CRUD page with 422.
 	badFull := env.post(t, "/bonds/purchases", badTOS, bondsHeaders(nil))
 	assertStatus(t, badFull, http.StatusUnprocessableEntity, "crud invalid purchase full page")
 	assertContains(t, badFull, "<!DOCTYPE html>", `id="crud-workspace"`, "Quantity must be greater than 0.")
 
-	// 2. Valid EDO purchase via CRUD HTMX.
 	edo := url.Values{
 		"as_of": {"2027-09-15"}, "view": {"crud"}, "emission_code": {"EDO0334"}, "series_type": {"EDO"},
 		"purchase_date": {"2024-03-15"}, "quantity": {"80"}, "purchase_price": {"100.00"},
@@ -383,7 +367,6 @@ func TestBondsCRUDHTMXEndToEnd(t *testing.T) {
 	assertContains(t, createRes, `id="crud-workspace"`, "EDO0334", "Bond lot added", "CPI missing")
 	assertNotContains(t, createRes, "<!DOCTYPE html>")
 
-	// 3. CPI add + delete via CRUD HTMX keeps CPI panel open.
 	cpiRes := env.post(t, "/bonds/cpi", url.Values{
 		"as_of": {"2027-09-15"}, "view": {"crud"}, "year_month": {"2025-01"}, "yoy_pct": {"4.90"}, "notes": {"GUS"},
 	}, bondsCRUDHTMXHeaders)
@@ -399,7 +382,6 @@ func TestBondsCRUDHTMXEndToEnd(t *testing.T) {
 	assertContains(t, delCPI, "CPI deleted")
 	assertNotContains(t, delCPI, "4,90%")
 
-	// 4. Unified CRUD redemption endpoint.
 	redRes := env.post(t, "/bonds/redemptions", url.Values{
 		"as_of": {"2027-09-15"}, "view": {"crud"}, "lot_id": {"1"}, "redemption_date": {"2025-01-10"},
 		"redemption_type": {"EARLY"}, "quantity": {"10"}, "payout_net": {"1025.00"}, "notes": {"Partial exit from CRUD"},
@@ -407,14 +389,12 @@ func TestBondsCRUDHTMXEndToEnd(t *testing.T) {
 	assertStatus(t, redRes, http.StatusOK, "crud unified redemption")
 	assertContains(t, redRes, `id="crud-workspace"`, "Redemption recorded", "70 / 80", "1 025,00 PLN")
 
-	// Unified endpoint validation: no lot selected -> 422 workspace.
 	noLot := env.post(t, "/bonds/redemptions", url.Values{
 		"as_of": {"2027-09-15"}, "view": {"crud"}, "redemption_date": {"2025-01-10"}, "quantity": {"1"},
 	}, bondsCRUDHTMXHeaders)
 	assertStatus(t, noLot, http.StatusUnprocessableEntity, "crud redemption no lot")
 	assertContains(t, noLot, "Please select a bond lot to redeem.")
 
-	// 5. Per-lot redemption endpoint targeting CRUD workspace.
 	red2 := env.post(t, "/bonds/purchases/1/redemptions", url.Values{
 		"as_of": {"2027-09-15"}, "view": {"crud"}, "redemption_date": {"2025-02-10"},
 		"redemption_type": {"EARLY"}, "quantity": {"5"}, "payout_net": {"515.00"},
@@ -422,12 +402,10 @@ func TestBondsCRUDHTMXEndToEnd(t *testing.T) {
 	assertStatus(t, red2, http.StatusOK, "crud per-lot redemption")
 	assertContains(t, red2, `id="crud-workspace"`, "65 / 80")
 
-	// 6. Delete redemption via CRUD HTMX.
 	delRed := env.del("/bonds/redemptions/1?as_of=2027-09-15&view=crud", bondsCRUDHTMXHeaders)
 	assertStatus(t, delRed, http.StatusOK, "crud delete redemption")
 	assertContains(t, delRed, `id="crud-workspace"`, "Redemption deleted", "75 / 80")
 
-	// 7. Delete purchase lot via CRUD HTMX.
 	delLot := env.del("/bonds/purchases/1?as_of=2027-09-15&view=crud", bondsCRUDHTMXHeaders)
 	assertStatus(t, delLot, http.StatusOK, "crud delete lot")
 	assertContains(t, delLot, `id="crud-workspace"`, "Bond lot deleted", "No bond lots recorded yet")
@@ -437,7 +415,6 @@ func TestBondsNonHTMXRedirects(t *testing.T) {
 	t.Parallel()
 	env := newBondsTestEnv(t)
 
-	// CRUD purchase non-HTMX -> 303 to Transactions/Bonds tab.
 	payload := url.Values{
 		"as_of": {"2026-04-15"}, "view": {"crud"}, "emission_code": {"TOS1027"}, "series_type": {"TOS"},
 		"purchase_date": {"2024-10-15"}, "quantity": {"10"}, "first_period_rate": {"5.95"},
@@ -448,7 +425,6 @@ func TestBondsNonHTMXRedirects(t *testing.T) {
 		t.Fatalf("crud purchase Location = %q", loc)
 	}
 
-	// Overview purchase non-HTMX -> 303 to /bonds.
 	payload2 := url.Values{
 		"as_of": {"2026-04-15"}, "emission_code": {"OTS0725"}, "series_type": {"OTS"},
 		"purchase_date": {"2025-04-15"}, "quantity": {"5"}, "first_period_rate": {"3.00"},
@@ -459,7 +435,6 @@ func TestBondsNonHTMXRedirects(t *testing.T) {
 		t.Fatalf("overview purchase Location = %q", loc)
 	}
 
-	// Redemption from detail non-HTMX -> 303 to detail.
 	rec = env.post(t, "/bonds/purchases/1/redemptions", url.Values{
 		"as_of": {"2026-04-15"}, "redemption_date": {"2026-01-10"}, "quantity": {"2"}, "payout_net": {"205.00"},
 	}, bondsHeaders(nil))
@@ -468,7 +443,6 @@ func TestBondsNonHTMXRedirects(t *testing.T) {
 		t.Fatalf("detail redemption Location = %q", loc)
 	}
 
-	// CPI non-HTMX -> 303 to /bonds.
 	rec = env.post(t, "/bonds/cpi", url.Values{
 		"as_of": {"2026-04-15"}, "year_month": {"2025-01"}, "yoy_pct": {"4.90"},
 	}, bondsHeaders(nil))
@@ -477,7 +451,6 @@ func TestBondsNonHTMXRedirects(t *testing.T) {
 		t.Fatalf("cpi Location = %q", loc)
 	}
 
-	// Delete lot non-HTMX -> 303 to /bonds.
 	rec = env.post(t, "/bonds/purchases/2/delete?as_of=2026-04-15", url.Values{}, bondsHeaders(nil))
 	assertStatus(t, rec, http.StatusSeeOther, "delete lot redirect")
 	if loc := rec.Header().Get("Location"); loc != "/bonds?as_of=2026-04-15" {
@@ -492,27 +465,23 @@ func TestBondsEditPurchase(t *testing.T) {
 	rec := env.post(t, "/bonds/purchases", tosPurchaseForm(), bondsHTMXHeaders)
 	assertStatus(t, rec, http.StatusOK, "seed TOS")
 
-	// Record a redemption so quantity-below-redeemed validation can trigger.
 	rec = env.post(t, "/bonds/purchases/1/redemptions", url.Values{
 		"as_of": {"2026-04-15"}, "redemption_date": {"2026-01-10"}, "quantity": {"30"}, "payout_net": {"3050.00"},
 	}, bondsHTMXHeaders)
 	assertStatus(t, rec, http.StatusOK, "seed redemption")
 
-	// Edit below redeemed quantity -> 422 detail page.
 	editForm := tosPurchaseForm()
 	editForm.Set("quantity", "20")
 	rec = env.post(t, "/bonds/purchases/1/edit", editForm, bondsHeaders(nil))
 	assertStatus(t, rec, http.StatusUnprocessableEntity, "edit below redeemed")
 	assertContains(t, rec, "Quantity (20) cannot be less than already redeemed (30).", "Valuation Waterfall")
 
-	// Invalid series -> 422 detail page.
 	editForm = tosPurchaseForm()
 	editForm.Set("series_type", "BOGUS")
 	rec = env.post(t, "/bonds/purchases/1/edit", editForm, bondsHeaders(nil))
 	assertStatus(t, rec, http.StatusUnprocessableEntity, "edit bad series")
 	assertContains(t, rec, "Series type must be one of EDO, TOS, or OTS.")
 
-	// Valid edit -> 303 to detail; detail reflects new quantity/emission.
 	editForm = tosPurchaseForm()
 	editForm.Set("quantity", "90")
 	editForm.Set("emission_code", "tos1027")
@@ -524,7 +493,6 @@ func TestBondsEditPurchase(t *testing.T) {
 	detail := env.get("/bonds/1?as_of=2026-04-15", nil)
 	assertContains(t, detail, "60 of 90 bonds")
 
-	// Edit missing lot -> 404.
 	rec = env.post(t, "/bonds/purchases/999/edit", tosPurchaseForm(), bondsHeaders(nil))
 	assertStatus(t, rec, http.StatusNotFound, "edit missing lot")
 	assertContains(t, rec, "Bond lot not found")
@@ -569,9 +537,7 @@ func TestBondsPortfolioSeriesJSON(t *testing.T) {
 		"/static/js/table-tools.js", "data-sortable", "data-table-search",
 		`data-sort-key="series"`, `data-sort-key="weight"`, `class="sort-btn"`,
 		`data-search-text="TOS TOS (3Y fixed)"`, `placeholder="Search this table"`)
-	// pin-o8zm: sticky-last (app.css) pins the View lots column on the
-	// right with opaque thead/tbody/tfoot backgrounds; the pill styling
-	// (bonds.css) keeps the action single-line with a focus ring.
+
 	for path, wants := range map[string][]string{
 		filepath.Join("static", "css", "app.css"): {
 			".data-table--sticky-last th:last-child",
@@ -602,8 +568,7 @@ func TestBondsPortfolioSeriesJSON(t *testing.T) {
 			}
 		}
 	}
-	// pin-kvja: no per-lot dump on /bonds — emissions/wrappers/dates are
-	// managed via /transactions/bonds?series=… and /bonds/{id} detail.
+
 	assertNotContains(t, overview, `action="/bonds/purchases"`, `action="/bonds/cpi"`, ">Delete<",
 		"TOS1027", "OTS0725", "/bonds/1?as_of=", "/bonds/2?as_of=")
 
@@ -656,8 +621,6 @@ func TestBondsPortfolioSeriesJSON(t *testing.T) {
 	}
 }
 
-// pin-6n1y: the CPI range selector needs the earliest purchase date even
-// when the overview is filtered; derive it from all lots, clamped to as_of.
 func TestBondsEarliestBondDate(t *testing.T) {
 	t.Parallel()
 	d := func(y int, m time.Month, day int) time.Time {
@@ -667,8 +630,8 @@ func TestBondsEarliestBondDate(t *testing.T) {
 	lots := []bondsPkg.BondLot{
 		{PurchaseDate: d(2025, time.April, 15)},
 		{PurchaseDate: d(2024, time.October, 15)},
-		{PurchaseDate: d(2024, time.March, 8)},   // earliest despite insertion order
-		{PurchaseDate: d(2027, time.January, 1)}, // after as_of: not held yet
+		{PurchaseDate: d(2024, time.March, 8)},
+		{PurchaseDate: d(2027, time.January, 1)},
 	}
 	if got := bondsEarliestBondDate(lots, asOf); got != "2024-03-08" {
 		t.Errorf("bondsEarliestBondDate = %q, want 2024-03-08", got)
@@ -681,10 +644,6 @@ func TestBondsEarliestBondDate(t *testing.T) {
 	}
 }
 
-// pin-kvja: per-series summary aggregation. Active lots are those with
-// RemainingQuantity > 0 (fully redeemed excluded from count/qty; matured
-// lots with remaining qty still count); money sums the same valuation
-// fields as the hero/footer totals; weight is series net / total net.
 func TestBondsSeriesSummariesAggregation(t *testing.T) {
 	t.Parallel()
 	mkRow := func(series string, remaining, cost, gross, net int64) bondRowView {
@@ -696,7 +655,7 @@ func TestBondsSeriesSummariesAggregation(t *testing.T) {
 	rows := []bondRowView{
 		mkRow("TOS", 5, 50_000, 52_000, 51_000),
 		mkRow("EDO", 10, 100_000, 110_000, 105_000),
-		mkRow("EDO", 0, 0, 0, 0), // fully redeemed: values at zero, not active
+		mkRow("EDO", 0, 0, 0, 0),
 	}
 	summaries := bondsSeriesSummaries(rows, "2026-04-15", 156_000)
 	if len(summaries) != 2 {

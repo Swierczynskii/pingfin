@@ -1,6 +1,3 @@
-// Settings page routes (port of web/settings_routes.py):
-// GET /settings and POST /settings/market-data. The raw Stooq API key is
-// never rendered; only HasStooqAPIKey (configured/not-configured) is used.
 package web
 
 import (
@@ -14,9 +11,9 @@ import (
 
 	"pingfin/internal/db"
 	"pingfin/internal/db/sqlcdb"
+	"pingfin/internal/sqlutil"
 )
 
-// settingsOption is one <option> in the settings selects.
 type settingsOption struct {
 	Value string
 	Label string
@@ -88,9 +85,7 @@ func buildSettingsContext(s *Server, lang string, form settingsFormValues, banne
 	if fieldErrors == nil {
 		data["FieldErrors"] = map[string]string{}
 	}
-	if banner != nil {
-		data["Banner"] = *banner
-	}
+	setBanner(data, banner, "")
 	return data
 }
 
@@ -114,15 +109,11 @@ func ensureSettingsTable(r *http.Request, mgr *db.DBManager) error {
 	var exists bool
 	err := mgr.WithQueries(func(q *sqlcdb.Queries) error {
 		_, err := q.GetAppSetting(r.Context(), db.KeyUILanguage)
-		if err == nil {
+		if err == nil || err == sql.ErrNoRows {
 			exists = true
 			return nil
 		}
-		if err == sql.ErrNoRows {
-			exists = true // table exists, key absent
-			return nil
-		}
-		if strings.Contains(strings.ToLower(err.Error()), "no such table") {
+		if sqlutil.IsNoSuchTable(err) {
 			exists = false
 			return nil
 		}

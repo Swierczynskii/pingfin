@@ -128,8 +128,7 @@ func TestInvestmentsPageFullAndHTMX(t *testing.T) {
 		"/static/css/investments.css", "data-table--sticky-first",
 		`id="investments-workspace"`, `hx-target="#investments-workspace"`,
 		fmt.Sprintf("/investments/positions/%d?", ids.vwceID),
-		// pin-7tux parity: the full filter query string must reach the
-		// href (entity-escaped &), not be URL-escaped wholesale (%26/%3d).
+
 		fmt.Sprintf("/investments/positions/%d?currency=PLN&amp;group_by=position", ids.vwceID),
 		"position-link", "position-ticker", "delta-gain",
 		`data-sortable`, `data-table-search`, `/static/js/table-tools.js`,
@@ -154,8 +153,7 @@ func TestInvestmentsPageFullAndHTMX(t *testing.T) {
 	if strings.Contains(body, "%3d") || strings.Contains(body, "%26group_by") {
 		t.Errorf("position hrefs must not be query-escaped: %s", body)
 	}
-	// pin-adib: no per-position Realized column in the open positions
-	// table; portfolio-level Realized P&L stays in the summary strip.
+
 	if strings.Contains(body, ">Realized</th>") {
 		t.Errorf("positions table must not have a Realized column: %s", body)
 	}
@@ -163,7 +161,6 @@ func TestInvestmentsPageFullAndHTMX(t *testing.T) {
 		t.Errorf("summary strip must keep portfolio Realized P&L: %s", body)
 	}
 
-	// HTMX partial, USD.
 	code, body = invGet(t, ids.handler, "/investments?currency=USD&as_of=2025-12-31", true)
 	if code != http.StatusOK {
 		t.Fatalf("htmx USD status = %d body=%s", code, body)
@@ -245,8 +242,7 @@ func TestInvestmentsFullAndHTMXAllModes(t *testing.T) {
 				if !strings.Contains(body, `name="group_by"`) || !strings.Contains(body, "investments-filters") {
 					t.Errorf("%s htmx=%v missing filters", target, htmx)
 				}
-				// pin-adib: grouped tables reuse positions_table, so the
-				// Realized column must be absent in every mode too.
+
 				if strings.Contains(body, ">Realized</th>") {
 					t.Errorf("%s htmx=%v must not have a Realized column", target, htmx)
 				}
@@ -256,7 +252,7 @@ func TestInvestmentsFullAndHTMXAllModes(t *testing.T) {
 			}
 		}
 	}
-	// Invalid params -> 400 like Python.
+
 	code, _ := invGet(t, ids.handler, "/investments?as_of=not-a-date", false)
 	if code != http.StatusBadRequest {
 		t.Errorf("invalid as_of status=%d want 400", code)
@@ -471,7 +467,7 @@ func TestInvestmentsEmptyState(t *testing.T) {
 	if code != http.StatusOK || !strings.Contains(body, "No open positions") || !strings.Contains(body, `<a href="/transactions" class="btn btn-sm">Manage Investments</a>`) {
 		t.Fatalf("empty state code=%d body=%s", code, body)
 	}
-	// Performance JSON on empty DB is an empty (non-null) series.
+
 	rec := doRequest(srv.Handler(), http.MethodGet, "/investments/performance.json?currency=PLN&as_of=2025-12-31", nil, nil)
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"series":[]`) {
 		t.Fatalf("empty performance code=%d body=%s", rec.Code, rec.Body.String())

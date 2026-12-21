@@ -1,5 +1,3 @@
-/* Treasury Bonds UI styles (extends app.css) */
-
 .form-grid {
   grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
   gap: var(--space-3);
@@ -62,8 +60,6 @@
   text-decoration: none;
 }
 
-/* Trailing "View lots ->" action in Holding by Series: compact ghost
-   pill, single-line, with a crisp arrow gap (flex gap, not text space). */
 .view-lots-link {
   display: inline-flex;
   align-items: center;

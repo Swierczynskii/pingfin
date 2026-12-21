@@ -1,11 +1,3 @@
-// Per-page html/template loader (ADR 8): one template set per page and
-// per language (base.html + shared partials + page template) in a
-// map keyed by (lang, page), so {{define "content"}} / {{define "scripts"}}
-// never collide across pages. Page templates define "content" (required
-// for full pages), and may define "head_extra" and "scripts"; an HTMX
-// partial render executes a named define (usually "content") instead of
-// the full base page. The FuncMap provides t, tojson (template.JS),
-// default, dict/list, arithmetic and formatting helpers.
 package web
 
 import (
@@ -27,22 +19,19 @@ import (
 //go:embed templates
 var templatesFS embed.FS
 
-// Banner is the render model for partials/banner.html.
 type Banner struct {
-	Level       string // info|success|warning|error (validated in template)
+	Level       string
 	Title       string
 	Message     string
 	Dismissible bool
 }
 
-// NavItem is one sidebar/mobile navigation entry in base.html.
 type NavItem struct {
 	Key   string
 	Label string
 	Href  string
 }
 
-// buildNavItems constructs the base.html navigation items for lang.
 func (t *Translator) buildNavItems(lang string) []NavItem {
 	return []NavItem{
 		{Key: "dashboard", Label: t.Translate(lang, "nav.dashboard"), Href: "/"},
@@ -53,7 +42,6 @@ func (t *Translator) buildNavItems(lang string) []NavItem {
 	}
 }
 
-// navItems builds (once) and returns the cached per-language slices.
 func (t *Translator) navItems() ([]NavItem, []NavItem) {
 	t.navOnce.Do(func() {
 		t.navEN = t.buildNavItems(db.UILanguageEN)
@@ -62,11 +50,6 @@ func (t *Translator) navItems() ([]NavItem, []NavItem) {
 	return t.navEN, t.navPL
 }
 
-// NavItemsFor returns the base.html navigation items translated to lang.
-// The slice is cached per language on the Translator (pin-9293) and
-// shared across requests: callers must not mutate it. A nil Translator
-// builds a fresh slice (Translate's nil path yields the keys), matching
-// the previous behavior for template-only callers.
 func (t *Translator) NavItemsFor(lang string) []NavItem {
 	if t == nil {
 		return t.buildNavItems(lang)
@@ -80,14 +63,7 @@ func (t *Translator) NavItemsFor(lang string) []NavItem {
 
 type templateEntry struct {
 	tmpl *template.Template
-	root string // template name executed for a full render of this entry
-	// load, when set, lazily parses this entry on first use (pin-o9af
-	// cold start: page templates parse on first render instead of
-	// before Listen). load runs at most once; tmpl/err hold its result.
-	// A parse error therefore surfaces as a render error, not a startup
-	// failure — the eager-parse test (TestAllTemplatesParseEagerly)
-	// keeps syntax errors failing CI. NOTE: pin-xdys (idle RSS) will
-	// likely revisit this mechanism; keep changes scoped here.
+	root string
 	load func() (*template.Template, error)
 	once sync.Once
 	err  error
@@ -100,29 +76,17 @@ func (e *templateEntry) resolve() (*template.Template, error) {
 	return e.tmpl, e.err
 }
 
-// Templates is the parsed per-(lang,page) template registry.
 type Templates struct {
 	translator *Translator
 	appVersion string
 	pages      map[string]*templateEntry
-	// mu guards baseByLang/pageCache: lazy first-render parsing may run
-	// concurrently from multiple handlers.
-	mu sync.Mutex
-	// baseByLang holds the shared base+partials set parsed once per
-	// language (pin-o9af); page sets are clones of it, never parses of
-	// the shared files again. Masters are never parsed into after
-	// caching, so sharing/cloning them for execution is safe.
+	mu         sync.Mutex
 	baseByLang map[string]*template.Template
-	// pageCache maps (lang, hash(page sources)) to a parsed master set,
-	// so pages registered with identical sources (the CRUD sections)
-	// parse once per language instead of once per page name.
-	pageCache map[string]*template.Template
+	pageCache  map[string]*template.Template
 }
 
 type sharedTemplateSources struct{ base, banner, etlStatus, quoteFreshness string }
 
-// loadSharedTemplateSources reads the shared template files once per
-// process instead of once per parseSet call.
 var loadSharedTemplateSources = sync.OnceValues(func() (sharedTemplateSources, error) {
 	base, err := readTemplateFile(templatesFS, "templates/base.html")
 	if err != nil {
@@ -147,8 +111,6 @@ func templateKey(lang, name string) string { return NormalizeLang(lang) + "\x00"
 
 var templateLangs = []string{"en", "pl"}
 
-// stubDefines guarantees base.html's named templates exist even when a
-// page does not define them; page defines (parsed afterwards) override.
 const stubDefines = `{{define "content"}}{{end}}{{define "head_extra"}}{{end}}{{define "scripts"}}{{end}}`
 
 func readTemplateFile(fsys embed.FS, path string) (string, error) {
@@ -159,7 +121,6 @@ func readTemplateFile(fsys embed.FS, path string) (string, error) {
 	return string(data), nil
 }
 
-// NewTemplates parses the base + shared partials for both languages.
 func NewTemplates(translator *Translator, appVersion string) (*Templates, error) {
 	if translator == nil {
 		var err error
@@ -186,12 +147,6 @@ func NewTemplates(translator *Translator, appVersion string) (*Templates, error)
 	return ts, nil
 }
 
-// RegisterPage registers base + shared partials + the given page
-// template files (paths in the embedded templates FS) as a new page
-// for both languages. Files are read eagerly (missing-file errors
-// still fail at registration), but parsing is deferred to first
-// render (pin-o9af). Page files should {{define "content"}} and
-// optionally "head_extra" / "scripts".
 func (ts *Templates) RegisterPage(name string, files ...string) error {
 	contents := make([]string, 0, len(files))
 	for _, path := range files {
@@ -216,10 +171,6 @@ func (ts *Templates) RegisterPage(name string, files ...string) error {
 	return nil
 }
 
-// ParsePage registers raw page template sources (no FS needed; used by
-// tests and by downstream pages that embed their sources elsewhere).
-// Parsing is deferred to first render (pin-o9af); a syntax error then
-// surfaces as a render error — see TestAllTemplatesParseEagerly.
 func (ts *Templates) ParsePage(name string, sources ...string) error {
 	for _, lang := range templateLangs {
 		ts.pages[templateKey(lang, name)] = &templateEntry{
@@ -236,8 +187,6 @@ func (ts *Templates) ParsePage(name string, sources ...string) error {
 	return nil
 }
 
-// ensureAllParsed resolves every registered entry, returning the first
-// parse error. Used by tests to keep lazy templates honest in CI.
 func (ts *Templates) ensureAllParsed() error {
 	for key, entry := range ts.pages {
 		if _, err := entry.resolve(); err != nil {
@@ -247,10 +196,6 @@ func (ts *Templates) ensureAllParsed() error {
 	return nil
 }
 
-// sharedBase returns the base+stub+partials set for lang, parsed once
-// per language per Templates instance (pin-o9af cold start: previously
-// these files were re-read and re-parsed for every one of the ~38 sets).
-// Callers must hold ts.mu and Clone it before parsing page sources.
 func (ts *Templates) sharedBase(lang string) (*template.Template, error) {
 	if ts.baseByLang == nil {
 		ts.baseByLang = make(map[string]*template.Template)
@@ -285,13 +230,6 @@ func pageSourcesKey(lang string, sources []string) string {
 	return fmt.Sprintf("%x", h.Sum(nil))
 }
 
-// pageSet returns a template set for one page in one language: the
-// shared base cloned, with pageSources parsed on top. Identical
-// pageSources (per language) reuse a cached master parse — the CRUD
-// sections register the same sources under six page names. The cached
-// master itself is returned (no per-page Clone — cloning a CRUD-sized
-// set costs ~1ms and execution never mutates a parsed template);
-// callers must therefore never Parse into the returned set.
 func (ts *Templates) pageSet(lang string, pageSources []string) (*template.Template, error) {
 	ts.mu.Lock()
 	defer ts.mu.Unlock()
@@ -348,10 +286,8 @@ func toJSON(value any) (template.JS, error) {
 	return template.JS(data), nil
 }
 
-// Translator returns the templates' translator.
 func (ts *Templates) Translator() *Translator { return ts.translator }
 
-// AppVersion returns the version injected into template data.
 func (ts *Templates) AppVersion() string { return ts.appVersion }
 
 func resolveLang(r *http.Request, data map[string]any) string {
@@ -367,8 +303,6 @@ func resolveLang(r *http.Request, data map[string]any) string {
 	return NormalizeLang(lang)
 }
 
-// prepareData copies data and injects Lang/AppVersion/Title/ActiveNav/
-// NavItems defaults (without overriding caller-provided values).
 func (ts *Templates) prepareData(r *http.Request, data map[string]any) map[string]any {
 	out := make(map[string]any, len(data)+5)
 	for k, v := range data {
@@ -413,10 +347,6 @@ func (ts *Templates) lookupEntry(r *http.Request, name string, data map[string]a
 	return entry, nil
 }
 
-// templateBufPool recycles HTML render buffers (pin-9293): a fresh
-// bytes.Buffer per response grew to 20-60 KiB and churned the GC on
-// every page view. Buffers are Reset before Put and discarded once
-// they exceed 64 KiB so peak RSS never bloats from one huge page.
 var templateBufPool = sync.Pool{
 	New: func() any { return new(bytes.Buffer) },
 }
@@ -448,8 +378,6 @@ func (ts *Templates) execute(w http.ResponseWriter, r *http.Request, entry *temp
 	return err
 }
 
-// RenderPartial renders a registered partial entry (e.g. "banner",
-// "etl_status") with the given status code.
 func (ts *Templates) RenderPartial(w http.ResponseWriter, r *http.Request, name string, data map[string]any, statusCode int) error {
 	entry, err := ts.lookupEntry(r, name, data)
 	if err != nil {
@@ -458,11 +386,6 @@ func (ts *Templates) RenderPartial(w http.ResponseWriter, r *http.Request, name 
 	return ts.execute(w, r, entry, entry.root, data, statusCode)
 }
 
-// RenderPageOrPartial renders the partial for HTMX requests and the full
-// page otherwise (port of app.render_page_or_partial). If partialKey is
-// a registered entry name it is rendered standalone; otherwise it is
-// executed as a named template (e.g. "content") inside the full page set.
-// An empty partialKey always renders the full page.
 func (ts *Templates) RenderPageOrPartial(w http.ResponseWriter, r *http.Request, fullKey, partialKey string, data map[string]any, statusCode int) error {
 	if partialKey != "" && r != nil && IsHtmxRequest(r) {
 		if entry, err := ts.lookupEntry(r, partialKey, data); err == nil {

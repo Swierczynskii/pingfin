@@ -5,6 +5,7 @@ import (
 
 	"pingfin/internal/db"
 	"pingfin/internal/portfolio"
+	"pingfin/internal/timeutil"
 )
 
 type quoteFreshnessView struct {
@@ -60,7 +61,7 @@ func buildQuoteFreshnessView(report *portfolio.PortfolioReport, asOf, now time.T
 	isToday := asOf.Equal(localDateOf(now))
 	view := quoteFreshnessView{
 		LiveEnabled:  liveEnabled && isToday,
-		EODText:      tr.Translate(lang, "quotes.eod", "date", eodDate.Format("2006-01-02")),
+		EODText:      tr.Translate(lang, "quotes.eod", "date", eodDate.Format(timeutil.DateLayout)),
 		RefreshLabel: tr.Translate(lang, "quotes.refresh"),
 		PollURL:      pollURL,
 		Target:       target,

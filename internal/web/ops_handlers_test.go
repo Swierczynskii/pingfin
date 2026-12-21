@@ -46,7 +46,7 @@ func soBackupBytes(t *testing.T, accountName string) []byte {
 	srcPath := filepath.Join(dir, "source.db")
 	srcMgr := soOpenInitialized(t, srcPath)
 	soSeed(t, srcMgr, accountName)
-	// distinct reporting currency to prove swap via settings/export
+
 	_, _ = srcMgr.DB().ExecContext(context.Background(), `UPDATE app_settings SET value='USD' WHERE "key"='reporting_currency'`)
 	backupPath := filepath.Join(dir, "backup.db")
 	if _, err := ops.CreateOnlineBackup(context.Background(), srcMgr, backupPath); err != nil {
@@ -96,7 +96,6 @@ func TestOpsPageBackupAndExportsRedactSecrets(t *testing.T) {
 		}
 	}
 
-	// Backup download is an openable SQLite DB.
 	rec = doRequest(handler, http.MethodGet, "/ops/backup", nil, nil)
 	if rec.Code != http.StatusOK || !bytes.HasPrefix(rec.Body.Bytes(), []byte(ops.SQLiteHeaderMagic)) {
 		t.Fatalf("backup = %d prefix %q", rec.Code, rec.Body.Bytes()[:min(16, rec.Body.Len())])
@@ -122,7 +121,6 @@ func TestOpsPageBackupAndExportsRedactSecrets(t *testing.T) {
 		t.Fatalf("backup account = %q err=%v", name, err)
 	}
 
-	// JSON export redacts.
 	rec = doRequest(handler, http.MethodGet, "/ops/export.json", nil, nil)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("export.json = %d %q", rec.Code, rec.Body.String())
@@ -151,7 +149,6 @@ func TestOpsPageBackupAndExportsRedactSecrets(t *testing.T) {
 		t.Fatalf("redaction map = %v", byKey)
 	}
 
-	// ZIP export redacts.
 	rec = doRequest(handler, http.MethodGet, "/ops/export.zip", nil, nil)
 	if rec.Code != http.StatusOK || rec.Header().Get("Content-Type") != "application/zip" {
 		t.Fatalf("export.zip = %d ct=%q", rec.Code, rec.Header().Get("Content-Type"))
@@ -213,18 +210,16 @@ func TestOpsRestoreRoundTripViaSwap(t *testing.T) {
 	}
 	_ = hdr
 
-	// Subsequent GET reflects restored rows immediately, without restart:
-	// export goes through mgr.DB() (the swapped pool).
 	rec := doRequest(handler, http.MethodGet, "/ops/export.json", nil, nil)
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "After Restore") || strings.Contains(rec.Body.String(), "Before Restore") {
 		t.Fatalf("export after restore = %d body %q", rec.Code, rec.Body.String())
 	}
-	// Settings reflects restored reporting_currency=USD (selected option).
+
 	rec = doRequest(handler, http.MethodGet, "/settings", nil, nil)
 	if !strings.Contains(rec.Body.String(), `value="USD" selected`) {
 		t.Fatalf("settings after restore missing USD selected: %q", rec.Body.String())
 	}
-	// Live mgr pool itself reads restored account (proves Swap, not just file).
+
 	var name string
 	if err := mgr.DB().QueryRowContext(context.Background(), "SELECT name FROM accounts").Scan(&name); err != nil || name != "After Restore" {
 		t.Fatalf("mgr account after restore = %q err=%v", name, err)
@@ -241,7 +236,7 @@ func TestOpsRestoreRejectsInvalidCorruptAndForeignKey(t *testing.T) {
 	cases := map[string][]byte{
 		"bad-magic": []byte("not a sqlite database at all"),
 	}
-	// Corrupted valid backup.
+
 	valid := soBackupBytes(t, "Corrupt Source")
 	corrupted := append([]byte(nil), valid...)
 	for i := 100; i < min(len(corrupted), 4096); i++ {
@@ -249,7 +244,6 @@ func TestOpsRestoreRejectsInvalidCorruptAndForeignKey(t *testing.T) {
 	}
 	cases["corrupt"] = corrupted
 
-	// Valid SQLite missing required tables.
 	foreignPath := filepath.Join(t.TempDir(), "foreign.db")
 	fMgr, err := db.Open(foreignPath)
 	if err != nil {
@@ -262,7 +256,6 @@ func TestOpsRestoreRejectsInvalidCorruptAndForeignKey(t *testing.T) {
 	foreignBytes, _ := os.ReadFile(foreignPath)
 	cases["missing-tables"] = foreignBytes
 
-	// FK violation.
 	fkPath := filepath.Join(t.TempDir(), "bad_fk.db")
 	fkMgr := soOpenInitialized(t, fkPath)
 	if _, err := fkMgr.DB().ExecContext(context.Background(), "PRAGMA foreign_keys = OFF"); err != nil {
@@ -304,7 +297,6 @@ func TestOpsRestoreBusy409(t *testing.T) {
 	}
 	defer lock.Release()
 
-	// HTMX: 409 + retarget headers (write guard or handler).
 	status, hdr, body := soPostRestore(handler, payload, "backup.db", true)
 	if status != http.StatusConflict {
 		t.Fatalf("busy HTMX restore = %d body %q", status, body)
@@ -313,7 +305,6 @@ func TestOpsRestoreBusy409(t *testing.T) {
 		t.Fatalf("busy headers = %v body %q", hdr, body)
 	}
 
-	// Non-HTMX: 409 JSON detail (write-guard convention).
 	status, _, body = soPostRestore(handler, payload, "backup.db", false)
 	if status != http.StatusConflict || !strings.Contains(body, `"detail"`) {
 		t.Fatalf("busy non-HTMX restore = %d body %q", status, body)
@@ -329,7 +320,7 @@ func TestOpsBackup404WhenMissing(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	dbPath := filepath.Join(dir, "missing.db")
-	mgr, err := db.Open(dbPath) // creates file; remove it to simulate missing
+	mgr, err := db.Open(dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -346,6 +337,6 @@ func TestOpsBackup404WhenMissing(t *testing.T) {
 	if rec.Code != http.StatusNotFound {
 		t.Fatalf("backup missing status = %d body %q", rec.Code, rec.Body.String())
 	}
-	// silence multipart import if optimized away in future edits
+
 	_ = multipart.NewWriter
 }

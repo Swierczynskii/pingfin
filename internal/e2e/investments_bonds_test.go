@@ -35,8 +35,6 @@ func lastValue(t *testing.T, p performancePayload) float64 {
 	return p.Series[len(p.Series)-1].Value
 }
 
-// TestInvestmentsOverviewAndFilters covers the investments workspace plus
-// its account/tax-wrapper/currency filtering.
 func TestInvestmentsOverviewAndFilters(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
@@ -55,13 +53,11 @@ func TestInvestmentsOverviewAndFilters(t *testing.T) {
 		t.Fatalf("unfiltered investment value = %v, want > 0", allValue)
 	}
 
-	// Account filter: only IBKR (USD account, id 4) holdings.
 	ibkrPage := e.mustGet("/investments?as_of=" + asOf + "&account_id=4")
 	e.assertContains(ibkrPage, "AAPL")
 	e.assertNotContains(ibkrPage, "VWCE")
 	e.assertNotContains(ibkrPage, "OBL1027")
 
-	// Tax-wrapper filter: IKZE (account 5) holds only CSPX and VWCE.
 	ikzePage := e.mustGet("/investments?as_of=" + asOf + "&tax_wrapper=IKZE")
 	e.assertContains(ikzePage, "CSPX")
 	e.assertNotContains(ikzePage, "AAPL")
@@ -72,11 +68,9 @@ func TestInvestmentsOverviewAndFilters(t *testing.T) {
 		t.Errorf("IKZE value = %v, want 0 < v < %v", ikzeValue, allValue)
 	}
 
-	// Grouping modes render.
 	e.assertContains(e.mustGet("/investments?as_of="+asOf+"&group_by=account"), "IBKR USA")
 	e.assertContains(e.mustGet("/investments?as_of="+asOf+"&group_by=tax_wrapper"), "IKZE")
 
-	// Currency switch keeps the reciprocal FX ratio.
 	usd := e.performance("currency=USD&as_of=" + asOf)
 	if usd.Currency != "USD" {
 		t.Errorf("performance currency = %q, want USD", usd.Currency)
@@ -85,12 +79,10 @@ func TestInvestmentsOverviewAndFilters(t *testing.T) {
 		t.Errorf("PLN/USD investment ratio = %.4f, want 4.05", ratio)
 	}
 
-	// Position drill-down.
 	detail := e.mustGet("/investments/positions/1?as_of=" + asOf)
 	e.assertContains(detail, "PKN")
 	e.assertContains(detail, "PKN Orlen")
 
-	// Unknown positions and bad filters surface as 404/400.
 	e.mustStatus(e.get("/investments/positions/99999"), http.StatusNotFound)
 	e.mustStatus(e.get("/investments?account_id=not-a-number"), http.StatusBadRequest)
 }
@@ -187,8 +179,6 @@ type bondsPortfolioResponse struct {
 	} `json:"cpi_series"`
 }
 
-// TestBondsOverviewSeriesAndDetail covers the bonds overview, CPI
-// chart/table data, and per-lot detail.
 func TestBondsOverviewSeriesAndDetail(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
@@ -200,7 +190,7 @@ func TestBondsOverviewSeriesAndDetail(t *testing.T) {
 	for _, want := range []string{"data-sortable", "data-table-search", "/static/js/table-tools.js", `data-sort-key="series"`, `data-sort-value=`} {
 		e.assertContains(page, want)
 	}
-	// Per-lot emission codes live on the Bonds tab of the CRUD workspace.
+
 	for _, want := range []string{"EDO0134", "TOS0326", "OTS1025"} {
 		e.assertContains(e.mustGet("/transactions/bonds?as_of="+asOf), want)
 	}
@@ -234,8 +224,6 @@ func TestBondsOverviewSeriesAndDetail(t *testing.T) {
 	e.mustStatus(e.get("/bonds/999999"), http.StatusNotFound)
 }
 
-// TestBondsCRUDFlows covers purchase -> redemption -> CPI override ->
-// deletes, verifying the overview and persisted rows at each step.
 func TestBondsCRUDFlows(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
@@ -262,7 +250,6 @@ func TestBondsCRUDFlows(t *testing.T) {
 	}
 	e.assertContains(e.mustGet("/transactions/bonds?as_of="+asOf), "E2EDO")
 
-	// Partial early redemption with an explicit net payout.
 	redemption := url.Values{
 		"redemption_date": {"2024-06-01"},
 		"redemption_type": {"EARLY"},
@@ -280,7 +267,6 @@ func TestBondsCRUDFlows(t *testing.T) {
 		t.Errorf("redemption quantity = %d, want 4", got)
 	}
 
-	// CPI override upsert is visible in the CPI table and the JSON series.
 	e.mustPostForm("/bonds/cpi", url.Values{
 		"year_month": {"2024-07"},
 		"yoy_pct":    {"4.50"},
@@ -291,7 +277,6 @@ func TestBondsCRUDFlows(t *testing.T) {
 		t.Errorf("2024-07 CPI = %d bps, want 450", got)
 	}
 
-	// Invalid series type is rejected with a 422 and no row.
 	bad := url.Values{
 		"emission_code":     {"BADLOT"},
 		"series_type":       {"XYZ"},
@@ -305,7 +290,6 @@ func TestBondsCRUDFlows(t *testing.T) {
 		t.Errorf("invalid bond lot was persisted")
 	}
 
-	// Cleanup round-trip: delete redemption, lot, and the CPI override.
 	e.mustPostForm("/bonds/redemptions/"+id(redemptionID)+"/delete", nil)
 	if n := e.scalar("SELECT COUNT(*) FROM bond_redemptions WHERE lot_id = ?", lotID); n != 0 {
 		t.Errorf("redemption still present after delete")

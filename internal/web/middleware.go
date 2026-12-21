@@ -1,11 +1,7 @@
-// UiLanguage and EtlWriteGuard middleware (ports of web/i18n.py
-// UiLanguageMiddleware and web/write_guard.py), in the execution order
-// SameOrigin -> UiLanguage -> EtlWriteGuard (app.py:85-97).
 package web
 
 import (
 	"context"
-	"encoding/json"
 	"net/http"
 	"strings"
 
@@ -20,18 +16,12 @@ var mutatingMethods = map[string]bool{
 	http.MethodDelete: true,
 }
 
-// IsHtmxRequest reports whether the request was initiated by HTMX.
 func IsHtmxRequest(r *http.Request) bool {
 	return strings.EqualFold(strings.TrimSpace(r.Header.Get("HX-Request")), "true")
 }
 
-// UILanguageFunc resolves the UI language (normalized "en"/"pl").
 type UILanguageFunc func(ctx context.Context) string
 
-// defaultUILanguageFunc mirrors get_ui_language(db_path): read-only DB
-// lookup that defaults to English for missing files/tables. Fallback
-// only: production wires DBManager.CachedUILanguage (pooled + cached)
-// through Server.uiLanguage instead of opening a connection per request.
 func defaultUILanguageFunc(dbPath string) UILanguageFunc {
 	return func(ctx context.Context) string {
 		lang, err := db.GetUILanguageForPath(ctx, dbPath)
@@ -42,12 +32,6 @@ func defaultUILanguageFunc(dbPath string) UILanguageFunc {
 	}
 }
 
-// UiLanguageMiddleware stores the resolved ui_language in the request
-// context, skipping /static/ paths (i18n.py parity) and /health: the
-// health probe must answer without a DB-backed language lookup (pin-o9af
-// cold start) and never renders localized content. NOTE for pin-nmfr:
-// this path bypass is intentionally minimal; the language lookup itself
-// is cached separately there.
 func UiLanguageMiddleware(next http.Handler, langFunc UILanguageFunc) http.Handler {
 	if langFunc == nil {
 		langFunc = func(context.Context) string { return db.DefaultUILanguage }
@@ -61,23 +45,17 @@ func UiLanguageMiddleware(next http.Handler, langFunc UILanguageFunc) http.Handl
 	})
 }
 
-// WriteGuardOptions configures EtlWriteGuardMiddleware.
 type WriteGuardOptions struct {
 	DBPath      string
 	LockHeld    func(dbPath string) bool
 	Translator  *Translator
 	Templates   *Templates
-	UILanguage  UILanguageFunc // fallback when context has no lang
+	UILanguage  UILanguageFunc
 	ExemptPaths map[string]bool
 }
 
-// DefaultWriteGuardExemptPaths are paths the write guard never blocks.
 var DefaultWriteGuardExemptPaths = map[string]bool{"/etl/trigger": true, "/etl/quotes/refresh": true}
 
-// EtlWriteGuardMiddleware rejects mutating requests with 409 Conflict
-// while the ETL flock is held (HTMX gets the banner partial with
-// HX-Retarget/HX-Reswap headers; other clients get JSON {"detail": ...}).
-// Reads and exempt paths bypass immediately.
 func EtlWriteGuardMiddleware(next http.Handler, opts WriteGuardOptions) http.Handler {
 	lockHeld := opts.LockHeld
 	if lockHeld == nil {
@@ -113,36 +91,14 @@ func EtlWriteGuardMiddleware(next http.Handler, opts WriteGuardOptions) http.Han
 		message := translator.Translate(lang, "write_guard.message")
 
 		if IsHtmxRequest(r) {
-			w.Header().Set("HX-Retarget", "#status-banner")
-			w.Header().Set("HX-Reswap", "innerHTML")
-			data := map[string]any{
-				"Lang": lang,
-				"Banner": Banner{
-					Level:       "warning",
-					Title:       title,
-					Message:     message,
-					Dismissible: true,
-				},
-			}
-			if opts.Templates != nil {
-				if err := opts.Templates.RenderPartial(w, r, "banner", data, http.StatusConflict); err != nil {
-					writeJSONDetail(w, http.StatusConflict, message)
-				}
-				return
-			}
-			writeJSONDetail(w, http.StatusConflict, message)
+			writeHTMXBanner(w, r, opts.Templates, lang, Banner{
+				Level:       "warning",
+				Title:       title,
+				Message:     message,
+				Dismissible: true,
+			}, http.StatusConflict)
 			return
 		}
 		writeJSONDetail(w, http.StatusConflict, message)
 	})
-}
-
-func writeJSON(w http.ResponseWriter, status int, payload any) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(payload)
-}
-
-func writeJSONDetail(w http.ResponseWriter, status int, detail string) {
-	writeJSON(w, status, map[string]string{"detail": detail})
 }

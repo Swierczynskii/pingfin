@@ -42,8 +42,6 @@ func dashMust(t *testing.T, err error, what string) {
 	}
 }
 
-// --- seeded server (mirrors tests/test_dashboard.py _build_populated_db) ---
-
 type dashSeedIDs struct {
 	handler  http.Handler
 	instID   int64
@@ -153,8 +151,7 @@ func TestDashboardPopulatedFullAndHTMX(t *testing.T) {
 		"/static/vendor/lightweight-charts.standalone.production.js",
 		"/dashboard/history.json?currency=PLN&amp;as_of=2026-06-15",
 		"to display the CPI-adjusted cost basis line.",
-		// pin-7tux parity: treemap tile styles must survive html/template
-		// (template.CSS), not collapse to ZgotmplZ.
+
 		`style="left: `, "--tile-color: var(--color-",
 	} {
 		if !strings.Contains(body, want) {
@@ -171,7 +168,6 @@ func TestDashboardPopulatedFullAndHTMX(t *testing.T) {
 		t.Errorf("stale real-cost-basis label present")
 	}
 
-	// HTMX partial swap to USD (Python assertions).
 	code, body = dashGet(t, ids.handler, "/?currency=USD&as_of=2026-06-15", true)
 	if code != http.StatusOK {
 		t.Fatalf("htmx USD status=%d body=%s", code, body)
@@ -190,7 +186,6 @@ func TestDashboardPopulatedFullAndHTMX(t *testing.T) {
 		}
 	}
 
-	// Currency variants: unknown -> PLN, lowercase usd -> USD.
 	code, body = dashGet(t, ids.handler, "/?currency=EUR&as_of=2026-06-15", true)
 	if code != http.StatusOK || !strings.Contains(body, `Reporting in <strong class="mono">PLN</strong>`) {
 		t.Errorf("currency=EUR fallback code=%d body snippet=%s", code, body[:min(400, len(body))])
@@ -200,7 +195,6 @@ func TestDashboardPopulatedFullAndHTMX(t *testing.T) {
 		t.Errorf("currency=usd code=%d", code)
 	}
 
-	// Invalid as_of -> 400 on both routes.
 	code, _ = dashGet(t, ids.handler, "/?as_of=not-a-date", false)
 	if code != http.StatusBadRequest {
 		t.Errorf("invalid as_of / status=%d want 400", code)
@@ -210,8 +204,6 @@ func TestDashboardPopulatedFullAndHTMX(t *testing.T) {
 		t.Errorf("invalid as_of history status=%d want 400", code)
 	}
 }
-
-// --- golden fixture (copy to temp; never mutate original) -------------------
 
 func dashGoldenServer(t *testing.T, lang string) http.Handler {
 	t.Helper()
@@ -316,7 +308,6 @@ func TestDashboardGoldenHistoryJSON(t *testing.T) {
 		}
 	}
 
-	// Default currency (no param) is PLN.
 	rec := doRequest(h, http.MethodGet, "/dashboard/history.json?as_of="+golden.AsOf, nil, nil)
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"currency":"PLN"`) {
 		t.Fatalf("default currency code=%d body=%s", rec.Code, rec.Body.String())
@@ -363,7 +354,7 @@ func TestDashboardGoldenFullHTMXEnPl(t *testing.T) {
 				t.Errorf("golden PL htmx=%v missing %q", htmx, want)
 			}
 		}
-		// The __CCY__ placeholder variant lives only in the full-page chart JS.
+
 		if !htmx && !strings.Contains(body, "Koszt zakupu zwaloryzowany CPI (__CCY__)") {
 			t.Errorf("golden PL full missing __CCY__ variant")
 		}
@@ -527,14 +518,12 @@ func TestDashboardEmptyDB(t *testing.T) {
 	if payload.Series == nil || len(payload.Series) != 0 {
 		t.Errorf("empty series=%v want []", payload.Series)
 	}
-	// Raw body must encode empty collections, not null.
+
 	if !strings.Contains(rec.Body.String(), `"cpi_monthly":{}`) || !strings.Contains(rec.Body.String(), `"series":[]`) {
 		t.Errorf("empty history raw=%s", rec.Body.String())
 	}
 }
 
-// pin-32lx: CPI toggle is disabled+greyed with a tooltip in Pillars mode,
-// and its previous (Total-mode) state is restored on return to Total.
 func TestDashboardCPIToggleDisabledInPillarsMode(t *testing.T) {
 	ids := dashSeedServer(t)
 	code, body := dashGet(t, ids.handler, "/?currency=PLN&as_of=2026-06-15", false)
@@ -542,12 +531,11 @@ func TestDashboardCPIToggleDisabledInPillarsMode(t *testing.T) {
 		t.Fatalf("full status=%d body=%s", code, body)
 	}
 	for _, want := range []string{
-		// Initial (Total) render: enabled, not greyed, tooltip text carried
-		// on the button for the JS to apply as title in Pillars mode.
+
 		`data-inflation-toggle aria-pressed="false" aria-disabled="false"`,
 		`data-cpi-disabled-title="CPI adjustment is only available in Total mode"`,
 		`dashboard-cpi-note`,
-		// JS: Pillars disables + greys, hides note, guards clicks; Total restores.
+
 		"cpiPillarsDisabled",
 		"syncInflationToggleForMode",
 		"savedShowInflation",
@@ -563,8 +551,7 @@ func TestDashboardCPIToggleDisabledInPillarsMode(t *testing.T) {
 			t.Errorf("pin-32lx body missing %q", want)
 		}
 	}
-	// Previous-state restore: entering Pillars saves live state exactly once
-	// (saved === null guard), returning to Total restores and clears it.
+
 	for _, want := range []string{
 		"if (savedShowInflation === null)",
 		"showInflation = savedShowInflation;",
@@ -576,7 +563,6 @@ func TestDashboardCPIToggleDisabledInPillarsMode(t *testing.T) {
 		}
 	}
 
-	// Disabled-state CSS (shared in app.css) greys the button out and blocks the pointer.
 	css, err := os.ReadFile(filepath.Join("static", "css", "app.css"))
 	dashMust(t, err, "read app.css")
 	for _, want := range []string{
@@ -591,7 +577,6 @@ func TestDashboardCPIToggleDisabledInPillarsMode(t *testing.T) {
 		}
 	}
 
-	// Polish tooltip is localized (partial carries the data attribute too).
 	hPl := dashGoldenServer(t, "pl")
 	code, body = dashGet(t, hPl, "/?currency=PLN&as_of=2025-12-31", true)
 	if code != http.StatusOK {
@@ -602,9 +587,6 @@ func TestDashboardCPIToggleDisabledInPillarsMode(t *testing.T) {
 	}
 }
 
-// pin-lei3: the Net Worth History legend must mirror the series actually
-// rendered (Total / Total+CPI / Pillars), and the chart filter groups are
-// visually divided into distinct panels.
 func TestDashboardChartLegendSyncsWithRenderedSeries(t *testing.T) {
 	ids := dashSeedServer(t)
 	code, body := dashGet(t, ids.handler, "/?currency=PLN&as_of=2026-06-15", false)
@@ -619,7 +601,7 @@ func TestDashboardChartLegendSyncsWithRenderedSeries(t *testing.T) {
 		`data-legend-series="bonds" hidden`,
 		`data-legend-series="cash" hidden`,
 		"Investments",
-		// JS sync is driven by the series renderHistoryChart adds.
+
 		"syncChartLegend",
 		`renderedSeries.push("investments", "bonds", "cash")`,
 		`renderedSeries.push("total")`,
@@ -627,15 +609,14 @@ func TestDashboardChartLegendSyncsWithRenderedSeries(t *testing.T) {
 		`renderedSeries.push("real")`,
 		"syncChartLegend(renderedSeries)",
 		"syncChartLegend([])",
-		// Pillars Investments uses the indigo asset-class token, not slate.
+
 		"color: seriesIndigo,\n          lineWidth: 2,\n          title: I18N.investments,",
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("pin-lei3 body missing %q", want)
 		}
 	}
-	// Investments legend swatch is indigo (matches the plotted line and
-	// the allocation charts).
+
 	invIdx := strings.Index(body, `data-legend-series="investments"`)
 	if invIdx < 0 {
 		t.Fatalf("pin-lei3 investments legend item missing")
@@ -666,12 +647,8 @@ func TestDashboardChartLegendSyncsWithRenderedSeries(t *testing.T) {
 	}
 }
 
-// Whole-portfolio TWR/CAGR in the hero summary strip (pin-p4ea): the
-// populated dashboard renders both labels with formatted values.
 var dashHeroPerfRe = regexp.MustCompile(`<span class="mono[^"]*">([^<]+)</span>`)
 
-// dashHeroPerfValues parses the signed percent values (TWR, CAGR) out
-// of the rendered hero performance strip.
 func dashHeroPerfValues(t *testing.T, heroHTML string) []float64 {
 	t.Helper()
 	var out []float64
@@ -699,13 +676,7 @@ func TestDashboardHeroShowsWholePortfolioTWRAndCAGR(t *testing.T) {
 			t.Errorf("body missing %q", want)
 		}
 	}
-	// Numeric regression (Bug 1, pin-p4ea review): the seeded IWDA
-	// BUY (1000 USD = 4000 PLN on 2026-01-10) sits on a manual-override
-	// brokerage account, so it must count as an investments-pillar
-	// inflow. Before the fix it produced a bogus ~+75% single-day TWR
-	// jump. The whole-portfolio values for this fixture are TWR
-	// +6.96% and CAGR +4.83% (identical in USD at the seeded flat
-	// 4.00 FX rate); assert the parsed hero numbers, not just "%".
+
 	heroIdx := strings.Index(body, "hero-performance")
 	rest := body[heroIdx:]
 	if end := strings.Index(rest, "</section>"); end >= 0 {
@@ -721,8 +692,7 @@ func TestDashboardHeroShowsWholePortfolioTWRAndCAGR(t *testing.T) {
 	if math.Abs(values[1]-4.83) > 0.1 {
 		t.Errorf("hero CAGR = %.2f%%, want +4.83%%", values[1])
 	}
-	// USD reporting renders the same strip with the same values
-	// (currency-keyed cache; flat seeded FX rate).
+
 	code, body = dashGet(t, ids.handler, "/?currency=USD&as_of=2026-06-15", true)
 	if code != http.StatusOK || !strings.Contains(body, "hero-performance") {
 		t.Fatalf("USD htmx code=%d missing hero-performance", code)

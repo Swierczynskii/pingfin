@@ -1,9 +1,3 @@
-/* ==========================================================================
-   PingFin Application Stylesheet
-   Editorial layout, tabular numerals, responsive shell, HTMX patterns.
-   Requires tokens.css to be loaded first.
-   ========================================================================== */
-
 *,
 *::before,
 *::after {
@@ -55,8 +49,6 @@ p {
   margin: 0;
 }
 
-/* --- Typography & Tabular Numerals ---------------------------------------- */
-
 .mono {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
@@ -88,8 +80,6 @@ p {
 .delta-loss {
   color: var(--color-loss);
 }
-
-/* --- App Shell Layout ----------------------------------------------------- */
 
 .app-shell {
   min-height: 100dvh;
@@ -262,8 +252,6 @@ p {
   }
 }
 
-/* --- HTMX Indicators & Status Banner Region ------------------------------- */
-
 .htmx-indicator {
   display: none;
   font-size: var(--text-xs);
@@ -357,8 +345,6 @@ p {
   color: var(--color-ink-primary);
 }
 
-/* --- Editorial Sections & Anchor Metric ----------------------------------- */
-
 .page-header {
   display: flex;
   flex-wrap: wrap;
@@ -444,8 +430,6 @@ p {
   font-size: var(--text-xs);
   color: var(--color-ink-muted);
 }
-
-/* --- Tables --------------------------------------------------------------- */
 
 .table-wrap {
   width: 100%;
@@ -602,11 +586,6 @@ th[aria-sort="descending"] .sort-arrow::before {
   background-color: var(--color-bg-surface);
 }
 
-/* Mirror of sticky-first for a trailing action column: opaque cell
-   backgrounds (thead/tbody/tfoot all ride on th/td:last-child) so
-   scrolled-under cells never bleed through, plus an inset left edge
-   divider. Safe to combine with sticky-first; the two pinned columns
-   only meet on viewports narrower than first+last column widths. */
 .data-table--sticky-last th:last-child,
 .data-table--sticky-last td:last-child {
   position: sticky;
@@ -633,8 +612,6 @@ th[aria-sort="descending"] .sort-arrow::before {
   margin-right: var(--space-2);
   vertical-align: middle;
 }
-
-/* --- Buttons & Empty State ------------------------------------------------ */
 
 .btn {
   display: inline-flex;
@@ -690,8 +667,6 @@ th[aria-sort="descending"] .sort-arrow::before {
   color: var(--color-ink-primary);
   margin-bottom: var(--space-1);
 }
-
-/* --- ETL Sync Trigger & Spinner ------------------------------------------- */
 
 .sidebar-footer-actions {
   display: flex;
@@ -775,8 +750,6 @@ html[data-privacy="on"] .privacy-mask {
     transform: rotate(360deg);
   }
 }
-
-/* --- Settings Forms & Status Pills ---------------------------------------- */
 
 .settings-form {
   display: flex;
@@ -914,8 +887,6 @@ html[data-privacy="on"] .privacy-mask {
 .stooq-config-body {
   padding: 0 var(--space-4) var(--space-4);
 }
-
-/* --- Tabs, Forms & Inline CRUD Controls ----------------------------------- */
 
 .tab-bar {
   display: flex;
@@ -1269,8 +1240,6 @@ html[data-privacy="on"] .privacy-mask {
   display: inline;
 }
 
-/* --- Collapsible Create / Edit Drawers ------------------------------------ */
-
 .crud-collapsible {
   padding: 0;
   transition: border-color 120ms ease;
@@ -1366,8 +1335,6 @@ html[data-privacy="on"] .privacy-mask {
   margin: var(--space-5) 0;
 }
 
-/* --- Cohesive CRUD Filter Bar --------------------------------------------- */
-
 .crud-filters {
   background-color: var(--color-bg-subtle);
   border: 1px solid var(--color-border-subtle);
@@ -1456,8 +1423,6 @@ html[data-privacy="on"] .privacy-mask {
   white-space: nowrap;
 }
 
-/* --- CRUD Pagination Bar -------------------------------------------------- */
-
 .crud-pagination {
   display: flex;
   flex-wrap: wrap;
@@ -1507,8 +1472,6 @@ html[data-privacy="on"] .privacy-mask {
   cursor: default;
   user-select: none;
 }
-
-/* --- Bonds Workspace Sub-navigation --------------------------------------- */
 
 .bonds-subnav {
   display: flex;
@@ -1564,8 +1527,6 @@ html[data-privacy="on"] .privacy-mask {
   color: var(--color-ink-primary);
   font-weight: 600;
 }
-
-/* --- Import Workspace Controls -------------------------------------------- */
 
 .subtab-bar {
   display: flex;
@@ -1696,8 +1657,6 @@ html[data-privacy="on"] .privacy-mask {
 .import-banner-gap {
   margin-bottom: var(--space-4);
 }
-
-/* --- Shared Analytics Components (Dashboard, Investments, Bonds) ---------- */
 
 .currency-switch {
   display: inline-flex;

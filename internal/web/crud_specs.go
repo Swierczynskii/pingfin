@@ -1,0 +1,294 @@
+package web
+
+import (
+	"context"
+	"strconv"
+
+	"pingfin/internal/db"
+)
+
+func crudSpecs(h *crudHandlers) []*crudSpec {
+	accountFields := []string{"name", "broker", "account_type", "tax_wrapper", "currency", "notes", "active"}
+	instrumentFields := []string{"isin", "exchange_mic", "ticker", "name", "asset_class", "currency", "yfinance_symbol", "stooq_symbol", "preferred_provider"}
+	txFields := []string{"account_id", "instrument_id", "tx_type", "trade_date", "settlement_date", "quantity", "price", "gross_amount", "fee", "tax", "net_amount", "currency", "fx_rate", "notes"}
+	cbFields := []string{"account_id", "currency", "as_of_date", "balance", "notes"}
+	mpFields := []string{"instrument_id", "price_date", "price", "currency", "notes"}
+
+	return []*crudSpec{
+		{
+			section: "accounts", title: "PingFin — Accounts", singular: "Account", page: "crud_accounts", fields: accountFields,
+			loadData: func(ctx context.Context, vals map[string]string) (map[string]any, error) {
+				page, perPage := crudPageParams(vals, "page", "per_page")
+				filters := map[string]string{"search": vals["search"], "account_type": vals["account_type"]}
+				rows, total, effPage, err := db.ListAccountsPage(ctx, h.mgr.ReadQueries(),
+					db.AccountPageFilter{Search: vals["search"], AccountType: vals["account_type"]},
+					db.PageParams{Page: page, PerPage: perPage})
+				if err != nil {
+					return nil, err
+				}
+				return map[string]any{"accounts": crudAccountViews(rows),
+					"pagination":    crudBuildPagination("/accounts", "page", "per_page", filters, effPage, perPage, total),
+					"filter_values": vals}, nil
+			},
+			editForm: func(ctx context.Context, id int64) (formValues, bool, error) {
+				rec, err := db.GetAccount(ctx, h.mgr.ReadQueries(), id)
+				if err != nil {
+					return nil, false, err
+				}
+				if rec == nil {
+					return nil, false, nil
+				}
+				active := "false"
+				if rec.Active {
+					active = "true"
+				}
+				return formValues{
+					"name": rec.Name, "broker": rec.Broker, "account_type": rec.AccountType,
+					"tax_wrapper": rec.TaxWrapper, "currency": rec.Currency, "notes": rec.Notes, "active": active,
+				}, true, nil
+			},
+			create: func(ctx context.Context, form formValues) (*crudOutcome, error) {
+				in, out := crudParseAccount(form)
+				if out != nil && out.has() {
+					return out, nil
+				}
+				_, err := db.CreateAccount(ctx, h.mgr.Queries(), in)
+				return nil, err
+			},
+			update: func(ctx context.Context, id int64, form formValues) (*crudOutcome, error) {
+				in, out := crudParseAccount(form)
+				if out != nil && out.has() {
+					return out, nil
+				}
+				_, err := db.UpdateAccount(ctx, h.mgr.Queries(), id, in)
+				return nil, err
+			},
+			del: func(ctx context.Context, id int64) error { return db.DeleteAccount(ctx, h.mgr.Queries(), id) },
+		},
+		{
+			section: "instruments", title: "PingFin — Instruments", singular: "Instrument", page: "crud_instruments", fields: instrumentFields,
+			loadData: func(ctx context.Context, vals map[string]string) (map[string]any, error) {
+				page, perPage := crudPageParams(vals, "page", "per_page")
+				filters := map[string]string{"search": vals["search"], "asset_class": vals["asset_class"]}
+				rows, total, effPage, err := db.ListInstrumentsPage(ctx, h.mgr.ReadQueries(),
+					db.InstrumentPageFilter{Search: vals["search"], AssetClass: vals["asset_class"]},
+					db.PageParams{Page: page, PerPage: perPage})
+				if err != nil {
+					return nil, err
+				}
+				return map[string]any{"instruments": crudInstrumentViews(ctx, h, rows),
+					"pagination":    crudBuildPagination("/instruments", "page", "per_page", filters, effPage, perPage, total),
+					"filter_values": vals}, nil
+			},
+			editForm: func(ctx context.Context, id int64) (formValues, bool, error) {
+				rec, err := db.GetInstrument(ctx, h.mgr.ReadQueries(), id)
+				if err != nil {
+					return nil, false, err
+				}
+				if rec == nil {
+					return nil, false, nil
+				}
+				return formValues{
+					"isin": crudStrVal(rec.ISIN), "exchange_mic": rec.ExchangeMIC, "ticker": rec.Ticker,
+					"name": rec.Name, "asset_class": rec.AssetClass, "currency": rec.Currency,
+					"yfinance_symbol": crudStrVal(rec.YfinanceSymbol), "stooq_symbol": crudStrVal(rec.StooqSymbol),
+					"preferred_provider": rec.PreferredProvider,
+				}, true, nil
+			},
+			create: func(ctx context.Context, form formValues) (*crudOutcome, error) {
+				_, err := db.CreateInstrument(ctx, h.mgr.Queries(), crudParseInstrument(form))
+				return nil, err
+			},
+			update: func(ctx context.Context, id int64, form formValues) (*crudOutcome, error) {
+				_, err := db.UpdateInstrument(ctx, h.mgr.Queries(), id, crudParseInstrument(form))
+				return nil, err
+			},
+			del: func(ctx context.Context, id int64) error { return db.DeleteInstrument(ctx, h.mgr.Queries(), id) },
+		},
+		{
+			section: "transactions", title: "PingFin — Transactions", singular: "Transaction", page: "crud_transactions", fields: txFields,
+			loadData: func(ctx context.Context, vals map[string]string) (map[string]any, error) {
+				page, perPage := crudPageParams(vals, "page", "per_page")
+				filters := map[string]string{"account_id": vals["account_id"], "tx_type": vals["tx_type"], "search": vals["search"], "date_from": vals["date_from"], "date_to": vals["date_to"]}
+				txs, total, effPage, err := db.ListTransactionsPage(ctx, h.mgr.ReadQueries(),
+					db.TransactionPageFilter{AccountID: crudFilterInt(vals, "account_id"), TxType: vals["tx_type"], Search: vals["search"], DateFrom: vals["date_from"], DateTo: vals["date_to"]},
+					db.PageParams{Page: page, PerPage: perPage})
+				if err != nil {
+					return nil, err
+				}
+				accs, err := db.ListAccounts(ctx, h.mgr.ReadQueries(), false)
+				if err != nil {
+					return nil, err
+				}
+				insts, err := db.ListInstruments(ctx, h.mgr.ReadQueries())
+				if err != nil {
+					return nil, err
+				}
+				return map[string]any{
+					"transactions":  crudTransactionViews(txs),
+					"accounts":      crudAccountViews(accs),
+					"instruments":   crudInstrumentViews(ctx, h, insts),
+					"pagination":    crudBuildPagination("/transactions", "page", "per_page", filters, effPage, perPage, total),
+					"filter_values": vals,
+				}, nil
+			},
+			editForm: func(ctx context.Context, id int64) (formValues, bool, error) {
+				rec, err := db.GetTransaction(ctx, h.mgr.ReadQueries(), id)
+				if err != nil {
+					return nil, false, err
+				}
+				if rec == nil {
+					return nil, false, nil
+				}
+				instID := ""
+				if rec.InstrumentID != nil {
+					instID = strconv.FormatInt(*rec.InstrumentID, 10)
+				}
+				settle := ""
+				if rec.SettlementDate != nil {
+					settle = *rec.SettlementDate
+				}
+				fx := ""
+				if rec.FxRate != nil {
+					fx = db.FormatDecimalPlaces(*rec.FxRate, 2, 6)
+				}
+				return formValues{
+					"account_id": strconv.FormatInt(rec.AccountID, 10), "instrument_id": instID,
+					"tx_type": rec.TxType, "trade_date": rec.TradeDate, "settlement_date": settle,
+					"quantity":     db.FormatDecimalPlaces(rec.Quantity, 0, 8),
+					"price":        db.FormatDecimalPlaces(rec.Price, 2, 6),
+					"gross_amount": db.FormatDecimalPlaces(rec.GrossAmount, 2, 2),
+					"fee":          db.FormatDecimalPlaces(rec.Fee, 2, 2),
+					"tax":          db.FormatDecimalPlaces(rec.Tax, 2, 2),
+					"net_amount":   db.FormatDecimalPlaces(rec.NetAmount, 2, 2),
+					"currency":     rec.Currency, "fx_rate": fx, "notes": rec.Notes,
+				}, true, nil
+			},
+			create: func(ctx context.Context, form formValues) (*crudOutcome, error) {
+				in, out := crudParseTransaction(form)
+				if out != nil && out.has() {
+					return out, nil
+				}
+				_, err := db.CreateTransaction(ctx, h.mgr.Queries(), in)
+				return nil, err
+			},
+			update: func(ctx context.Context, id int64, form formValues) (*crudOutcome, error) {
+				in, out := crudParseTransaction(form)
+				if out != nil && out.has() {
+					return out, nil
+				}
+				_, err := db.UpdateTransaction(ctx, h.mgr.Queries(), id, in)
+				return nil, err
+			},
+			del: func(ctx context.Context, id int64) error { return db.DeleteTransaction(ctx, h.mgr.Queries(), id) },
+		},
+		{
+			section: "cash-balances", title: "PingFin — Cash Balances", singular: "Cash balance", page: "crud_cash_balances", fields: cbFields,
+			loadData: func(ctx context.Context, vals map[string]string) (map[string]any, error) {
+				page, perPage := crudPageParams(vals, "page", "per_page")
+				filters := map[string]string{"account_id": vals["account_id"], "currency": vals["currency"], "date_from": vals["date_from"], "date_to": vals["date_to"]}
+				rows, total, effPage, err := db.ListCashBalancesPage(ctx, h.mgr.ReadQueries(),
+					db.CashBalancePageFilter{AccountID: crudFilterInt(vals, "account_id"), Currency: vals["currency"], DateFrom: vals["date_from"], DateTo: vals["date_to"]},
+					db.PageParams{Page: page, PerPage: perPage})
+				if err != nil {
+					return nil, err
+				}
+				accs, err := db.ListAccounts(ctx, h.mgr.ReadQueries(), false)
+				if err != nil {
+					return nil, err
+				}
+				return map[string]any{"cash_balances": crudCashBalanceViews(rows), "accounts": crudAccountViews(accs),
+					"pagination":    crudBuildPagination("/cash-balances", "page", "per_page", filters, effPage, perPage, total),
+					"filter_values": vals}, nil
+			},
+			editForm: func(ctx context.Context, id int64) (formValues, bool, error) {
+				rec, err := db.GetCashBalance(ctx, h.mgr.ReadQueries(), id)
+				if err != nil {
+					return nil, false, err
+				}
+				if rec == nil {
+					return nil, false, nil
+				}
+				return formValues{
+					"account_id": strconv.FormatInt(rec.AccountID, 10), "currency": rec.Currency,
+					"as_of_date": rec.AsOfDate, "balance": db.FormatDecimalPlaces(rec.Balance, 2, 2), "notes": rec.Notes,
+				}, true, nil
+			},
+			create: func(ctx context.Context, form formValues) (*crudOutcome, error) {
+				in, out := crudParseCashBalance(form)
+				if out != nil && out.has() {
+					return out, nil
+				}
+				_, err := db.CreateCashBalance(ctx, h.mgr.Queries(), in)
+				return nil, err
+			},
+			update: func(ctx context.Context, id int64, form formValues) (*crudOutcome, error) {
+				in, out := crudParseCashBalance(form)
+				if out != nil && out.has() {
+					return out, nil
+				}
+				_, err := db.UpdateCashBalance(ctx, h.mgr.Queries(), id, in)
+				return nil, err
+			},
+			del: func(ctx context.Context, id int64) error { return db.DeleteCashBalance(ctx, h.mgr.Queries(), id) },
+		},
+		{
+			section: "manual-prices", title: "PingFin — Manual Prices", singular: "Manual price", page: "crud_manual_prices", fields: mpFields,
+			loadData: func(ctx context.Context, vals map[string]string) (map[string]any, error) {
+				page, perPage := crudPageParams(vals, "page", "per_page")
+				filters := map[string]string{"search": vals["search"], "date_from": vals["date_from"], "date_to": vals["date_to"]}
+				rows, total, effPage, err := db.ListManualPricesPage(ctx, h.mgr.ReadQueries(),
+					db.ManualPricePageFilter{Search: vals["search"], DateFrom: vals["date_from"], DateTo: vals["date_to"]},
+					db.PageParams{Page: page, PerPage: perPage})
+				if err != nil {
+					return nil, err
+				}
+				eff, err := db.GetLatestEffectivePrices(ctx, h.mgr.ReadQueries(), "")
+				if err != nil {
+					return nil, err
+				}
+				insts, err := db.ListInstruments(ctx, h.mgr.ReadQueries())
+				if err != nil {
+					return nil, err
+				}
+				return map[string]any{
+					"manual_prices":    crudManualPriceViews(rows),
+					"effective_prices": crudEffectivePriceViews(eff),
+					"instruments":      crudInstrumentViews(ctx, h, insts),
+					"pagination":       crudBuildPagination("/manual-prices", "page", "per_page", filters, effPage, perPage, total),
+					"filter_values":    vals,
+				}, nil
+			},
+			editForm: func(ctx context.Context, id int64) (formValues, bool, error) {
+				rec, err := db.GetManualPrice(ctx, h.mgr.ReadQueries(), id)
+				if err != nil {
+					return nil, false, err
+				}
+				if rec == nil {
+					return nil, false, nil
+				}
+				return formValues{
+					"instrument_id": strconv.FormatInt(rec.InstrumentID, 10), "price_date": rec.PriceDate,
+					"price": db.FormatDecimalPlaces(rec.Price, 2, 6), "currency": rec.Currency, "notes": rec.Notes,
+				}, true, nil
+			},
+			create: func(ctx context.Context, form formValues) (*crudOutcome, error) {
+				in, out := crudParseManualPrice(form)
+				if out != nil && out.has() {
+					return out, nil
+				}
+				_, err := db.CreateManualPrice(ctx, h.mgr.Queries(), in)
+				return nil, err
+			},
+			update: func(ctx context.Context, id int64, form formValues) (*crudOutcome, error) {
+				in, out := crudParseManualPrice(form)
+				if out != nil && out.has() {
+					return out, nil
+				}
+				_, err := db.UpdateManualPrice(ctx, h.mgr.Queries(), id, in)
+				return nil, err
+			},
+			del: func(ctx context.Context, id int64) error { return db.DeleteManualPrice(ctx, h.mgr.Queries(), id) },
+		},
+	}
+}

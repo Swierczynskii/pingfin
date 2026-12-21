@@ -117,7 +117,6 @@ func (e *crudTestEnv) mustInstrument(t *testing.T, ticker string) db.Instrument 
 func TestCRUDAccountsCycleAndPartials(t *testing.T) {
 	env := newCrudTestEnv(t)
 
-	// Full page vs HX-Request partial vs HX-Target-only partial.
 	full := env.get("/accounts", nil)
 	assertStatus(t, full, http.StatusOK, "GET /accounts full")
 	assertContains(t, full, "<!DOCTYPE html>", `id="crud-workspace"`, "Ledger")
@@ -132,12 +131,10 @@ func TestCRUDAccountsCycleAndPartials(t *testing.T) {
 
 	acc := env.mustAccount(t, "Main IKE")
 
-	// Edit view prefills the form.
 	edit := env.get(fmt.Sprintf("/accounts/%d/edit", acc.ID), bondsHTMXHeaders)
 	assertStatus(t, edit, http.StatusOK, "GET account edit")
 	assertContains(t, edit, "Main IKE", `hx-put="/accounts/`+strconv.FormatInt(acc.ID, 10)+`"`)
 
-	// Update via POST (form fallback) and via PUT.
 	upd := crudAccountForm("Renamed IKE")
 	rec := env.post(t, fmt.Sprintf("/accounts/%d", acc.ID), upd, bondsCRUDHTMXHeaders)
 	assertStatus(t, rec, http.StatusOK, "POST account update")
@@ -146,11 +143,9 @@ func TestCRUDAccountsCycleAndPartials(t *testing.T) {
 	assertStatus(t, rec, http.StatusOK, "PUT account update")
 	assertContains(t, rec, "Put IKE")
 
-	// Edit of missing record -> 404 JSON detail.
 	missing := env.get("/accounts/999999/edit", bondsHTMXHeaders)
 	assertStatus(t, missing, http.StatusNotFound, "GET missing account edit")
 
-	// Delete via POST /delete, then DELETE on a second account.
 	rec = env.post(t, fmt.Sprintf("/accounts/%d/delete", acc.ID), url.Values{}, bondsCRUDHTMXHeaders)
 	assertStatus(t, rec, http.StatusOK, "POST account delete")
 	assertContains(t, rec, "Account deleted")
@@ -205,7 +200,7 @@ func TestCRUDTransactionsCycle(t *testing.T) {
 		t.Fatalf("ListTransactionsPage: %v len=%d", err, len(txs))
 	}
 	tx := txs[0]
-	// net auto-computed gross-fee-tax.
+
 	if tx.NetAmount.String() != "1195" && tx.NetAmount.String() != "1195.00" {
 		t.Fatalf("net = %s, want 1195", tx.NetAmount.String())
 	}
@@ -220,7 +215,6 @@ func TestCRUDTransactionsCycle(t *testing.T) {
 	assertStatus(t, rec, http.StatusOK, "PUT transaction update")
 	assertContains(t, rec, "Transaction updated")
 
-	// Referenced account cannot be deleted -> 409 workspace with banner.
 	rec = env.del(fmt.Sprintf("/accounts/%d", acc.ID), bondsCRUDHTMXHeaders)
 	assertStatus(t, rec, http.StatusConflict, "delete referenced account")
 	assertContains(t, rec, "Cannot delete this account")
@@ -289,13 +283,11 @@ func TestCRUDCashBalancesAndManualPricesCycle(t *testing.T) {
 func TestCRUDValidationErrors(t *testing.T) {
 	env := newCrudTestEnv(t)
 
-	// Missing required account name -> 422 with field message.
 	form := crudAccountForm("")
 	rec := env.post(t, "/accounts", form, bondsCRUDHTMXHeaders)
 	assertStatus(t, rec, http.StatusUnprocessableEntity, "account missing name")
 	assertContains(t, rec, "name is required")
 
-	// Bad transaction account id -> 422 field error.
 	txForm := url.Values{
 		"account_id": {"abc"}, "tx_type": {"BUY"}, "trade_date": {"2026-01-15"},
 		"currency": {"PLN"}, "quantity": {"1"}, "price": {"10"},
@@ -304,7 +296,6 @@ func TestCRUDValidationErrors(t *testing.T) {
 	assertStatus(t, rec, http.StatusUnprocessableEntity, "transaction bad account_id")
 	assertContains(t, rec, "account_id must be a valid integer")
 
-	// Bad ISIN -> 422.
 	instForm := url.Values{
 		"ticker": {"KTY"}, "exchange_mic": {"XWAR"}, "isin": {"BAD"},
 		"name": {"Bad"}, "asset_class": {"EQUITY"}, "currency": {"PLN"},
@@ -313,7 +304,6 @@ func TestCRUDValidationErrors(t *testing.T) {
 	assertStatus(t, rec, http.StatusUnprocessableEntity, "instrument bad isin")
 	assertContains(t, rec, "ISIN must be 12")
 
-	// Update of missing record -> 404 before validation.
 	rec = env.post(t, "/accounts/999999", crudAccountForm(""), bondsCRUDHTMXHeaders)
 	assertStatus(t, rec, http.StatusNotFound, "update missing account")
 }
@@ -330,7 +320,6 @@ func TestCRUDTransactionsBondsTab(t *testing.T) {
 	assertNotContains(t, partial, "<!DOCTYPE html>")
 	assertContains(t, partial, `id="crud-workspace"`)
 
-	// Seed a bond lot through the bonds routes, then it shows in the tab.
 	rec := env.post(t, "/bonds/purchases", tosPurchaseForm(), bondsHeaders(map[string]string{"HX-Request": "true", "HX-Target": "crud-workspace", "view": "crud"}))
 	_ = rec
 	withLot := env.get("/transactions/bonds", bondsCRUDHTMXHeaders)
@@ -338,7 +327,6 @@ func TestCRUDTransactionsBondsTab(t *testing.T) {
 	assertContains(t, withLot, "TOS1027")
 }
 
-// pin-pxcg: accounts default to latest 10 with count + search filter.
 func TestCRUDAccountsPaginationAndSearch(t *testing.T) {
 	env := newCrudTestEnv(t)
 	for i := 1; i <= 12; i++ {
@@ -359,13 +347,11 @@ func TestCRUDAccountsPaginationAndSearch(t *testing.T) {
 	assertContains(t, rec, "Showing 1–1 of 1", "Acc12")
 	assertNotContains(t, rec, "Acc11")
 
-	// Per-page override.
 	rec = env.get("/accounts?per_page=5&page=3", bondsHTMXHeaders)
 	assertStatus(t, rec, http.StatusOK, "accounts per_page")
 	assertContains(t, rec, "Showing 11–12 of 12", "Acc11")
 }
 
-// pin-pxcg: transactions paginate (latest first) and filter by type/account/search/dates.
 func TestCRUDTransactionsPaginationAndFilters(t *testing.T) {
 	env := newCrudTestEnv(t)
 	acc := env.mustAccount(t, "Pg Tx Account")
@@ -417,7 +403,6 @@ func TestCRUDTransactionsPaginationAndFilters(t *testing.T) {
 	assertContains(t, rec, "Showing 0–0 of 0")
 }
 
-// pin-pxcg: cash balances and manual prices paginate/filter.
 func TestCRUDCashBalancesAndManualPricesPagination(t *testing.T) {
 	env := newCrudTestEnv(t)
 	acc := env.mustAccount(t, "Pg Cash Account")
@@ -459,8 +444,6 @@ func TestCRUDCashBalancesAndManualPricesPagination(t *testing.T) {
 	assertContains(t, rec, "Showing 1–2 of 2")
 }
 
-// pin-pxcg: /transactions/bonds accepts ?series=EDO|TOS|OTS, paginates lots
-// (default 10) and CPI overrides, and filters by wrapper/status/emission search.
 func TestCRUD_BondsSeriesFilterAndPagination(t *testing.T) {
 	env := newCrudTestEnv(t)
 	ctx := context.Background()
@@ -472,7 +455,7 @@ func TestCRUD_BondsSeriesFilterAndPagination(t *testing.T) {
 		rec := env.post(t, "/bonds/purchases", form, bondsCRUDHTMXHeaders)
 		assertStatus(t, rec, http.StatusOK, "seed TOS lot")
 	}
-	// 12 CPI overrides.
+
 	for i := 1; i <= 12; i++ {
 		ym := fmt.Sprintf("2025-%02d", i)
 		if i == 1 {
@@ -493,7 +476,6 @@ func TestCRUD_BondsSeriesFilterAndPagination(t *testing.T) {
 	assertContains(t, rec, "Showing 11–12 of 12", "<strong>TOS2601</strong>")
 	assertNotContains(t, rec, "<strong>TOS2612</strong>")
 
-	// Lowercase series param value still filters (normalized).
 	rec = env.get("/transactions/bonds?series=tos&search=TOS2603", bondsHTMXHeaders)
 	assertStatus(t, rec, http.StatusOK, "bonds emission search")
 	assertContains(t, rec, "Showing 1–1 of 1", "TOS2603")
@@ -510,29 +492,24 @@ func TestCRUD_BondsSeriesFilterAndPagination(t *testing.T) {
 	assertStatus(t, rec, http.StatusOK, "bonds status redeemed")
 	assertContains(t, rec, "Showing 0–0 of 0")
 
-	// CPI overrides paginate independently (cpi_page).
 	rec = env.get("/transactions/bonds?series=TOS&cpi_page=2", bondsHTMXHeaders)
 	assertStatus(t, rec, http.StatusOK, "bonds cpi page2")
 	assertContains(t, rec, "Showing 11–12 of 12")
 
-	// EDO filter: no EDO lots yet.
 	rec = env.get("/transactions/bonds?series=EDO", bondsHTMXHeaders)
 	assertStatus(t, rec, http.StatusOK, "bonds series EDO empty")
 	assertContains(t, rec, "Showing 0–0 of 0")
 }
 
-// pin-0c83: progressive disclosure, active filter state, editing highlight,
-// filtered-account preselect, and bonds HTMX tab/panel preservation.
 func TestCRUDUXOverhaulContracts(t *testing.T) {
 	env := newCrudTestEnv(t)
 	acc := env.mustAccount(t, "USD Broker")
-	// Set account currency to USD via update so we can test currency preselect.
+
 	usdForm := crudAccountForm("USD Broker")
 	usdForm.Set("currency", "USD")
 	rec := env.put(fmt.Sprintf("/accounts/%d", acc.ID), usdForm, bondsCRUDHTMXHeaders)
 	assertStatus(t, rec, http.StatusOK, "update account USD")
 
-	// 1. Create form is collapsed by default on GET /transactions, opens on ?new=1.
 	list := env.get("/transactions", bondsHTMXHeaders)
 	assertStatus(t, list, http.StatusOK, "tx list collapsed")
 	listBody := list.Body.String()
@@ -552,14 +529,12 @@ func TestCRUDUXOverhaulContracts(t *testing.T) {
 		t.Fatalf("expected tx-form-panel open on ?new=1")
 	}
 
-	// 2. Active filter badge + account/currency preselect on filtered transactions view.
 	filtered := env.get(fmt.Sprintf("/transactions?account_id=%d", acc.ID), bondsHTMXHeaders)
 	assertStatus(t, filtered, http.StatusOK, "tx filtered by account")
 	assertContains(t, filtered, "crud-filters--active", "1 active",
 		fmt.Sprintf(`<option value="%d" data-currency="USD" selected>`, acc.ID),
 		`value="USD"`)
 
-	// 3. Validation error auto-opens create panel.
 	badTx := url.Values{
 		"account_id": {"abc"}, "tx_type": {"BUY"}, "trade_date": {"2026-01-15"},
 		"currency": {"PLN"}, "quantity": {"1"}, "price": {"10"},
@@ -572,7 +547,6 @@ func TestCRUDUXOverhaulContracts(t *testing.T) {
 		t.Fatalf("expected tx-form-panel open on 422")
 	}
 
-	// 4. Editing highlights the active row and Cancel preserves filter query params.
 	tx, err := db.CreateTransaction(context.Background(), env.mgr.Queries(), db.TransactionInput{
 		AccountID: acc.ID, TxType: "DEPOSIT", TradeDate: "2026-02-10", Currency: "USD",
 		Quantity: decimal.Zero, Price: decimal.Zero, GrossAmount: decimal.NewFromInt(500),
@@ -586,7 +560,6 @@ func TestCRUDUXOverhaulContracts(t *testing.T) {
 	assertContains(t, edit, "crud-panel--editing", `class="is-editing"`, "btn-edit-active",
 		"wire transfer", "badge-tx-in", `hx-get="/transactions?page=1&amp;per_page=10&amp;tx_type=DEPOSIT"`)
 
-	// 5. Bonds HTMX mutation preserves workspace tabs, and cpi_search auto-opens CPI panel.
 	bondForm := tosPurchaseForm()
 	bondForm.Set("view", "crud")
 	bondRes := env.post(t, "/bonds/purchases", bondForm, bondsCRUDHTMXHeaders)

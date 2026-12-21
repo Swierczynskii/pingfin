@@ -10,16 +10,11 @@ import (
 
 func id(v int64) string { return strconv.FormatInt(v, 10) }
 
-// TestCRUDFlows exercises the full manual-entry lifecycle (accounts,
-// instruments, transactions, cash balances, manual prices) through the
-// HTTP forms, and checks that each mutation is immediately visible in the
-// dashboard totals or the relevant listing.
 func TestCRUDFlows(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
 	before := e.history("PLN", asOf).lastPoint(t)
 
-	// --- accounts -----------------------------------------------------
 	accountForm := url.Values{
 		"name":         {"E2E Broker"},
 		"broker":       {"E2E Bank"},
@@ -48,7 +43,6 @@ func TestCRUDFlows(t *testing.T) {
 	e.assertContains(e.mustPutForm("/accounts/"+id(accountID), renamed), "Account updated")
 	e.assertContains(e.mustGet("/accounts"), "E2E Broker Renamed")
 
-	// --- instruments --------------------------------------------------
 	instrumentForm := url.Values{
 		"exchange_mic":       {"XWAR"},
 		"ticker":             {"E2ETF"},
@@ -64,7 +58,6 @@ func TestCRUDFlows(t *testing.T) {
 	}
 	e.assertContains(e.mustGet("/instruments"), "E2E Synthetic ETF")
 
-	// --- transactions reflected in dashboard cash ---------------------
 	deposit := url.Values{
 		"account_id":   {id(accountID)},
 		"tx_type":      {"DEPOSIT"},
@@ -103,7 +96,6 @@ func TestCRUDFlows(t *testing.T) {
 	e.assertContains(e.mustGet("/transactions?account_id="+id(accountID)), "E2ETF")
 	afterBuy := e.history("PLN", asOf).lastPoint(t)
 
-	// --- cash balances reflected in dashboard cash --------------------
 	cashForm := url.Values{
 		"account_id": {id(accountID)},
 		"currency":   {"PLN"},
@@ -113,14 +105,12 @@ func TestCRUDFlows(t *testing.T) {
 	}
 	e.assertContains(e.mustPostForm("/cash-balances", cashForm), "Cash balance saved")
 	e.assertContains(e.mustGet("/cash-balances?account_id="+id(accountID)), "500.00")
-	// A manual snapshot replaces the derived transaction cash for that
-	// account/date, so the new account contributes exactly 500.
+
 	afterCash := e.history("PLN", asOf).lastPoint(t)
 	if got, want := afterCash.Cash, before.Cash+500; math.Abs(got-want) > 0.01 {
 		t.Errorf("cash after snapshot = %.2f, want %.2f", got, want)
 	}
 
-	// --- manual prices -------------------------------------------------
 	priceForm := url.Values{
 		"instrument_id": {id(instrumentID)},
 		"price_date":    {asOf},
@@ -131,7 +121,6 @@ func TestCRUDFlows(t *testing.T) {
 	e.assertContains(e.mustPostForm("/manual-prices", priceForm), "Manual price saved")
 	e.assertContains(e.mustGet("/manual-prices"), "123.456789")
 
-	// --- deletes -------------------------------------------------------
 	var priceID, cashID int64
 	if err := e.mgr.DB().QueryRow("SELECT id FROM manual_prices WHERE instrument_id = ?", instrumentID).Scan(&priceID); err != nil {
 		t.Fatalf("manual price row: %v", err)
@@ -153,7 +142,7 @@ func TestCRUDFlows(t *testing.T) {
 	if err := e.mgr.DB().QueryRow("SELECT id FROM transactions WHERE account_id = ? AND tx_type = 'BUY'", accountID).Scan(&buyID); err != nil {
 		t.Fatalf("buy row: %v", err)
 	}
-	// An account with transactions cannot be deleted (FK RESTRICT).
+
 	blocked := e.postForm("/accounts/"+id(accountID)+"/delete", nil)
 	e.mustStatus(blocked, http.StatusConflict)
 	e.assertContains(blocked, "Cannot delete this account")
@@ -166,8 +155,6 @@ func TestCRUDFlows(t *testing.T) {
 	}
 }
 
-// TestCRUDSameOriginGuard verifies the CSRF middleware rejects mutating
-// requests that lack same-origin corroboration.
 func TestCRUDSameOriginGuard(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
@@ -189,8 +176,6 @@ func TestCRUDSameOriginGuard(t *testing.T) {
 	}
 }
 
-// TestCRUDValidation checks user-facing validation feedback (422 with a
-// field error) and 404s for missing rows.
 func TestCRUDValidation(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)

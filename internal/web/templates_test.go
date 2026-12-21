@@ -65,7 +65,6 @@ func TestBasePageRenderPLAndHtmxPartial(t *testing.T) {
 	t.Parallel()
 	ts := testTemplates(t)
 
-	// Full page in Polish.
 	req := langRequest("pl")
 	rec := httptest.NewRecorder()
 	if err := ts.RenderPageOrPartial(rec, req, "testpage", "content", map[string]any{"Ccy": "PLN"}, http.StatusOK); err != nil {
@@ -81,7 +80,6 @@ func TestBasePageRenderPLAndHtmxPartial(t *testing.T) {
 		t.Errorf("PL body contains English net worth")
 	}
 
-	// HTMX: partial (content define) only, no full html shell.
 	htmxReq := langRequest("en")
 	htmxReq.Header.Set("HX-Request", "true")
 	rec = httptest.NewRecorder()
@@ -97,11 +95,6 @@ func TestBasePageRenderPLAndHtmxPartial(t *testing.T) {
 	}
 }
 
-// TestAllTemplatesParseEagerly registers every production page exactly
-// as cmd/pingfin does and forces all lazy parses, so template syntax
-// errors still fail CI even though startup no longer parses eagerly
-// (pin-o9af). Rendering with real data is covered by the per-page
-// handler tests, which now exercise the same lazy first-render path.
 func TestAllTemplatesParseEagerly(t *testing.T) {
 	t.Parallel()
 	mgr, _, err := db.OpenInitialized(filepath.Join(t.TempDir(), "eager.db"))
@@ -152,9 +145,6 @@ func TestAllTemplatesParseEagerly(t *testing.T) {
 	}
 }
 
-// TestLazyParseErrorSurfacesAtRender documents the pin-o9af trade-off:
-// a syntactically broken page no longer fails registration, but the
-// error surfaces on first render (and via ensureAllParsed in CI).
 func TestLazyParseErrorSurfacesAtRender(t *testing.T) {
 	t.Parallel()
 	ts, err := NewTemplates(mustTranslator(t), "test")
@@ -173,8 +163,6 @@ func TestLazyParseErrorSurfacesAtRender(t *testing.T) {
 	}
 }
 
-// TestIdenticalSourcesShareParsedSet locks the dedup: pages registered
-// with identical sources (CRUD sections) share one parsed set per lang.
 func TestIdenticalSourcesShareParsedSet(t *testing.T) {
 	t.Parallel()
 	ts := testTemplates(t)
@@ -239,8 +227,6 @@ func TestBannerPartialLevels(t *testing.T) {
 		t.Fatalf("status = %d, want 409", rec.Code)
 	}
 
-	// Standalone partial registered entry via RenderPageOrPartial path:
-	// "banner" as partialKey renders the banner entry for HTMX.
 	htmxReq := langRequest("en")
 	htmxReq.Header.Set("HX-Request", "true")
 	rec = httptest.NewRecorder()

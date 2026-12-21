@@ -1,7 +1,3 @@
-// ETL web routes (port of web/etl_routes.py): GET /etl/status renders
-// partials/etl_status.html; POST /etl/trigger spawns `pingfin etl
-// <subcommand> --db <path> --trigger-source ui` as a detached subprocess
-// via the injectable EtlRunner (tests never spawn real processes).
 package web
 
 import (
@@ -19,13 +15,10 @@ import (
 	"pingfin/internal/etl"
 )
 
-// EtlRunner spawns an ETL job and returns its PID. The default is
-// SpawnEtlSubprocess; tests inject a fake.
 type EtlRunner func(dbPath string, jobType string, triggerSource string) (int, error)
 
 type LiveQuoteRefresher func(ctx context.Context, mgr *db.DBManager) (etl.LiveQuotesSyncSummary, error)
 
-// Trigger sources passed to EtlRunner (etl_routes.py passes "UI").
 const etlTriggerSourceUI = etl.TriggerUI
 
 var jobTypeToSubcommand = map[string]string{
@@ -46,15 +39,11 @@ var triggerableJobTypes = map[string]string{
 	"PRICES": etl.JobPrices,
 }
 
-// JobTypeToSubcommand maps a resolved job type to its CLI subcommand.
 func JobTypeToSubcommand(jobType string) (string, bool) {
 	sub, ok := jobTypeToSubcommand[jobType]
 	return sub, ok
 }
 
-// SpawnEtlSubprocess spawns `os.Executable() etl <sub> --db <path>
-// --trigger-source ui` detached (Setsid, stdio to /dev/null) and
-// returns its PID (etl.TriggerUI source).
 func SpawnEtlSubprocess(dbPath string, jobType string, triggerSource string) (int, error) {
 	exe, err := os.Executable()
 	if err != nil {
@@ -84,7 +73,6 @@ func SpawnEtlSubprocess(dbPath string, jobType string, triggerSource string) (in
 	return cmd.Process.Pid, nil
 }
 
-// EtlRunView is the template-friendly projection of sqlcdb.EtlRun.
 type EtlRunView struct {
 	ID            int64
 	JobType       string
@@ -97,7 +85,6 @@ type EtlRunView struct {
 	ErrorMessage  string
 }
 
-// EtlRunViewFrom converts a nullable sqlc row into a view ("" for NULLs).
 func EtlRunViewFrom(run *sqlcdb.EtlRun) *EtlRunView {
 	if run == nil {
 		return nil
@@ -122,8 +109,6 @@ func EtlRunViewFrom(run *sqlcdb.EtlRun) *EtlRunView {
 	return view
 }
 
-// EtlStatusData builds the template data map for partials/etl_status.html
-// (mirrors _build_status_context in etl_routes.py).
 func EtlStatusData(status etl.Status, justTriggered bool, conflict bool, requestedJobType string) map[string]any {
 	active := status.ActiveRun
 	latest := status.LatestRun
@@ -162,8 +147,6 @@ func EtlStatusData(status etl.Status, justTriggered bool, conflict bool, request
 	}
 }
 
-// resolveRequestedJobType reads job_type from the query string first,
-// then (like etl_routes.py) from a form-encoded body. Empty means ALL.
 func resolveRequestedJobType(req *http.Request) (string, error) {
 	raw, hasRaw := "", false
 	if values, ok := req.URL.Query()["job_type"]; ok && len(values) > 0 {

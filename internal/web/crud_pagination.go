@@ -1,19 +1,13 @@
 package web
 
-// pin-pxcg: shared pagination/filter plumbing for CRUD tables.
-// URL params: page (1-based, default 1), per_page (default 10, max 100).
-// Bonds CPI/redemptions tables use cpi_page/cpi_per_page and
-// redemption_page/redemption_per_page so each table paginates independently.
-// Filter values are preserved across create/edit/delete via hidden inputs
-// named f_<param> in mutation forms and via query strings on edit/delete URLs.
-
 import (
 	"net/url"
 	"strconv"
 	"strings"
+
+	"pingfin/internal/sqlutil"
 )
 
-// crudPaginationView is the template model for pagination controls.
 type crudPaginationView struct {
 	BasePath          string
 	Page              int64
@@ -54,8 +48,7 @@ func crudQueryVals(q url.Values) map[string]string {
 	return out
 }
 
-// crudValsFromForm strips the f_ prefix from mutation-form hidden fields.
-func crudValsFromForm(form bondsFormValues) map[string]string {
+func crudValsFromForm(form formValues) map[string]string {
 	out := map[string]string{}
 	for k, v := range form {
 		if strings.HasPrefix(k, "f_") {
@@ -71,13 +64,7 @@ func crudPageParams(vals map[string]string, pageParam, perPageParam string) (int
 	if page < 1 {
 		page = 1
 	}
-	if perPage < 1 {
-		perPage = 10
-	}
-	if perPage > 100 {
-		perPage = 100
-	}
-	return page, perPage
+	return page, sqlutil.ClampPerPage(perPage)
 }
 
 func crudFilterInt(vals map[string]string, key string) *int64 {
@@ -100,8 +87,6 @@ func crudEncodeParams(filters map[string]string, pageParam string, page int64, p
 	return q.Encode()
 }
 
-// crudBuildPagination builds the pagination view model. filters holds only
-// filter params (without page/per_page keys for this table).
 func crudBuildPagination(basePath, pageParam, perPageParam string, filters map[string]string, page, perPage, total int64) crudPaginationView {
 	if pageParam == "" {
 		pageParam = "page"
@@ -109,22 +94,12 @@ func crudBuildPagination(basePath, pageParam, perPageParam string, filters map[s
 	if perPageParam == "" {
 		perPageParam = "per_page"
 	}
-	if perPage < 1 {
-		perPage = 10
-	}
-	if perPage > 100 {
-		perPage = 100
-	}
+	perPage = sqlutil.ClampPerPage(perPage)
 	var totalPages int64
 	if total > 0 {
 		totalPages = (total + perPage - 1) / perPage
 	}
-	if page < 1 {
-		page = 1
-	}
-	if totalPages > 0 && page > totalPages {
-		page = totalPages
-	}
+	page = sqlutil.ClampPage(page, perPage, total)
 	clean := map[string]string{}
 	for k, v := range filters {
 		if k == pageParam || k == perPageParam {

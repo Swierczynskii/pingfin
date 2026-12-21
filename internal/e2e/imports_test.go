@@ -9,8 +9,6 @@ import (
 	"pingfin/internal/imports/testxlsx"
 )
 
-// bossaSampleCSV mirrors a real DM BOŚ export shape: a currency transfer
-// plus one buy settlement.
 func bossaSampleCSV() []byte {
 	lines := []string{
 		"Data;Rachunek;Waluta;Tytuł operacji;Wartość",
@@ -21,7 +19,6 @@ func bossaSampleCSV() []byte {
 	return append(out, []byte(strings.Join(lines, "\n"))...)
 }
 
-// xtbSampleWorkbook builds a minimal XTB cash-operations export.
 func xtbSampleWorkbook(t *testing.T) []byte {
 	t.Helper()
 	f := testxlsx.New()
@@ -59,8 +56,6 @@ func (e *env) importCount(source string) int64 {
 	return e.scalar("SELECT COUNT(*) FROM transactions WHERE source = ?", source)
 }
 
-// TestBossaImportRoundTrip covers upload -> preview -> commit -> idempotent
-// re-import for the BOSSA CSV flow, including the dashboard reflection.
 func TestBossaImportRoundTrip(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
@@ -72,7 +67,6 @@ func TestBossaImportRoundTrip(t *testing.T) {
 	e.assertContains(preview, "KETY")
 	e.assertContains(preview, "Preview")
 
-	// Imported rows are dated 2025-01, so compare totals at that date.
 	const afterImport = "2025-01-31"
 	before := e.history("PLN", afterImport).lastPoint(t)
 	beforeRows := e.importCount("BOSSA")
@@ -82,13 +76,12 @@ func TestBossaImportRoundTrip(t *testing.T) {
 	if n, want := e.importCount("BOSSA"), beforeRows+2; n != want {
 		t.Fatalf("BOSSA transactions after commit = %d, want %d", n, want)
 	}
-	// The imported account is new, so net worth must move.
+
 	after := e.history("PLN", afterImport).lastPoint(t)
 	if after.Total == before.Total {
 		t.Errorf("dashboard total unchanged after BOSSA import (%v)", after.Total)
 	}
 
-	// Re-importing the same file must be a no-op.
 	reimported := e.mustPostMultipart("/import/bossa/commit", "file", "bossa.csv", csv, nil)
 	e.assertContains(reimported, "No new BOSSA transactions imported")
 	e.assertContains(reimported, "Skipped 2 duplicate(s)")
@@ -97,8 +90,6 @@ func TestBossaImportRoundTrip(t *testing.T) {
 	}
 }
 
-// TestXTBImportRoundTrip covers upload -> preview -> commit -> idempotent
-// re-import for the XTB XLSX flow.
 func TestXTBImportRoundTrip(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
@@ -125,7 +116,6 @@ func TestXTBImportRoundTrip(t *testing.T) {
 	}
 }
 
-// TestImportRejectsEmptyUpload checks the friendly error path.
 func TestImportRejectsEmptyUpload(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)

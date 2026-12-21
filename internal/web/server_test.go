@@ -106,7 +106,6 @@ func TestHealthAndStatic(t *testing.T) {
 func TestStaticCacheHeaders(t *testing.T) {
 	t.Parallel()
 
-	// Release build: versioned assets and fonts are immutable.
 	srv := newTestServer(t, Options{AppVersion: "1.0.0"})
 	handler := srv.Handler()
 
@@ -132,7 +131,6 @@ func TestStaticCacheHeaders(t *testing.T) {
 		t.Errorf("font Cache-Control = %q, want immutable", cc)
 	}
 
-	// Unversioned assets: one-day cache + ETag, 304 on If-None-Match.
 	rec = doRequest(handler, http.MethodGet, "/static/vendor/htmx.min.js", nil, nil)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("unversioned status = %d, want 200", rec.Code)
@@ -155,7 +153,6 @@ func TestStaticCacheHeaders(t *testing.T) {
 		t.Errorf("304 Cache-Control = %q, want %q", cc, "public, max-age=86400")
 	}
 
-	// Dev build: versioned assets must not be stuck in cache.
 	devSrv := newTestServer(t, Options{AppVersion: "dev"})
 	devHandler := devSrv.Handler()
 	for _, path := range []string{"/static/css/tokens.css?v=dev", "/static/fonts/ibm-plex-sans-latin-400-normal.woff2"} {
@@ -226,7 +223,6 @@ func TestServerEtlStatusIdleRunningDone(t *testing.T) {
 	})
 	handler := srv.Handler()
 
-	// Idle.
 	rec := doRequest(handler, http.MethodGet, "/etl/status", nil, nil)
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `<div id="etl-status"></div>`) {
 		t.Fatalf("idle status = %d body %q", rec.Code, rec.Body.String())
@@ -235,7 +231,6 @@ func TestServerEtlStatusIdleRunningDone(t *testing.T) {
 		t.Fatalf("idle body must not poll: %q", rec.Body.String())
 	}
 
-	// Running.
 	status = etl.Status{IsRunning: true, ActiveRun: activeRun, LatestRun: activeRun}
 	rec = doRequest(handler, http.MethodGet, "/etl/status", nil, nil)
 	body := rec.Body.String()
@@ -248,7 +243,6 @@ func TestServerEtlStatusIdleRunningDone(t *testing.T) {
 		}
 	}
 
-	// Done.
 	status = etl.Status{LatestRun: latestDone}
 	rec = doRequest(handler, http.MethodGet, "/etl/status", nil, nil)
 	body = rec.Body.String()
@@ -270,7 +264,6 @@ func TestServerEtlTrigger202And409(t *testing.T) {
 	})
 	handler := srv.Handler()
 
-	// Query job_type=NBP -> 202, runner called once with (db, NBP, UI).
 	headers := map[string]string{"HX-Request": "true"}
 	for k, v := range sameOriginHeaders {
 		headers[k] = v
@@ -288,7 +281,6 @@ func TestServerEtlTrigger202And409(t *testing.T) {
 		}
 	}
 
-	// Form body job_type=CPI -> 202.
 	formHeaders := map[string]string{"Content-Type": "application/x-www-form-urlencoded"}
 	for k, v := range sameOriginHeaders {
 		formHeaders[k] = v
@@ -301,13 +293,11 @@ func TestServerEtlTrigger202And409(t *testing.T) {
 		t.Fatalf("runner calls = %+v", runner.calls)
 	}
 
-	// Default (no job_type) -> ALL.
 	rec = doRequest(handler, http.MethodPost, "/etl/trigger", sameOriginHeaders, nil)
 	if rec.Code != http.StatusAccepted || runner.calls[2].jobType != "ALL" {
 		t.Fatalf("trigger ALL status = %d calls = %+v", rec.Code, runner.calls)
 	}
 
-	// Invalid job_type -> 400, no new call.
 	rec = doRequest(handler, http.MethodPost, "/etl/trigger?job_type=BOGUS", sameOriginHeaders, nil)
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("trigger BOGUS status = %d, want 400", rec.Code)
@@ -316,7 +306,6 @@ func TestServerEtlTrigger202And409(t *testing.T) {
 		t.Fatalf("runner calls after BOGUS = %+v", runner.calls)
 	}
 
-	// Already running -> 409 + HTMX headers, runner not called again.
 	status = etl.Status{IsRunning: true, ActiveRun: &sqlcdb.EtlRun{
 		JobType:       etl.JobAll,
 		Status:        etl.RunRunning,
@@ -354,25 +343,21 @@ func TestMiddlewareOrderInServer(t *testing.T) {
 	})
 	handler := srv.Handler()
 
-	// Cross-origin while locked: SameOrigin (outermost) wins -> 403.
 	rec := doRequest(handler, http.MethodPost, "/_test/mutate", map[string]string{"Origin": "https://evil.example"}, nil)
 	if rec.Code != http.StatusForbidden {
 		t.Fatalf("cross-origin locked status = %d, want 403", rec.Code)
 	}
 
-	// Same-origin while locked: write guard -> 409 JSON.
 	rec = doRequest(handler, http.MethodPost, "/_test/mutate", sameOriginHeaders, nil)
 	if rec.Code != http.StatusConflict {
 		t.Fatalf("same-origin locked status = %d, want 409", rec.Code)
 	}
 
-	// Reads pass while locked.
 	rec = doRequest(handler, http.MethodGet, "/health", nil, nil)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("health while locked status = %d, want 200", rec.Code)
 	}
 
-	// Unlocked same-origin mutation passes.
 	locked = false
 	rec = doRequest(handler, http.MethodPost, "/_test/mutate", sameOriginHeaders, nil)
 	if rec.Code != http.StatusOK {
@@ -398,20 +383,17 @@ func TestUiLanguageFromRealDB(t *testing.T) {
 	srv, err := NewServer(testConfig(dbPath), Options{
 		AppVersion: "test-version",
 		EtlRunner:  runner.run,
-		// Default UILanguage/StatusFunc (real DB reads) exercised here.
 	})
 	if err != nil {
 		t.Fatalf("NewServer: %v", err)
 	}
 	handler := srv.Handler()
 
-	// Idle status with real DB: empty etl-status div.
 	rec := doRequest(handler, http.MethodGet, "/etl/status", nil, nil)
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `<div id="etl-status"></div>`) {
 		t.Fatalf("real-db idle status = %d body %q", rec.Code, rec.Body.String())
 	}
 
-	// Trigger renders the running banner in Polish (ui_language=pl).
 	headers := map[string]string{"HX-Request": "true"}
 	for k, v := range sameOriginHeaders {
 		headers[k] = v
@@ -483,7 +465,6 @@ func TestServerHTTPSBehindCaddyProxy(t *testing.T) {
 	})
 	handler := srv.Handler()
 
-	// HTMX POST over HTTPS behind Caddy succeeds.
 	req := httptest.NewRequest(http.MethodPost, "/etl/trigger?job_type=NBP", nil)
 	req.Host = "pingfin.home.arpa"
 	req.Header.Set("X-Forwarded-Proto", "https")
@@ -499,7 +480,6 @@ func TestServerHTTPSBehindCaddyProxy(t *testing.T) {
 		t.Fatalf("runner calls = %+v", runner.calls)
 	}
 
-	// Cross-scheme HTTP origin against HTTPS proxy is rejected by CSRF middleware.
 	bad := httptest.NewRequest(http.MethodPost, "/etl/trigger?job_type=NBP", nil)
 	bad.Host = "pingfin.home.arpa"
 	bad.Header.Set("X-Forwarded-Proto", "https")

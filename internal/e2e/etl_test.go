@@ -14,8 +14,6 @@ import (
 	"pingfin/internal/etl"
 )
 
-// TestETLTriggerAndStatusPolling covers the UI ETL flow: trigger a job
-// (mocked runner), then poll /etl/status and see the finished run.
 func TestETLTriggerAndStatusPolling(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
@@ -49,9 +47,6 @@ func TestETLTriggerAndStatusPolling(t *testing.T) {
 	e.assertContains(invalid, "invalid job_type")
 }
 
-// TestWriteGuardBlocksMutationsWhileETLRuns holds the real ETL flock and
-// verifies the write guard rejects mutating requests (JSON + HTMX) while
-// reads keep working, then recovers after release.
 func TestWriteGuardBlocksMutationsWhileETLRuns(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
@@ -69,7 +64,6 @@ func TestWriteGuardBlocksMutationsWhileETLRuns(t *testing.T) {
 		t.Errorf("HX-Retarget = %q, want #status-banner", got)
 	}
 
-	// Reads are unaffected.
 	e.assertContains(e.mustGet("/accounts"), "XTB Domowe")
 
 	lock.Release()
@@ -78,7 +72,6 @@ func TestWriteGuardBlocksMutationsWhileETLRuns(t *testing.T) {
 
 var nbpCurrencyPathRe = regexp.MustCompile(`/a/([A-Z]{3})/(\d{4}-\d{2}-\d{2})/(\d{4}-\d{2}-\d{2})/`)
 
-// newNBPStub serves a fixed NBP Table A payload for any currency range.
 func newNBPStub(t *testing.T) *httptest.Server {
 	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -98,7 +91,6 @@ func newNBPStub(t *testing.T) *httptest.Server {
 	return srv
 }
 
-// newGUSStub serves a matching YoY CPI reading (index 104.5 => 4.50%).
 func newGUSStub(t *testing.T) *httptest.Server {
 	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -120,7 +112,6 @@ func newGUSStub(t *testing.T) *httptest.Server {
 	return srv
 }
 
-// newStooqStub serves one daily bar for every requested symbol.
 func newStooqStub(t *testing.T) (*httptest.Server, *atomic.Int64) {
 	t.Helper()
 	var requests atomic.Int64
@@ -133,9 +124,6 @@ func newStooqStub(t *testing.T) (*httptest.Server, *atomic.Int64) {
 	return srv, &requests
 }
 
-// TestETLRunsAgainstStubbedUpstreams runs the real ETL CLI (NBP FX, GUS
-// CPI, Stooq prices) against local HTTP stubs writing to the seeded
-// database, and verifies rows plus etl_runs history.
 func TestETLRunsAgainstStubbedUpstreams(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
@@ -144,7 +132,6 @@ func TestETLRunsAgainstStubbedUpstreams(t *testing.T) {
 	gus := newGUSStub(t)
 	stooq, stooqRequests := newStooqStub(t)
 
-	// Point the persisted market-data settings at the local Stooq stub.
 	if _, err := e.mgr.DB().Exec("UPDATE app_settings SET value = 'stooq' WHERE key = 'market_data_provider'"); err != nil {
 		t.Fatalf("set provider: %v", err)
 	}
@@ -186,7 +173,6 @@ func TestETLRunsAgainstStubbedUpstreams(t *testing.T) {
 		t.Error("no market prices written from the Stooq stub")
 	}
 
-	// Each job recorded a succeeded CLI run.
 	if got, want := e.scalar("SELECT COUNT(*) FROM etl_runs WHERE trigger_source = 'CLI' AND status = 'succeeded'"), beforeCLIRuns+3; got != want {
 		t.Errorf("succeeded CLI etl_runs = %d, want %d", got, want)
 	}
@@ -194,6 +180,5 @@ func TestETLRunsAgainstStubbedUpstreams(t *testing.T) {
 		t.Errorf("succeeded PRICES runs with rows = %d, want 1", got)
 	}
 
-	// The refreshed CPI+F prices are visible through the web UI.
 	e.assertContains(e.mustGet("/etl/status"), "Market data sync completed")
 }
