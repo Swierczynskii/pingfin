@@ -8,7 +8,7 @@ Work is tracked with `tk` tickets (stored in `.tickets/`, **not git-tracked**; s
 
 1. **Pick a ticket**: `tk ready`, then `tk show <id>` and `tk start <id>`.
    No ticket for the work? `tk create "title"` first.
-   **Exception:** "meta" tasks (e.g. rethinking the backlog) need no ticket; just proceed.
+   **Exception:** "meta" tasks (e.g. rethinking the backlog, or addressing review feedback / post-review fixes for a task) need no ticket; just proceed.
 2. **One ticket = one worktree + branch**, never work on `main` directly:
    `git worktree add .worktrees/<id> -b <id> main`
    Run this from the repo root. Several agents may work at once, so stay in your own worktree.
@@ -28,7 +28,7 @@ Work is tracked with `tk` tickets (stored in `.tickets/`, **not git-tracked**; s
 - Keep `ROUTE.md` in sync whenever packages, folders, HTTP routes, shared helpers, or major entrypoints change.
 - Don't commit `.tickets/`, `data/`, or `fixtures/`.
 - Don't merge or push without the user's go-ahead.
-- Found unrelated work? `tk create` a new ticket, don't widen the current one.
+- Found unrelated work? `tk create` a new ticket, don't widen the current one. Do **not** create new tickets for post-review fixes to a task — treat them as meta and apply them directly under current ticket.
 - All Go code must pass `go vet`, `golangci-lint run ./...` + `gofmt`, `sqlc diff`, and `go test -race ./...` (`mise run check`). Dev DB reset is Go-only: `mise run db-reset` (via `tools/dbreset`).
 
 ## Versioning
@@ -40,7 +40,7 @@ PingFin follows [Semantic Versioning](https://semver.org/) starting at `0.1.0`, 
 
 **Per-task bump rule:** Feature/fix branches do **not** bump the version on their own (to avoid conflicts across parallel worktrees). **Only the agent merging a ticket into `main`** decides the appropriate bump level (`patch`, `minor`, or `major`) based on the merged changes and bumps the version on `main`.
 
-The single source of truth for the version is `var version` in `cmd/pingfin/main.go`. There is deliberately no separate `VERSION` file: release builds inject it with `-ldflags "-X main.version=<version>"` (extracted from `main.go` by the `build`/`build-linux-{amd64,arm64}` mise tasks), so `pingfin --version` always matches. When merging a ticket to `main`:
+The single source of truth for the version is `var version` in `cmd/pingfin/main.go`. There is deliberately no separate `VERSION` file: release builds inject it with `-ldflags "-X main.version=<version>"` (extracted from `main.go` by the `build`/`build-*` mise tasks), so `pingfin --version` always matches. When merging a ticket to `main`:
 1. `mise run bump -- patch|minor|major` (add `--dry-run` before or after the part to preview, e.g. `mise run bump -- --dry-run patch`; edits `cmd/pingfin/main.go`).
 2. `mise run check`
 3. `git add cmd/pingfin/main.go && git commit -m "chore(release): vX.Y.Z"`

@@ -20,7 +20,7 @@ Reuse these before adding new helpers or duplicating logic. All are cycle-safe l
 | `internal/money` | `money.go`, `parse.go` | Fixed-point scales (`ScaleMinor`, `ScaleBps`, `ScaleMicros`, `ScaleE6`, `ScaleE8`), `RoundHalfUp`, minor/decimal conversion, quantizers (`QuantizeMoney`, `QuantizePct`, `QuantizeRate`, `SafePct`), ISO-4217 currency validation, string/`any` decimal parsing, exact scaling, fixed-place formatting |
 | `internal/timeutil` | `date.go`, `yearmonth.go` | `DateLayout` (`2006-01-02`), `TimestampUTCLayout`, UTC `Date`/`DateOnly`, `ParseISODate`/`ValidISODate`/`FormatISODate`, `UTCNowISO`, `TodayUTCDate`, `AddMonths`/`AddYears`, `DaysBetween`, `MinTime`/`MaxTime`, `BisectRight`, `SleepContext`, `YearMonth` calendar math |
 | `internal/sqlutil` | `sqlutil.go`, `pagination.go`, `sqlite_files.go` | `Executor` interface, `sql.Null*`/pointer converters, `RowsAffected`, `QuoteIdentifier`, `IsNoSuchTable`, `IsConstraintErr`, SQL pagination (`PageParams`, `NormalizePage`, `ClampPage`, `Opt*Arg`), SQLite sidecar cleanup & file copy |
-| `internal/filelock` | `filelock.go` | Non-blocking `flock` wrapper (`Lock`, `New`, `IsHeld`, `TryAcquire`, `Release`), shared `AlreadyRunningError` / `IsAlreadyRunning` (used by both `etl` and `ops`) |
+| `internal/filelock` | `filelock.go`, `filelock_unix.go`, `filelock_windows.go` | Non-blocking cross-platform file lock wrapper (`flock` on Unix, `LockFileEx` on Windows; `Lock`, `New`, `IsHeld`, `TryAcquire`, `Release`), shared `AlreadyRunningError` / `IsAlreadyRunning` (used by both `etl` and `ops`) |
 | `internal/xlsx` | `workbook.go`, `styles.go`, `sheet.go` | Stdlib `archive/zip` + `encoding/xml` OOXML `.xlsx` reader with XML size caps, date style detection (1900/1904), and formatted/raw cell grids |
 
 Package-local shared files to reuse within their domains:
@@ -98,7 +98,7 @@ Package-local shared files to reuse within their domains:
 - Bonds: `bonds_routes.go`, `bonds_views.go`, `bonds_crud.go`, `bonds_mutations.go`, `bonds_series.go`
 - Manual CRUD: `crud_specs.go`, `crud_handlers.go`, `crud_views.go`, `crud_parsers.go`, `crud_pagination.go`
 - Imports UI: `imports_ui.go`, `imports_bossa.go`, `imports_xtb.go`
-- Settings, Ops & ETL: `settings.go`, `ops_routes.go`, `etl.go`
+- Settings, Ops & ETL: `settings.go`, `ops_routes.go`, `etl.go`, `etl_proc_unix.go`, `etl_proc_windows.go`
 
 ### HTTP Routes
 
@@ -120,7 +120,7 @@ Package-local shared files to reuse within their domains:
 
 ## Tooling, Scripts & Testing
 
-- `mise.toml` — pinned toolchains (`go`, `sqlc`, `golangci-lint`, `tk`) and tasks: `doctor`, `dev`, `db-seed`, `db-reset`, `lint`, `test`, `test-e2e`, `sqlc`, `sqlc-diff`, `check`, `build`, `build-linux-amd64`, `build-linux-arm64`, `bench`, `bump`
+- `mise.toml` — pinned toolchains (`go`, `sqlc`, `golangci-lint`, `tk`) and tasks: `doctor`, `dev`, `db-seed`, `db-reset`, `lint`, `test`, `test-e2e`, `sqlc`, `sqlc-diff`, `check`, `build`, `build-all`, `build-linux-amd64`, `build-linux-arm64`, `build-windows-amd64`, `build-darwin-arm64`, `bench`, `bump`
 - `tools/bench/` (`main.go`, `measure.go`, `server.go`, `report.go`, `proc.go`, `scaled.go`) — HTTP/memory/CPU/binary-size benchmark harness
 - `tools/dbseed/main.go` — deterministic synthetic dev/test DB seeder
 - `tools/dbreset/main.go` — drops and recreates empty SQLite DB from embedded schema

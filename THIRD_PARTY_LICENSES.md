@@ -40,3 +40,14 @@ THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND 
 - **Project:** https://github.com/IBM/plex
 - **Copyright:** Copyright © 2017 IBM Corp.
 - **License:** SIL Open Font License, Version 1.1 (https://openfontlicense.org/)
+
+---
+
+## Optional Runtime Dependencies (Not Vendored)
+
+### yfinance
+
+- **Usage:** Optional market data & fundamentals provider invoked via the embedded PEP 723 helper (`scripts/yfinance_fetch.py`) when `uv` or `PINGFIN_YFINANCE_CMD` is configured. Not vendored or bundled in PingFin binaries.
+- **Project:** https://github.com/ranaroussi/yfinance
+- **License:** Apache License 2.0 (https://www.apache.org/licenses/LICENSE-2.0)
+- **Note:** `yfinance` is an unofficial library for accessing Yahoo Finance data and is not affiliated with, endorsed, or vetted by Yahoo, Inc. Users enabling `yfinance` mode are responsible for complying with Yahoo's terms of use.
