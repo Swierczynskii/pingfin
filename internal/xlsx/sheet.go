@@ -1,0 +1,213 @@
+package xlsx
+
+import (
+	"bytes"
+	"encoding/xml"
+	"io"
+	"strconv"
+	"strings"
+)
+
+func colLettersToNumber(letters string) int {
+	n := 0
+	for _, c := range letters {
+		n = n*26 + (int(c-'A') + 1)
+	}
+	return n
+}
+
+func parseCellRef(ref string) (col, row int, ok bool) {
+	i := 0
+	for i < len(ref) && ((ref[i] >= 'A' && ref[i] <= 'Z') || (ref[i] >= 'a' && ref[i] <= 'z')) {
+		i++
+	}
+	if i == 0 || i == len(ref) {
+		return 0, 0, false
+	}
+	row, err := strconv.Atoi(ref[i:])
+	if err != nil || row < 1 {
+		return 0, 0, false
+	}
+	return colLettersToNumber(strings.ToUpper(ref[:i])), row, true
+}
+
+func parseSheet(data []byte, shared []string, styleIsDate []bool, date1904 bool) (*Sheet, error) {
+	dec := xml.NewDecoder(bytes.NewReader(data))
+	dec.Strict = false
+
+	var formatted, raw [][]string
+	ensureRow := func(r *[][]string, row int) {
+		for len(*r) < row {
+			*r = append(*r, nil)
+		}
+	}
+	setCell := func(row, col int, formattedVal, rawVal string) {
+		if row < 1 || col < 1 {
+			return
+		}
+		ensureRow(&formatted, row)
+		ensureRow(&raw, row)
+		for len(formatted[row-1]) < col {
+			formatted[row-1] = append(formatted[row-1], "")
+		}
+		for len(raw[row-1]) < col {
+			raw[row-1] = append(raw[row-1], "")
+		}
+		formatted[row-1][col-1] = formattedVal
+		raw[row-1][col-1] = rawVal
+	}
+
+	curRow, lastRow := 0, 0
+	lastCol := 0
+	inCell := false
+	cellType := ""
+	cellStyle := -1
+	cellCol, cellRow := 0, 0
+	var vText, inlineText strings.Builder
+	inV, inIs, inT, inRPh := false, false, false, false
+
+	flushCell := func() {
+		if !inCell {
+			return
+		}
+		inCell = false
+		rawVal := strings.TrimSpace(vText.String())
+		formattedVal := rawVal
+		switch cellType {
+		case "s":
+			text := ""
+			if idx, err := strconv.Atoi(rawVal); err == nil && idx >= 0 && idx < len(shared) {
+				text = shared[idx]
+			}
+			rawVal, formattedVal = text, text
+		case "inlineStr":
+			rawVal, formattedVal = inlineText.String(), inlineText.String()
+		case "b":
+			if rawVal == "1" || strings.EqualFold(rawVal, "true") {
+				formattedVal = "TRUE"
+				rawVal = "1"
+			} else if rawVal == "0" || strings.EqualFold(rawVal, "false") {
+				formattedVal = "FALSE"
+				rawVal = "0"
+			}
+		case "str", "e", "d":
+		default:
+			isDate := cellStyle >= 0 && cellStyle < len(styleIsDate) && styleIsDate[cellStyle]
+			if isDate && rawVal != "" {
+				if serial, err := strconv.ParseFloat(rawVal, 64); err == nil {
+					formattedVal = serialToTime(serial, date1904).Format("2006-01-02 15:04:05")
+				}
+			}
+		}
+		setCell(cellRow, cellCol, formattedVal, rawVal)
+		lastCol = cellCol
+	}
+
+	for {
+		tok, err := dec.Token()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			return nil, err
+		}
+		switch t := tok.(type) {
+		case xml.StartElement:
+			switch t.Name.Local {
+			case "row":
+				lastRow++
+				curRow = lastRow
+				lastCol = 0
+				for _, a := range t.Attr {
+					if a.Name.Local == "r" {
+						if n, err := strconv.Atoi(a.Value); err == nil && n >= 1 {
+							curRow = n
+							lastRow = n
+						}
+					}
+				}
+			case "c":
+				inCell = true
+				cellType = ""
+				cellStyle = -1
+				vText.Reset()
+				inlineText.Reset()
+				inV, inIs, inT, inRPh = false, false, false, false
+				cellCol = lastCol + 1
+				cellRow = curRow
+				if cellRow < 1 {
+					cellRow = 1
+					curRow = 1
+				}
+				for _, a := range t.Attr {
+					switch a.Name.Local {
+					case "r":
+						if col, row, ok := parseCellRef(a.Value); ok {
+							cellCol, cellRow = col, row
+						}
+					case "t":
+						cellType = a.Value
+					case "s":
+						cellStyle, _ = strconv.Atoi(a.Value)
+					}
+				}
+			case "v":
+				if inCell {
+					inV = true
+				}
+			case "is":
+				if inCell {
+					inIs = true
+				}
+			case "t":
+				if inCell && inIs && !inRPh {
+					inT = true
+				}
+			case "rPh":
+				if inCell {
+					inRPh = true
+				}
+			}
+		case xml.EndElement:
+			switch t.Name.Local {
+			case "c":
+				flushCell()
+			case "v":
+				inV = false
+			case "is":
+				inIs = false
+				inT = false
+			case "t":
+				inT = false
+			case "rPh":
+				inRPh = false
+			case "row":
+				if curRow >= 1 {
+					ensureRow(&formatted, curRow)
+					ensureRow(&raw, curRow)
+					if formatted[curRow-1] == nil {
+						formatted[curRow-1] = []string{}
+					}
+					if raw[curRow-1] == nil {
+						raw[curRow-1] = []string{}
+					}
+				}
+			}
+		case xml.CharData:
+			if inCell && inV {
+				vText.Write([]byte(t))
+			} else if inCell && inIs && inT && !inRPh {
+				inlineText.Write([]byte(t))
+			}
+		}
+	}
+	flushCell()
+
+	if formatted == nil {
+		formatted = [][]string{}
+	}
+	if raw == nil {
+		raw = [][]string{}
+	}
+	return &Sheet{Formatted: formatted, Raw: raw}, nil
+}

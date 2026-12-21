@@ -12,12 +12,49 @@ const (
 	ScaleE8     = int64(100_000_000)
 )
 
+var (
+	Zero    = decimal.Zero
+	One     = decimal.NewFromInt(1)
+	Hundred = decimal.NewFromInt(100)
+)
+
 func init() {
 	decimal.DivisionPrecision = 28
 }
 
 func RoundHalfUp(d decimal.Decimal, places int32) decimal.Decimal {
 	return d.Round(places)
+}
+
+func RoundHalfUpMinor(d decimal.Decimal) int64 {
+	return d.Round(0).IntPart()
+}
+
+func MinorToDecimal(minor int64) decimal.Decimal {
+	return decimal.New(minor, -2)
+}
+
+func DecimalToMinor(d decimal.Decimal) int64 {
+	return d.Shift(2).Round(0).IntPart()
+}
+
+func QuantizeMoney(d decimal.Decimal) decimal.Decimal {
+	return d.Round(2)
+}
+
+func QuantizePct(d decimal.Decimal) decimal.Decimal {
+	return d.Round(2)
+}
+
+func QuantizeRate(d decimal.Decimal) decimal.Decimal {
+	return d.Round(6)
+}
+
+func SafePct(numerator, denominator decimal.Decimal) decimal.Decimal {
+	if denominator.IsZero() {
+		return Zero
+	}
+	return QuantizePct(numerator.Mul(Hundred).Div(denominator))
 }
 
 func DecimalToScaledInt(d decimal.Decimal, scale int64) int64 {
