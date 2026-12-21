@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"syscall"
 )
 
 type AlreadyRunningError struct {
@@ -39,11 +38,14 @@ func IsHeld(lockPath string) bool {
 		return false
 	}
 	defer func() { _ = f.Close() }()
-	err = syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
+	acquired, err := tryLockFile(f)
 	if err != nil {
-		return errors.Is(err, syscall.EWOULDBLOCK) || errors.Is(err, syscall.EACCES)
+		return false
 	}
-	_ = syscall.Flock(int(f.Fd()), syscall.LOCK_UN)
+	if !acquired {
+		return true
+	}
+	unlockFile(f)
 	return false
 }
 
@@ -58,12 +60,14 @@ func (l *Lock) TryAcquire() (bool, error) {
 	if err != nil {
 		return false, fmt.Errorf("open lock file %s: %w", l.Path, err)
 	}
-	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+	acquired, err := tryLockFile(f)
+	if err != nil {
 		_ = f.Close()
-		if errors.Is(err, syscall.EWOULDBLOCK) || errors.Is(err, syscall.EACCES) {
-			return false, nil
-		}
-		return false, fmt.Errorf("flock %s: %w", l.Path, err)
+		return false, fmt.Errorf("lock %s: %w", l.Path, err)
+	}
+	if !acquired {
+		_ = f.Close()
+		return false, nil
 	}
 	_ = f.Truncate(0)
 	_, _ = f.Seek(0, 0)
@@ -78,6 +82,6 @@ func (l *Lock) Release() {
 	}
 	f := l.file
 	l.file = nil
-	_ = syscall.Flock(int(f.Fd()), syscall.LOCK_UN)
+	unlockFile(f)
 	_ = f.Close()
 }

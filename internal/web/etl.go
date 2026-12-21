@@ -8,7 +8,6 @@ import (
 	"os"
 	"os/exec"
 	"strings"
-	"syscall"
 
 	"pingfin/internal/db"
 	"pingfin/internal/db/sqlcdb"
@@ -66,7 +65,7 @@ func SpawnEtlSubprocess(dbPath string, jobType string, triggerSource string) (in
 	cmd.Stdin = devNull
 	cmd.Stdout = devNull
 	cmd.Stderr = devNull
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	cmd.SysProcAttr = detachedSysProcAttr()
 	if err := cmd.Start(); err != nil {
 		return 0, fmt.Errorf("spawn etl subprocess: %w", err)
 	}
