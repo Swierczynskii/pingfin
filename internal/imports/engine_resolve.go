@@ -1,0 +1,281 @@
+package imports
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"strings"
+
+	"pingfin/internal/sqlutil"
+)
+
+func InferMarketSymbols(ticker, exchangeMIC string) (yfinanceSymbol, stooqSymbol *string) {
+	t := strings.ToUpper(strings.TrimSpace(ticker))
+	mic := strings.ToUpper(strings.TrimSpace(exchangeMIC))
+	if t == "" {
+		return nil, nil
+	}
+	lower := strings.ToLower(t)
+	lowerPtr := func(v string) *string { return &v }
+	upperPtr := func(v string) *string { return &v }
+	switch mic {
+	case "XWAR":
+		return upperPtr(t + ".WA"), lowerPtr(lower)
+	case "XETR", "XFRA":
+		return upperPtr(t + ".DE"), lowerPtr(lower + ".de")
+	case "XLON":
+		return upperPtr(t + ".L"), lowerPtr(lower + ".uk")
+	case "XPAR":
+		return upperPtr(t + ".PA"), lowerPtr(lower + ".fr")
+	case "XAMS":
+		return upperPtr(t + ".AS"), lowerPtr(lower + ".nl")
+	case "XNAS", "XNYS", "ARCX":
+		return upperPtr(t), lowerPtr(lower + ".us")
+	default:
+		return upperPtr(t), nil
+	}
+}
+
+func isInstrumentTxType(txType string) bool {
+	switch strings.ToUpper(strings.TrimSpace(txType)) {
+	case "BUY", "SELL", "DIVIDEND", "DIVIDEND_REVERSAL":
+		return true
+	}
+	return false
+}
+
+func ResolveAccountID(ctx context.Context, q sqlutil.Executor, accountID *int64, name, broker string) (*int64, error) {
+	if accountID != nil {
+		var id int64
+		err := q.QueryRowContext(ctx, "SELECT id FROM accounts WHERE id = ?", *accountID).Scan(&id)
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, fmt.Errorf("account %d not found", *accountID)
+		}
+		if err != nil {
+			return nil, fmt.Errorf("lookup account by id: %w", err)
+		}
+		return &id, nil
+	}
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return nil, nil
+	}
+	broker = strings.TrimSpace(broker)
+	lookup := func(withBroker bool) (*int64, error) {
+		var id int64
+		var err error
+		if withBroker && broker != "" {
+			err = q.QueryRowContext(ctx, `
+				SELECT id FROM accounts
+				WHERE lower(name) = lower(?) AND lower(broker) = lower(?)
+				ORDER BY id ASC LIMIT 1`, name, broker).Scan(&id)
+		} else {
+			err = q.QueryRowContext(ctx, `
+				SELECT id FROM accounts
+				WHERE lower(name) = lower(?)
+				ORDER BY id ASC LIMIT 1`, name).Scan(&id)
+		}
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, nil
+		}
+		if err != nil {
+			return nil, fmt.Errorf("lookup account by name: %w", err)
+		}
+		return &id, nil
+	}
+	found, err := lookup(true)
+	if err != nil || found != nil {
+		return found, err
+	}
+	if broker == "" {
+		return nil, nil
+	}
+	return lookup(false)
+}
+
+func GetOrCreateAccount(ctx context.Context, q sqlutil.Executor, accountID *int64, name, broker, taxWrapper, currency string) (int64, string, bool, error) {
+	name = strings.TrimSpace(name)
+	broker = strings.TrimSpace(broker)
+	if name == "" {
+		name = firstNonEmpty(broker, "Imported Account")
+	}
+	if broker == "" {
+		broker = "Imported"
+	}
+	existing, err := ResolveAccountID(ctx, q, accountID, name, broker)
+	if err != nil {
+		return 0, "", false, err
+	}
+	if existing != nil {
+		return *existing, "", false, nil
+	}
+	taxWrapper = strings.ToUpper(strings.TrimSpace(taxWrapper))
+	if taxWrapper == "" {
+		taxWrapper = "STANDARD"
+	}
+	ccy, ok := normalizeCurrency(currency)
+	if !ok {
+		ccy = "PLN"
+	}
+	res, err := q.ExecContext(ctx, `
+		INSERT INTO accounts (name, broker, account_type, tax_wrapper, currency, notes)
+		VALUES (?, ?, 'BROKERAGE', ?, ?, '')`, name, broker, taxWrapper, ccy)
+	if err != nil {
+		return 0, "", false, fmt.Errorf("create account %q: %w", name, err)
+	}
+	id, err := res.LastInsertId()
+	if err != nil {
+		return 0, "", false, fmt.Errorf("create account id: %w", err)
+	}
+	return id, name, true, nil
+}
+
+func inferExchangeMIC(isin, currency string) string {
+	upperISIN := strings.ToUpper(strings.TrimSpace(isin))
+	if len(upperISIN) >= 2 {
+		switch upperISIN[:2] {
+		case "PL":
+			return "XWAR"
+		case "DE":
+			return "XETR"
+		case "GB":
+			return "XLON"
+		case "US":
+			return "XNAS"
+		}
+	}
+	switch strings.ToUpper(strings.TrimSpace(currency)) {
+	case "PLN":
+		return "XWAR"
+	case "EUR":
+		return "XETR"
+	case "GBP":
+		return "XLON"
+	case "USD":
+		return "XNAS"
+	}
+	return "XXXX"
+}
+
+func inferAssetClass(name string) string {
+	upper := strings.ToUpper(strings.TrimSpace(name))
+	if strings.Contains(upper, "ETF") || strings.Contains(upper, "UCITS") {
+		return "ETF"
+	}
+	if strings.Contains(upper, "REIT") {
+		return "REIT"
+	}
+	return "EQUITY"
+}
+
+func ResolveInstrumentID(ctx context.Context, q sqlutil.Executor, row *CanonicalRow) (*int64, error) {
+	if row == nil || !isInstrumentTxType(row.TxType) {
+		return nil, nil
+	}
+	isin := strings.TrimSpace(row.ISIN)
+	ticker := strings.TrimSpace(row.Ticker)
+	name := strings.TrimSpace(row.InstrumentName)
+	mic := strings.ToUpper(strings.TrimSpace(row.ExchangeMIC))
+	if isin != "" {
+		var id int64
+		err := q.QueryRowContext(ctx, "SELECT id FROM instruments WHERE upper(isin) = upper(?) ORDER BY id ASC LIMIT 1", isin).Scan(&id)
+		if err == nil {
+			return &id, nil
+		}
+		if !errors.Is(err, sql.ErrNoRows) {
+			return nil, fmt.Errorf("lookup instrument by isin: %w", err)
+		}
+	}
+	if ticker != "" && mic != "" {
+		var id int64
+		err := q.QueryRowContext(ctx, "SELECT id FROM instruments WHERE upper(ticker) = upper(?) AND exchange_mic = ? ORDER BY id ASC LIMIT 1", ticker, mic).Scan(&id)
+		if err == nil {
+			return &id, nil
+		}
+		if !errors.Is(err, sql.ErrNoRows) {
+			return nil, fmt.Errorf("lookup instrument by ticker/mic: %w", err)
+		}
+	}
+	if ticker == "" && name == "" {
+		return nil, nil
+	}
+	var id int64
+	err := q.QueryRowContext(ctx, `
+		SELECT id FROM instruments
+		WHERE upper(ticker) = upper(?) OR upper(name) = upper(?)
+		ORDER BY CASE WHEN upper(currency) = upper(?) THEN 0 ELSE 1 END, id ASC
+		LIMIT 1`, ticker, name, row.Currency).Scan(&id)
+	if err == nil {
+		return &id, nil
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
+		return nil, fmt.Errorf("lookup instrument by ticker/name: %w", err)
+	}
+	return nil, nil
+}
+
+func GetOrCreateInstrument(ctx context.Context, q sqlutil.Executor, row *CanonicalRow) (*int64, bool, error) {
+	if row == nil || !isInstrumentTxType(row.TxType) {
+		return nil, false, nil
+	}
+	existing, err := ResolveInstrumentID(ctx, q, row)
+	if err != nil {
+		return nil, false, err
+	}
+	if existing != nil {
+		return existing, false, nil
+	}
+	ticker := strings.TrimSpace(row.Ticker)
+	name := strings.TrimSpace(row.InstrumentName)
+	isin := strings.TrimSpace(row.ISIN)
+	if ticker == "" {
+		ticker = firstNonEmpty(name, isin)
+	}
+	if name == "" {
+		name = firstNonEmpty(ticker, isin)
+	}
+	if ticker == "" {
+		return nil, false, nil
+	}
+	mic := strings.ToUpper(strings.TrimSpace(row.ExchangeMIC))
+	if mic == "" {
+		mic = inferExchangeMIC(isin, row.Currency)
+	}
+	assetClass := strings.ToUpper(strings.TrimSpace(row.AssetClass))
+	if assetClass == "" {
+		assetClass = inferAssetClass(name)
+	}
+	ccy, ok := normalizeCurrency(row.Currency)
+	if !ok {
+		ccy = "PLN"
+	}
+	var conflictID int64
+	err = q.QueryRowContext(ctx, "SELECT id FROM instruments WHERE exchange_mic = ? AND upper(ticker) = upper(?) LIMIT 1", mic, ticker).Scan(&conflictID)
+	if err == nil {
+		return &conflictID, false, nil
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
+		return nil, false, fmt.Errorf("lookup instrument conflict: %w", err)
+	}
+	isinArg := sql.NullString{}
+	if isin != "" {
+		isinArg = sql.NullString{String: isin, Valid: true}
+	}
+	yf, stooq := InferMarketSymbols(ticker, mic)
+	res, err := q.ExecContext(ctx, `
+		INSERT INTO instruments (
+			isin, exchange_mic, ticker, name, asset_class, currency, yfinance_symbol, stooq_symbol
+		)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+		isinArg, mic, ticker, name, assetClass, ccy,
+		sqlutil.NullString(yf), sqlutil.NullString(stooq))
+	if err != nil {
+		return nil, false, fmt.Errorf("create instrument %q: %w", ticker, err)
+	}
+	id, err := res.LastInsertId()
+	if err != nil {
+		return nil, false, fmt.Errorf("create instrument id: %w", err)
+	}
+	return &id, true, nil
+}
