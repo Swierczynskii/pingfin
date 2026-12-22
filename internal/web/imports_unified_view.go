@@ -1,0 +1,200 @@
+package web
+
+import (
+	"context"
+	"sort"
+	"strconv"
+
+	"pingfin/internal/db"
+	"pingfin/internal/imports"
+)
+
+type unifiedProfileOption struct {
+	ID          string
+	DisplayName string
+	SourceSlug  string
+}
+
+type unifiedRowView struct {
+	RowNumber      int
+	SourceFile     string
+	TradeDate      string
+	TxType         string
+	AccountName    string
+	Ticker         string
+	ISIN           string
+	InstrumentName string
+	HasQuantity    bool
+	QuantityFmt    string
+	HasUnitPrice   bool
+	UnitPriceFmt   string
+	HasCharges     bool
+	ChargesFmt     string
+	NetFmt         string
+	NetPositive    bool
+	NetNegative    bool
+	Currency       string
+	Status         string
+	Warning        string
+}
+
+type unifiedPreviewView struct {
+	ProfileID           string
+	ProfileName         string
+	SourceSlug          string
+	Confidence          int
+	Rows                []unifiedRowView
+	Total               int
+	New                 int
+	Duplicates          int
+	Warnings            int
+	Skipped             int
+	WarningMessages     []string
+	AccountsToCreate    []string
+	InstrumentsToCreate []string
+	UnrecognizedCSV     bool
+	SampleFilename      string
+	SampleEncoding      string
+	SampleDelimiter     string
+	SampleHeaders       []string
+	SampleRows          [][]string
+}
+
+type unifiedResultView struct {
+	ProfileID                string
+	ProfileName              string
+	Inserted                 int
+	SkippedDuplicates        int
+	SkippedWarnings          int
+	CreatedAccounts          int
+	CreatedInstruments       int
+	CreatedAccountNames      []string
+	CreatedInstrumentTickers []string
+	Warnings                 []string
+	PriceSyncTriggered       bool
+	PriceSyncSkippedRunning  bool
+	PriceSyncError           string
+}
+
+func unifiedPreviewToView(p *imports.UnifiedPreview, confidence int) *unifiedPreviewView {
+	if p == nil {
+		return nil
+	}
+	out := &unifiedPreviewView{
+		ProfileID:           p.ProfileID,
+		ProfileName:         p.ProfileName,
+		SourceSlug:          p.SourceSlug,
+		Confidence:          confidence,
+		Total:               p.Total,
+		New:                 p.New,
+		Duplicates:          p.Duplicates,
+		Warnings:            p.Warnings,
+		Skipped:             p.Skipped,
+		WarningMessages:     p.WarningMessages,
+		AccountsToCreate:    p.AccountsToCreate,
+		InstrumentsToCreate: p.InstrumentsToCreate,
+	}
+	for _, row := range p.Rows {
+		if row == nil {
+			continue
+		}
+		charges := row.Fee.Add(row.Tax)
+		out.Rows = append(out.Rows, unifiedRowView{
+			RowNumber:      row.RowNumber,
+			SourceFile:     row.SourceFile,
+			TradeDate:      row.TradeDate,
+			TxType:         row.TxType,
+			AccountName:    row.AccountName,
+			Ticker:         row.Ticker,
+			ISIN:           row.ISIN,
+			InstrumentName: row.InstrumentName,
+			HasQuantity:    !row.Quantity.IsZero(),
+			QuantityFmt:    db.FormatDecimalPlaces(row.Quantity, 0, 8),
+			HasUnitPrice:   !row.UnitPrice.IsZero(),
+			UnitPriceFmt:   db.FormatDecimalPlaces(row.UnitPrice, 2, 6),
+			HasCharges:     !charges.IsZero(),
+			ChargesFmt:     db.FormatDecimalPlaces(charges, 2, 2),
+			NetFmt:         db.FormatDecimalPlaces(row.NetAmount, 2, 2),
+			NetPositive:    row.NetAmount.IsPositive(),
+			NetNegative:    row.NetAmount.IsNegative(),
+			Currency:       row.Currency,
+			Status:         row.Status,
+			Warning:        row.Warning,
+		})
+	}
+	return out
+}
+
+func unifiedResultToView(res *imports.UnifiedCommitResult) *unifiedResultView {
+	if res == nil {
+		return nil
+	}
+	return &unifiedResultView{
+		ProfileID:                res.ProfileID,
+		ProfileName:              res.ProfileName,
+		Inserted:                 res.Inserted,
+		SkippedDuplicates:        res.SkippedDuplicates,
+		SkippedWarnings:          res.SkippedWarnings,
+		CreatedAccounts:          res.CreatedAccounts,
+		CreatedInstruments:       res.CreatedInstruments,
+		CreatedAccountNames:      res.CreatedAccountNames,
+		CreatedInstrumentTickers: res.CreatedInstrumentTickers,
+		Warnings:                 res.Warnings,
+	}
+}
+
+func unifiedProfileOptions(reg *imports.Registry) []unifiedProfileOption {
+	if reg == nil {
+		return nil
+	}
+	importers := reg.Importers()
+	out := make([]unifiedProfileOption, 0, len(importers))
+	for _, imp := range importers {
+		out = append(out, unifiedProfileOption{ID: imp.ID(), DisplayName: imp.DisplayName(), SourceSlug: imp.SourceSlug()})
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].DisplayName != out[j].DisplayName {
+			return out[i].DisplayName < out[j].DisplayName
+		}
+		return out[i].ID < out[j].ID
+	})
+	return out
+}
+
+func unifiedAccountIDString(accountID *int64) string {
+	if accountID == nil {
+		return ""
+	}
+	return strconv.FormatInt(*accountID, 10)
+}
+
+func (h *crudHandlers) unifiedContext(ctx context.Context, selectedProfile string, accountID *int64, taxWrapper, filesPayload string, preview *unifiedPreviewView, result *unifiedResultView, banner *Banner) map[string]any {
+	var accounts []db.Account
+	if h.mgr != nil {
+		if loaded, err := db.ListAccounts(ctx, h.mgr.ReadQueries(), false); err == nil {
+			accounts = loaded
+		}
+	}
+	reg := imports.DefaultRegistry()
+	if h.mgr != nil {
+		if withCustom, err := imports.RegistryWithCustomProfiles(ctx, h.mgr.ReadQueries()); err == nil {
+			reg = withCustom
+		}
+	}
+	data := map[string]any{
+		"Title":               "PingFin — Import",
+		"ActiveNav":           "transactions",
+		"active_section":      "import",
+		"use_htmx_tabs":       false,
+		"accounts":            accounts,
+		"profiles":            unifiedProfileOptions(reg),
+		"selected_profile_id": selectedProfile,
+		"selected_account_id": unifiedAccountIDString(accountID),
+		"tax_wrapper":         taxWrapper,
+		"files_payload":       filesPayload,
+		"preview":             preview,
+		"result":              result,
+	}
+	setBanner(data, banner, "banner")
+	return data
+}

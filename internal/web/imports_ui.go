@@ -44,7 +44,9 @@ func registerImportRoutes(s *Server, h *crudHandlers) {
 	bossaPage := func(w http.ResponseWriter, r *http.Request) {
 		s.RenderPartial(w, r, "import_bossa", bossaContext(nil, nil, "", "bossa.csv", nil), http.StatusOK)
 	}
-	s.HandleFunc("GET /import", bossaPage)
+	s.HandleFunc("GET /import", h.handleUnifiedPage)
+	s.HandleFunc("POST /import/preview", h.handleUnifiedPreview)
+	s.HandleFunc("POST /import/commit", h.handleUnifiedCommit)
 	s.HandleFunc("GET /import/bossa", bossaPage)
 	s.HandleFunc("POST /import/bossa/preview", h.handleBossaPreview)
 	s.HandleFunc("POST /import/bossa/commit", h.handleBossaCommit)

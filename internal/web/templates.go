@@ -121,6 +121,35 @@ func readTemplateFile(fsys embed.FS, path string) (string, error) {
 	return string(data), nil
 }
 
+func (ts *Templates) registerUnifiedImportTemplates() error {
+	pageFiles := []string{
+		"templates/imports/unified.html",
+		"templates/partials/crud_tabs.html",
+		"templates/imports/partials/unified_preview.html",
+	}
+	if err := ts.RegisterPage("import_unified", pageFiles...); err != nil {
+		return err
+	}
+	partialSrc, err := readTemplateFile(templatesFS, "templates/imports/partials/unified_preview.html")
+	if err != nil {
+		return err
+	}
+	for _, lang := range templateLangs {
+		lang := lang
+		ts.pages[templateKey(lang, "import_unified_preview")] = &templateEntry{
+			root: "unified_preview",
+			load: func() (*template.Template, error) {
+				set, err := ts.pageSet(lang, []string{partialSrc})
+				if err != nil {
+					return nil, fmt.Errorf("register partial %q (%s): %w", "import_unified_preview", lang, err)
+				}
+				return set, nil
+			},
+		}
+	}
+	return nil
+}
+
 func NewTemplates(translator *Translator, appVersion string) (*Templates, error) {
 	if translator == nil {
 		var err error
@@ -143,6 +172,9 @@ func NewTemplates(translator *Translator, appVersion string) (*Templates, error)
 		ts.pages[templateKey(lang, "banner")] = &templateEntry{tmpl: shared, root: "banner"}
 		ts.pages[templateKey(lang, "etl_status")] = &templateEntry{tmpl: shared, root: "etl_status"}
 		ts.pages[templateKey(lang, "base")] = &templateEntry{tmpl: shared, root: "base.html"}
+	}
+	if err := ts.registerUnifiedImportTemplates(); err != nil {
+		return nil, err
 	}
 	return ts, nil
 }

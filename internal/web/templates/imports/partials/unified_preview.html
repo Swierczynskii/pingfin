@@ -1,0 +1,192 @@
+{{define "unified_preview"}}
+{{if .banner}}
+<div class="crud-notice">
+  {{template "banner" .}}
+</div>
+{{end}}
+{{if .result}}
+<section class="crud-panel" aria-labelledby="unified-result-heading">
+  <div class="crud-panel-header">
+    <h2 id="unified-result-heading" class="crud-panel-title">{{t "import.unified_result_title"}}</h2>
+    {{if .result.ProfileName}}<span class="section-note"><span class="badge">{{.result.ProfileName}}</span></span>{{end}}
+  </div>
+  <div class="import-stats-strip">
+    <div class="import-stat-item"><span class="form-label">{{t "import.unified_stat_inserted"}}</span><span class="import-stat-value delta-gain">{{.result.Inserted}}</span></div>
+    <div class="import-stat-item"><span class="form-label">{{t "import.unified_stat_skipped_duplicates"}}</span><span class="import-stat-value text-muted">{{.result.SkippedDuplicates}}</span></div>
+    <div class="import-stat-item"><span class="form-label">{{t "import.unified_stat_skipped_warnings"}}</span><span class="import-stat-value">{{.result.SkippedWarnings}}</span></div>
+    <div class="import-stat-item"><span class="form-label">{{t "import.unified_stat_created_accounts"}}</span><span class="import-stat-value">{{.result.CreatedAccounts}}</span></div>
+    <div class="import-stat-item"><span class="form-label">{{t "import.unified_stat_created_instruments"}}</span><span class="import-stat-value">{{.result.CreatedInstruments}}</span></div>
+  </div>
+  {{if or .result.CreatedAccountNames .result.CreatedInstrumentTickers}}
+  <div class="banner banner-info import-banner-gap" role="status">
+    <div class="banner-body">
+      {{if .result.CreatedAccountNames}}
+      <div class="banner-message">{{t "import.unified_created_accounts"}}: <span class="mono">{{join ", " .result.CreatedAccountNames}}</span></div>
+      {{end}}
+      {{if .result.CreatedInstrumentTickers}}
+      <div class="banner-message">{{t "import.unified_created_instruments"}}: <span class="mono">{{join ", " .result.CreatedInstrumentTickers}}</span></div>
+      {{end}}
+    </div>
+  </div>
+  {{end}}
+  {{if .result.Warnings}}
+  <div class="banner banner-warning import-banner-gap" role="alert">
+    <div class="banner-body">
+      <div class="banner-title">{{t "import.parser_warnings" "count" (len .result.Warnings)}}</div>
+      {{range .result.Warnings}}<div class="banner-message">{{.}}</div>{{end}}
+    </div>
+  </div>
+  {{end}}
+  {{if .result.PriceSyncTriggered}}
+  <div class="banner banner-info import-banner-gap" role="status">
+    <div class="banner-body"><div class="banner-message">{{t "import.unified_price_sync_started"}}</div></div>
+  </div>
+  {{end}}
+  {{if .result.PriceSyncSkippedRunning}}
+  <div class="banner banner-info import-banner-gap" role="status">
+    <div class="banner-body"><div class="banner-message">{{t "import.unified_price_sync_skipped"}}</div></div>
+  </div>
+  {{end}}
+  {{if .result.PriceSyncError}}
+  <div class="banner banner-warning import-banner-gap" role="alert">
+    <div class="banner-body"><div class="banner-message">{{t "import.unified_price_sync_error"}} {{.result.PriceSyncError}}</div></div>
+  </div>
+  {{end}}
+  <div class="form-actions">
+    <a class="btn btn-primary" href="/transactions">{{t "import.xtb_view_transactions"}}</a>
+  </div>
+</section>
+{{end}}
+{{if .preview}}
+{{if .preview.UnrecognizedCSV}}
+<section class="crud-panel" aria-labelledby="unified-unrecognized-heading">
+  <div class="crud-panel-header">
+    <h2 id="unified-unrecognized-heading" class="crud-panel-title">{{t "import.unified_unrecognized_title"}}</h2>
+    <span class="section-note mono">{{.preview.SampleFilename}}</span>
+  </div>
+  <p class="import-desc">{{t "import.unified_unrecognized_body"}}</p>
+  <div class="section-note">
+    <span>{{t "import.unified_encoding"}}: <span class="mono">{{.preview.SampleEncoding}}</span></span>
+    &middot;
+    <span>{{t "import.unified_delimiter"}}: <span class="mono">{{.preview.SampleDelimiter}}</span></span>
+  </div>
+  {{if .preview.SampleHeaders}}
+  <div class="table-wrap"><table class="data-table">
+    <thead><tr>{{range .preview.SampleHeaders}}<th scope="col">{{.}}</th>{{end}}</tr></thead>
+    <tbody>
+      {{range .preview.SampleRows}}<tr>{{range .}}<td>{{.}}</td>{{end}}</tr>{{end}}
+    </tbody>
+  </table></div>
+  {{end}}
+</section>
+{{else}}
+<section class="crud-panel" aria-labelledby="unified-preview-heading">
+  <div class="import-preview-actions">
+    <div>
+      <h2 id="unified-preview-heading" class="crud-panel-title">
+        {{t "import.preview_heading"}} <span class="badge">{{.preview.ProfileName}}</span>
+        <span class="section-note">{{t "import.unified_confidence"}} {{.preview.Confidence}}%</span>
+      </h2>
+      <div class="section-note mono">{{.preview.SourceSlug}}</div>
+    </div>
+    <div>
+      <form method="post" action="/import/preview" hx-post="/import/preview" hx-target="#unified-preview-region" hx-swap="innerHTML">
+        <input type="hidden" name="files_payload" value="{{.files_payload}}">
+        <input type="hidden" name="account_id" value="{{.selected_account_id}}">
+        <input type="hidden" name="tax_wrapper" value="{{.tax_wrapper}}">
+        <label class="form-label" for="unified-profile-override">{{t "import.unified_profile_select_label"}}</label>
+        <select id="unified-profile-override" name="profile_id">
+          <option value="">{{t "import.unified_profile_auto"}}</option>
+          {{range .profiles}}<option value="{{.ID}}"{{if eq .ID $.selected_profile_id}} selected{{end}}>{{.DisplayName}}</option>{{end}}
+        </select>
+        <button type="submit" class="btn">{{t "import.unified_btn_repreview"}}</button>
+      </form>
+      <form method="post" action="/import/commit" hx-post="/import/commit" hx-target="#unified-preview-region" hx-swap="innerHTML">
+        <input type="hidden" name="files_payload" value="{{.files_payload}}">
+        <input type="hidden" name="profile_id" value="{{.selected_profile_id}}">
+        <input type="hidden" name="account_id" value="{{.selected_account_id}}">
+        <input type="hidden" name="tax_wrapper" value="{{.tax_wrapper}}">
+        <button type="submit" class="btn btn-primary"{{if eq .preview.New 0}} disabled{{end}}>
+          {{if eq .preview.New 1}}{{t "import.btn_commit_singular" "count" .preview.New}}{{else}}{{t "import.btn_commit_plural" "count" .preview.New}}{{end}}
+        </button>
+      </form>
+    </div>
+  </div>
+  <div class="import-stats-strip">
+    <div class="import-stat-item"><span class="form-label">{{t "import.stat_total"}}</span><span class="import-stat-value">{{.preview.Total}}</span></div>
+    <div class="import-stat-item"><span class="form-label">{{t "import.stat_new"}}</span><span class="import-stat-value delta-gain">{{.preview.New}}</span></div>
+    <div class="import-stat-item"><span class="form-label">{{t "import.stat_duplicates"}}</span><span class="import-stat-value text-muted">{{.preview.Duplicates}}</span></div>
+    <div class="import-stat-item"><span class="form-label">{{t "import.stat_warnings"}}</span><span class="import-stat-value{{if gt .preview.Warnings 0}} delta-loss{{end}}">{{.preview.Warnings}}</span></div>
+    <div class="import-stat-item"><span class="form-label">{{t "import.unified_stat_skipped"}}</span><span class="import-stat-value text-muted">{{.preview.Skipped}}</span></div>
+  </div>
+  {{if or .preview.AccountsToCreate .preview.InstrumentsToCreate}}
+  <div class="banner banner-info import-banner-gap" role="status">
+    <div class="banner-body">
+      <div class="banner-title">{{t "import.auto_create_title"}}</div>
+      {{if .preview.AccountsToCreate}}<div class="banner-message">{{t "common.accounts"}}: <span class="mono">{{join ", " .preview.AccountsToCreate}}</span></div>{{end}}
+      {{if .preview.InstrumentsToCreate}}<div class="banner-message">{{t "common.instruments"}}: <span class="mono">{{join ", " .preview.InstrumentsToCreate}}</span></div>{{end}}
+    </div>
+  </div>
+  {{end}}
+  {{if .preview.WarningMessages}}
+  <div class="banner banner-warning import-banner-gap" role="alert">
+    <div class="banner-body">
+      <div class="banner-title">{{t "import.parser_warnings" "count" (len .preview.WarningMessages)}}</div>
+      {{range .preview.WarningMessages}}<div class="banner-message">{{.}}</div>{{end}}
+    </div>
+  </div>
+  {{end}}
+  {{if .preview.Rows}}
+  <div class="table-wrap"><table class="data-table tabular-nums">
+    <thead><tr>
+      <th scope="col" class="num">{{t "import.col_row"}}</th>
+      <th scope="col">{{t "import.unified_col_file"}}</th>
+      <th scope="col">{{t "common.date"}}</th>
+      <th scope="col">{{t "common.type"}}</th>
+      <th scope="col">{{t "common.account"}}</th>
+      <th scope="col">{{t "common.instrument"}}</th>
+      <th scope="col" class="num">{{t "common.qty"}}</th>
+      <th scope="col" class="num">{{t "common.price"}}</th>
+      <th scope="col" class="num">{{t "common.fee_tax"}}</th>
+      <th scope="col" class="num">{{t "import.col_net_amount"}}</th>
+      <th scope="col">{{t "common.ccy"}}</th>
+      <th scope="col">{{t "common.status"}}</th>
+      <th scope="col">{{t "import.unified_col_warning"}}</th>
+    </tr></thead>
+    <tbody>
+      {{range .preview.Rows}}
+      <tr>
+        <td class="num text-muted">{{.RowNumber}}</td>
+        <td class="mono text-muted">{{.SourceFile}}</td>
+        <td class="mono">{{.TradeDate}}</td>
+        <td>{{if .TxType}}<span class="badge">{{.TxType}}</span>{{else}}<span class="badge badge-muted">{{t "import.badge_unparsed"}}</span>{{end}}</td>
+        <td class="mono">{{.AccountName}}</td>
+        <td>
+          {{if or .Ticker .ISIN .InstrumentName}}
+          <span class="mono"><strong>{{if .Ticker}}{{.Ticker}}{{else}}{{.InstrumentName}}{{end}}</strong></span>
+          {{if .ISIN}}<span class="text-subtle mono">({{.ISIN}})</span>{{end}}
+          {{else}}<span class="text-subtle">&mdash;</span>{{end}}
+        </td>
+        <td class="num">{{if .HasQuantity}}{{.QuantityFmt}}{{else}}&mdash;{{end}}</td>
+        <td class="num">{{if .HasUnitPrice}}{{.UnitPriceFmt}}{{else}}&mdash;{{end}}</td>
+        <td class="num">{{if .HasCharges}}{{.ChargesFmt}}{{else}}&mdash;{{end}}</td>
+        <td class="num {{if .NetPositive}}delta-gain{{else if .NetNegative}}delta-loss{{end}}"><strong>{{.NetFmt}}</strong></td>
+        <td class="mono">{{.Currency}}</td>
+        <td>
+          {{if eq .Status "duplicate"}}<span class="status-pill status-pill-muted">{{t "import.badge_duplicate"}}</span>
+          {{else if eq .Status "warning"}}<span class="badge badge-warning" title="{{.Warning}}">{{t "import.badge_warning"}}</span>
+          {{else if eq .Status "skipped"}}<span class="badge badge-muted">{{t "import.badge_skipped"}}</span>
+          {{else}}<span class="status-pill status-pill-ok">{{t "import.badge_new"}}</span>{{end}}
+        </td>
+        <td class="text-subtle">{{.Warning}}</td>
+      </tr>
+      {{end}}
+    </tbody>
+  </table></div>
+  {{else}}
+  <div class="empty-state"><div class="empty-state-title">{{t "import.unified_empty_title"}}</div><p>{{t "import.unified_empty_body"}}</p></div>
+  {{end}}
+</section>
+{{end}}
+{{end}}
+{{end}}
