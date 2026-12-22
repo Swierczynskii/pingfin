@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"net/http"
 	"net/url"
 	"strings"
 	"testing"
@@ -117,6 +118,12 @@ func TestReviewImportPageLocaleHTMXAndDropzone(t *testing.T) {
 	}
 	if strings.Contains(body, `href="/import/bossa"`) || strings.Contains(body, `href="/import/xtb"`) {
 		t.Error("legacy import tabs should be removed")
+	}
+	for _, legacy := range []string{"/import/bossa", "/import/xtb"} {
+		rec := doRequest(env.handler, "GET", legacy, sameOriginHeaders, nil)
+		if rec.Code != http.StatusMovedPermanently || rec.Header().Get("Location") != "/import" {
+			t.Errorf("%s = status %d location %q, want redirect to /import", legacy, rec.Code, rec.Header().Get("Location"))
+		}
 	}
 	if !strings.Contains(body, `"code":"400","swap":true`) {
 		t.Error("HTMX config should swap 400 responses")
