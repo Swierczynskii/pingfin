@@ -158,6 +158,8 @@ func DefaultRegistry() *Registry {
 		}
 		reg.Register(imp)
 	}
+	reg.Register(BossaAdapter{})
+	reg.Register(XTBAdapter{})
 	return reg
 }
 
