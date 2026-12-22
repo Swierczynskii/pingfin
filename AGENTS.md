@@ -21,6 +21,15 @@ Work is tracked with `tk` tickets (stored in `.tickets/`, **not git-tracked**; s
    No merge commits. Squash/fixup noise commits during the rebase.
 5. **Clean up**: `git worktree remove .worktrees/<id> && git branch -d <id>`.
 
+### Epics
+
+When working on an epic (`type: epic`), use a dedicated epic branch instead of merging each granular child ticket directly into `main`:
+1. Create the epic branch from `main` once: `git branch epic/<epic-id> main`.
+2. Branch each granular child ticket worktree off the epic branch:
+   `git worktree add .worktrees/<child-id> -b <child-id> epic/<epic-id>`
+3. As each child ticket finishes, close it (`tk close <child-id>`), rebase onto `epic/<epic-id>`, fast-forward merge it into `epic/<epic-id>`, and remove the child worktree/branch. Do **not** bump the version on child merges.
+4. Once all child tickets in the epic are merged and `mise run check` passes on `epic/<epic-id>`, rebase `epic/<epic-id>` onto `main`, fast-forward merge into `main` (with user go-ahead), close the epic ticket, delete `epic/<epic-id>`, and bump SemVer once for the whole epic (see **Versioning**).
+
 ## Rules
 - Comments in code are forbidden (keep only mandatory compiler/tool directives such as `//go:build`, `//go:embed`, `sqlc` `-- name:` annotations, PEP 723 script headers, shebangs, strictly required `//nolint`, and vendored third-party license headers).
 - Keep production source files at or under **500 LOC** (excluding generated `internal/db/sqlcdb/` files if unavoidable). Split growing files thematically before crossing 500 LOC.
@@ -38,7 +47,9 @@ PingFin follows [Semantic Versioning](https://semver.org/) starting at `0.1.0`, 
 - **Minor (`X.Y+1.0`)**: new features and backwards-compatible enhancements.
 - **Major (`X+1.0.0`)**: major releases or breaking changes.
 
-**Per-task bump rule:** Feature/fix branches do **not** bump the version on their own (to avoid conflicts across parallel worktrees). **Only the agent merging a ticket into `main`** decides the appropriate bump level (`patch`, `minor`, or `major`) based on the merged changes and bumps the version on `main`.
+**Per-task & epic bump rule:** Feature/fix branches do **not** bump the version on their own (to avoid conflicts across parallel worktrees). **Only the agent merging into `main`** decides the appropriate bump level (`patch`, `minor`, or `major`) and bumps the version on `main`:
+- For standalone tickets merged directly to `main`: bump `patch`, `minor`, or `major` based on the change.
+- For epics: do **not** bump when merging granular child tickets into `epic/<epic-id>`; bump **minor (`X.Y+1.0`, `mise run bump -- minor`)** once when the completed epic branch is merged into `main` (or `major` if the epic introduces breaking changes).
 
 The single source of truth for the version is `var version` in `cmd/pingfin/main.go`. There is deliberately no separate `VERSION` file: release builds inject it with `-ldflags "-X main.version=<version>"` (extracted from `main.go` by the `build`/`build-*` mise tasks), so `pingfin --version` always matches. When merging a ticket to `main`:
 1. `mise run bump -- patch|minor|major` (add `--dry-run` before or after the part to preview, e.g. `mise run bump -- --dry-run patch`; edits `cmd/pingfin/main.go`).

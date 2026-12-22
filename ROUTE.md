@@ -35,7 +35,7 @@ Package-local shared files to reuse within their domains:
   - `schema.sql` — declarative SQLite STRICT schema (embedded via `//go:embed`)
   - `schema.go` — `ApplySchema`, `ApplySchemaWithOptions`, `SchemaUserVersion`
   - `schema_sql.go` — SQL statement splitter and idempotent DDL helpers
-  - `schema_migrations.go` — targeted migrations (`etl_runs` CPI check) and `BackupVacuumInto`
+  - `schema_migrations.go` — targeted migrations (`etl_runs` CPI check, `transactions.source` v6 slug check with scoped FK checks and safe FK/handle restoration) and `BackupVacuumInto` (defaults beside the SQLite DB file)
 - Connection pool & lifecycle:
   - `manager.go` — `DBManager` (separate writer/reader WAL pools, `OpenInitialized`, `WithReadQueries`, `WithWriteTx`, write generation counter `NotifyWrite`)
 - Generated `sqlc` layer (configured in `sqlc.yaml`, verified by `sqlc diff`):
@@ -74,9 +74,9 @@ Package-local shared files to reuse within their domains:
 
 ### Broker Imports (`internal/imports/`)
 - `common.go` — shared dedup, hashing, currency, and transaction insertion
-- Universal extractors: `extract_encoding.go` (UTF-8/UTF-8 BOM/Windows-1250/ISO-8859-2 decoding), `extract_csv.go` (`ExtractCSV`/delimiter detection), `extract_xlsx.go` (`ExtractXLSX`/`ExtractFile`)
+- Universal extractors: `extract_encoding.go` (UTF-8/UTF-8 BOM/UTF-16/Windows-1250/ISO-8859-2 decoding), `extract_csv.go` (`ExtractCSV`/delimiter detection/row-number tracking/limits), `extract_xlsx.go` (`ExtractXLSX`/`ExtractFile`/zip & bounds limits)
 - Canonical pipeline: `engine_types.go`, `engine_resolve.go` (account/instrument resolution + `yfinance_symbol`/`stooq_symbol` inference), `engine_commit.go` (`PreviewCanonicalRows`, `CommitCanonicalRows`)
-- Declarative profiles: `profile_schema.go`, `profile_parse.go`, `profile_row.go`, `profile_eval.go` (`DeclarativeImporter`), `profiles/` embedded JSON (`mbank_trades.json`, `mbank_cash.json`)
+- Declarative profiles: `profile_schema.go`, `profile_parse.go`, `profile_decimal.go`, `profile_row.go`, `profile_eval.go` (`DeclarativeImporter`), `profiles/` embedded JSON (`mbank_trades.json`, `mbank_cash.json`)
 - Registry & adapters: `registry.go` (`Importer`, `Registry`, `DefaultRegistry`, `SniffFile`, `BestMatch`, `PreviewFiles`, `CommitFiles`), `adapter_bossa.go`, `adapter_xtb.go`
 - Generic CSV mapper & custom presets: `generic_csv.go` (`GenericCSVMapping`, `BuildGenericCSVProfile`, `LoadCustomProfiles`, `SaveCustomProfile`, `DeleteCustomProfile`, `RegistryWithCustomProfiles`)
 - BOSSA CSV: `bossa_types.go`, `bossa_classify.go`, `bossa_csv.go`, `bossa_resolve.go`, `bossa_import.go`
