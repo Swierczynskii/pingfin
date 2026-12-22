@@ -12,7 +12,10 @@ import (
 	"pingfin/internal/sqlutil"
 )
 
-const etlRunsMigrationTable = "_etl_runs_cpi_migration"
+const (
+	etlRunsMigrationTable      = "_etl_runs_cpi_migration"
+	transactionsMigrationTable = "_transactions_source_migration"
+)
 
 func tableDDL(ctx context.Context, exec interface {
 	QueryRowContext(context.Context, string, ...any) *sql.Row
@@ -145,6 +148,125 @@ func migrateEtlRunsCPICheck(ctx context.Context, handle *sql.DB, schemaText stri
 	}
 	if err := tx.Commit(); err != nil {
 		return nil, fmt.Errorf("commit etl_runs migration: %w", err)
+	}
+	committed = true
+	stmts := []string{tempCreate, insertSQL, dropSQL, renameSQL}
+	return append(stmts, existingObjects...), nil
+}
+
+func migrateTransactionsSourceCheck(ctx context.Context, handle *sql.DB, schemaText string) ([]string, error) {
+	target := targetTransactionsCreateSQL(schemaText)
+	if target == "" {
+		return nil, nil
+	}
+	tempCreate := transactionsCreateRe.ReplaceAllString(target, fmt.Sprintf(`CREATE TABLE "%s" (`, transactionsMigrationTable))
+
+	conn, err := handle.Conn(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("acquire conn for transactions migration: %w", err)
+	}
+	defer func() { _ = conn.Close() }()
+
+	if _, err := conn.ExecContext(ctx, "PRAGMA foreign_keys = OFF"); err != nil {
+		return nil, fmt.Errorf("disable FKs for migration: %w", err)
+	}
+	defer func() { _, _ = conn.ExecContext(ctx, "PRAGMA foreign_keys = ON") }()
+
+	tx, err := conn.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, fmt.Errorf("begin transactions migration: %w", err)
+	}
+	committed := false
+	defer func() {
+		if !committed {
+			_ = tx.Rollback()
+		}
+	}()
+
+	ddl, err := tableDDL(ctx, tx, "transactions")
+	if err != nil {
+		return nil, fmt.Errorf("inspect transactions for migration: %w", err)
+	}
+	if ddl == "" || TransactionsHasFlexibleSourceCheck(ddl) {
+		return nil, nil
+	}
+
+	objRows, err := tx.QueryContext(ctx, `
+		SELECT sql FROM sqlite_master
+		WHERE type IN ('index', 'trigger') AND tbl_name = 'transactions' AND sql IS NOT NULL
+		ORDER BY CASE type WHEN 'index' THEN 0 ELSE 1 END, name`)
+	if err != nil {
+		return nil, fmt.Errorf("list transactions objects: %w", err)
+	}
+	var existingObjects []string
+	for objRows.Next() {
+		var s string
+		if err := objRows.Scan(&s); err == nil {
+			existingObjects = append(existingObjects, s)
+		}
+	}
+	_ = objRows.Close()
+
+	oldCols, err := tableColumns(ctx, tx, "transactions")
+	if err != nil {
+		return nil, err
+	}
+	if _, err := tx.ExecContext(ctx, fmt.Sprintf(`DROP TABLE IF EXISTS "%s"`, transactionsMigrationTable)); err != nil {
+		return nil, fmt.Errorf("drop temp transactions: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, tempCreate); err != nil {
+		return nil, fmt.Errorf("create temp transactions: %w", err)
+	}
+	newCols, err := tableColumns(ctx, tx, transactionsMigrationTable)
+	if err != nil {
+		return nil, err
+	}
+	newSet := map[string]bool{}
+	for _, c := range newCols {
+		newSet[c] = true
+	}
+	var shared []string
+	for _, c := range oldCols {
+		if newSet[c] {
+			shared = append(shared, c)
+		}
+	}
+	if len(shared) == 0 {
+		return nil, fmt.Errorf("cannot migrate transactions: no shared columns between existing and target table")
+	}
+	quoted := make([]string, len(shared))
+	for i, c := range shared {
+		quoted[i] = sqlutil.QuoteIdentifier(c)
+	}
+	cols := strings.Join(quoted, ", ")
+	insertSQL := fmt.Sprintf(`INSERT INTO "%s" (%s) SELECT %s FROM "transactions"`, transactionsMigrationTable, cols, cols)
+	dropSQL := `DROP TABLE "transactions"`
+	renameSQL := fmt.Sprintf(`ALTER TABLE "%s" RENAME TO "transactions"`, transactionsMigrationTable)
+	for _, s := range []string{insertSQL, dropSQL, renameSQL} {
+		if _, err := tx.ExecContext(ctx, s); err != nil {
+			return nil, fmt.Errorf("migrate transactions (%s): %w", s, err)
+		}
+	}
+	for _, s := range existingObjects {
+		if _, err := tx.ExecContext(ctx, s); err != nil {
+			return nil, fmt.Errorf("recreate transactions object after migration: %w", err)
+		}
+	}
+	fkRows, err := tx.QueryContext(ctx, "PRAGMA foreign_key_check")
+	if err != nil {
+		return nil, fmt.Errorf("foreign_key_check after migration: %w", err)
+	}
+	hasViolation := fkRows.Next()
+	var vTable, vRow, vParent, vFK string
+	if hasViolation {
+		_ = fkRows.Scan(&vTable, &vRow, &vParent, &vFK)
+	}
+	_ = fkRows.Close()
+	if hasViolation {
+		return nil, fmt.Errorf("foreign key violation after transactions migration: table=%s row=%s parent=%s fk=%s", vTable, vRow, vParent, vFK)
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, fmt.Errorf("commit transactions migration: %w", err)
 	}
 	committed = true
 	stmts := []string{tempCreate, insertSQL, dropSQL, renameSQL}

@@ -6,16 +6,26 @@ import (
 )
 
 var (
-	etlRunsCPICheckRe = regexp.MustCompile(`(?is)\bCHECK\s*\(\s*(?:"job_type"|job_type)\s+IN\s*\([^)]*'CPI'[^)]*\)\s*\)`)
-	etlRunsCreateRe   = regexp.MustCompile(`(?i)\bCREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?(?:"etl_runs"|etl_runs)\s*\(`)
-	createTableRe     = regexp.MustCompile(`(?i)\bCREATE\s+TABLE\s+`)
-	createUniqueIdxRe = regexp.MustCompile(`(?i)\bCREATE\s+UNIQUE\s+INDEX\s+`)
-	createIndexRe     = regexp.MustCompile(`(?i)\bCREATE\s+INDEX\s+`)
-	createObjectRe    = regexp.MustCompile(`(?i)\bCREATE\s+(?:TABLE|UNIQUE\s+INDEX|INDEX)\s+(?:IF\s+NOT\s+EXISTS\s+)?(?:"([^"]+)"|([A-Za-z0-9_]+))`)
+	etlRunsCPICheckRe         = regexp.MustCompile(`(?is)\bCHECK\s*\(\s*(?:"job_type"|job_type)\s+IN\s*\([^)]*'CPI'[^)]*\)\s*\)`)
+	etlRunsCreateRe           = regexp.MustCompile(`(?i)\bCREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?(?:"etl_runs"|etl_runs)\s*\(`)
+	transactionsSourceINRe    = regexp.MustCompile(`(?is)(?:"source"|source)\s+IN\s*\([^)]*\)`)
+	transactionsSourceUpperRe = regexp.MustCompile(`(?is)(?:"source"|source)\s*=\s*upper\s*\(\s*(?:"source"|source)\s*\)`)
+	transactionsCreateRe      = regexp.MustCompile(`(?i)\bCREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?(?:"transactions"|transactions)\s*\(`)
+	createTableRe             = regexp.MustCompile(`(?i)\bCREATE\s+TABLE\s+`)
+	createUniqueIdxRe         = regexp.MustCompile(`(?i)\bCREATE\s+UNIQUE\s+INDEX\s+`)
+	createIndexRe             = regexp.MustCompile(`(?i)\bCREATE\s+INDEX\s+`)
+	createObjectRe            = regexp.MustCompile(`(?i)\bCREATE\s+(?:TABLE|UNIQUE\s+INDEX|INDEX)\s+(?:IF\s+NOT\s+EXISTS\s+)?(?:"([^"]+)"|([A-Za-z0-9_]+))`)
 )
 
 func EtlRunsHasCPICheck(ddl string) bool {
 	return etlRunsCPICheckRe.MatchString(ddl)
+}
+
+func TransactionsHasFlexibleSourceCheck(ddl string) bool {
+	if ddl == "" || transactionsSourceINRe.MatchString(ddl) {
+		return false
+	}
+	return transactionsSourceUpperRe.MatchString(ddl)
 }
 
 func splitSQLStatements(script string) []string {
@@ -146,6 +156,14 @@ func extractCreateTable(script, name string) string {
 func targetEtlRunsCreateSQL(schemaText string) string {
 	create := extractCreateTable(schemaText, "etl_runs")
 	if create == "" || !EtlRunsHasCPICheck(create) {
+		return ""
+	}
+	return create
+}
+
+func targetTransactionsCreateSQL(schemaText string) string {
+	create := extractCreateTable(schemaText, "transactions")
+	if create == "" || !TransactionsHasFlexibleSourceCheck(create) {
 		return ""
 	}
 	return create
