@@ -311,7 +311,6 @@ func (h *crudHandlers) handleBondsCRUD(w http.ResponseWriter, r *http.Request) {
 func RegisterCRUDRoutes(s *Server, mgr *db.DBManager) {
 	s.setDBManager(mgr)
 	ts := s.Templates()
-	const tabs = "templates/partials/crud_tabs.html"
 	pages := []struct {
 		name  string
 		files []string
@@ -322,8 +321,6 @@ func RegisterCRUDRoutes(s *Server, mgr *db.DBManager) {
 		{"crud_cash_balances", crudTemplateFiles},
 		{"crud_manual_prices", crudTemplateFiles},
 		{"crud_bonds_tx", crudTemplateFiles},
-		{"import_bossa", []string{"templates/imports/bossa.html", tabs, "templates/imports/partials/bossa_preview.html"}},
-		{"import_xtb", []string{"templates/imports/xtb.html", tabs, "templates/imports/partials/xtb_preview.html"}},
 	}
 	for _, page := range pages {
 		if err := ts.RegisterPage(page.name, page.files...); err != nil {

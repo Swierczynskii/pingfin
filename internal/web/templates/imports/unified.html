@@ -4,14 +4,6 @@
   <span class="page-meta">{{t "import.unified_subtitle"}}</span>
 </header>
 {{template "crud_tabs" .}}
-<div class="subtab-bar">
-  <nav class="subtab-switch" aria-label="{{t "import.unified_tabs_aria"}}">
-    <a class="subtab-switch-link" href="/import" aria-current="page">{{t "import.unified_tab"}}</a>
-    <a class="subtab-switch-link" href="/import/bossa">{{t "import.bossa_tab"}}</a>
-    <a class="subtab-switch-link" href="/import/xtb">{{t "import.xtb_tab"}}</a>
-  </nav>
-  <span class="section-note">{{t "import.unified_subtitle"}}</span>
-</div>
 <section class="crud-panel" aria-labelledby="unified-upload-heading">
   <div class="crud-panel-header">
     <h2 id="unified-upload-heading" class="crud-panel-title">{{t "import.unified_upload_title"}}</h2>
@@ -52,9 +44,6 @@
     {{range .profiles}}<span class="badge">{{.DisplayName}}</span> {{end}}
   </div>
   {{template "unified_presets" .}}
-  <div class="section-note import-banner-gap">
-    <a href="/import/bossa">{{t "import.unified_legacy_bossa"}}</a> &middot; <a href="/import/xtb">{{t "import.unified_legacy_xtb"}}</a>
-  </div>
 </section>
 <div id="unified-preview-region" aria-live="polite">
   {{template "unified_preview" .}}

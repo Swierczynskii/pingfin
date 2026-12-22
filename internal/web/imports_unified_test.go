@@ -179,7 +179,7 @@ func TestUnifiedImportPageRendersENAndPL(t *testing.T) {
 		t.Fatalf("GET /import PL status = %d body %.300s", rec.Code, rec.Body.String())
 	}
 	plBody := rec.Body.String()
-	if !strings.Contains(plBody, "Prześlij pliki") || !strings.Contains(plBody, "Import zbiorczy") {
+	if !strings.Contains(plBody, "Prześlij pliki") || !strings.Contains(plBody, "BOSSA CSV") {
 		t.Errorf("PL /import missing Polish content: %.500s", plBody)
 	}
 }

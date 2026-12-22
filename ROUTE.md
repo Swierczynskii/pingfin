@@ -102,7 +102,7 @@ Package-local shared files to reuse within their domains:
 - Investments: `investments_routes.go`, `investments_api.go`, `investments_views.go`, `investments_detail_views.go`, `investments_fundamentals.go`
 - Bonds: `bonds_routes.go`, `bonds_views.go`, `bonds_crud.go`, `bonds_mutations.go`, `bonds_series.go`
 - Manual CRUD: `crud_specs.go`, `crud_handlers.go`, `crud_views.go`, `crud_parsers.go`, `crud_pagination.go`
-- Imports UI: `imports_ui.go`, `imports_unified.go`, `imports_unified_view.go`, `imports_generic.go`, `imports_bossa.go`, `imports_xtb.go`
+- Imports UI: `imports_ui.go`, `imports_unified.go`, `imports_unified_view.go`, `imports_generic.go`
 - Settings, Ops & ETL: `settings.go`, `ops_routes.go`, `etl.go`, `etl_proc_unix.go`, `etl_proc_windows.go`
 
 ### HTTP Routes
@@ -115,11 +115,11 @@ Package-local shared files to reuse within their domains:
 | Investments | `GET /investments`, `GET /investments/performance.json`, `GET /investments/benchmarks.json`, `GET /investments/positions/{instrument_id}`, `GET /investments/positions/{instrument_id}/chart.json` | `investments_routes.go`, `investments_api.go` |
 | Bonds | `GET /bonds`, `GET /bonds/{lot_id}`, `GET /bonds/portfolio-series.json`, `GET /bonds/{lot_id}/series.json`, `POST /bonds/purchases`, `POST /bonds/purchases/{lot_id}/edit`, `POST /bonds/purchases/{lot_id}/delete`, `DELETE /bonds/purchases/{lot_id}`, `POST /bonds/redemptions`, `POST /bonds/purchases/{lot_id}/redemptions`, `POST /bonds/redemptions/{redemption_id}/delete`, `DELETE /bonds/redemptions/{redemption_id}`, `POST /bonds/cpi`, `POST /bonds/cpi/{year_month}/delete`, `DELETE /bonds/cpi/{year_month}` | `bonds_routes.go`, `bonds_mutations.go`, `bonds_series.go` |
 | Manual CRUD | For each `<section>` in `{accounts, instruments, transactions, cash-balances, manual-prices}`: `GET /<section>`, `GET /<section>/{item_id}/edit`, `POST /<section>`, `PUT\|POST /<section>/{item_id}`, `DELETE /<section>/{item_id}`, `POST /<section>/{item_id}/delete`; plus `GET /transactions/bonds` | `crud_specs.go`, `crud_handlers.go` |
-| Imports | `GET /import`, `POST /import/preview`, `POST /import/commit`, `POST /import/generic/preview`, `POST /import/generic/commit`, `POST /import/profiles`, `POST /import/profiles/{id}/delete`, `GET /import/bossa`, `POST /import/bossa/preview`, `POST /import/bossa/commit`, `GET /import/xtb`, `POST /import/xtb/preview`, `POST /import/xtb/commit` | `imports_ui.go`, `imports_unified.go`, `imports_unified_view.go`, `imports_generic.go`, `imports_bossa.go`, `imports_xtb.go` |
+| Imports | `GET /import`, `POST /import/preview`, `POST /import/commit`, `POST /import/generic/preview`, `POST /import/generic/commit`, `POST /import/profiles`, `POST /import/profiles/{id}/delete` | `imports_ui.go`, `imports_unified.go`, `imports_unified_view.go`, `imports_generic.go` |
 | Settings & Ops | `GET /settings`, `POST /settings/market-data`, `GET /ops`, `GET /ops/backup`, `GET /ops/export.json`, `GET /ops/export.zip`, `POST /ops/restore` | `ops_routes.go`, `settings.go` |
 
 ### Templates, Static Assets & Locales
-- `internal/web/templates/` — `base.html`, `index.html`, `crud_page.html`, `ops.html`, `settings.html`, `bonds/` (`index.html`, `detail.html`, `partials/`), `investments/` (`index.html`, `position_detail.html`, `partials/`), `imports/` (`unified.html`, `bossa.html`, `xtb.html`, `partials/`), `partials/` (shared banners, CRUD forms/tables, dashboard/rebalance/settings/ETL fragments)
+- `internal/web/templates/` — `base.html`, `index.html`, `crud_page.html`, `ops.html`, `settings.html`, `bonds/` (`index.html`, `detail.html`, `partials/`), `investments/` (`index.html`, `position_detail.html`, `partials/`), `imports/` (`unified.html`, `partials/`), `partials/` (shared banners, CRUD forms/tables, dashboard/rebalance/settings/ETL fragments)
 - `internal/web/static/` — `css/` (`tokens.css`, `app.css`, `dashboard.css`, `investments.css`, `bonds.css`), `js/` (`charts.js`, `crud.js`, `table-tools.js`), `img/` (`pingfin-mark.png`/`.webp`, `favicon.svg`, `favicon-16/32/48x48.png`, `favicon.ico`, `apple-touch-icon.png`), `fonts/` (IBM Plex Sans & Mono), `vendor/` (`htmx.min.js`, `lightweight-charts.standalone.production.js`)
 - `assets/` — `pingfin-logo.webp` (README wordmark, not embedded in the binary)
 - `internal/web/locales/` — `en.json`, `pl.json`, `locales.go`

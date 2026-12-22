@@ -107,8 +107,16 @@ func TestReviewImportPageLocaleHTMXAndDropzone(t *testing.T) {
 	env := newUnifiedWebEnv(t)
 	rec := doRequest(env.handler, "GET", "/import", sameOriginHeaders, nil)
 	body := rec.Body.String()
-	if strings.Contains(body, "import.bossa_tab") || strings.Contains(body, "import.xtb_tab") {
+	if strings.Contains(body, "import.") && (strings.Contains(body, "import.unified_tab") || strings.Contains(body, "import.bossa_tab")) {
 		t.Error("raw missing locale keys rendered in import nav")
+	}
+	importIdx := strings.Index(body, `href="/import"`)
+	txIdx := strings.Index(body, `href="/transactions"`)
+	if importIdx < 0 || txIdx < 0 || importIdx > txIdx {
+		t.Error("Import tab should be first in transactions tabs")
+	}
+	if strings.Contains(body, `href="/import/bossa"`) || strings.Contains(body, `href="/import/xtb"`) {
+		t.Error("legacy import tabs should be removed")
 	}
 	if !strings.Contains(body, `"code":"400","swap":true`) {
 		t.Error("HTMX config should swap 400 responses")
@@ -116,12 +124,7 @@ func TestReviewImportPageLocaleHTMXAndDropzone(t *testing.T) {
 	if !strings.Contains(body, `data-hint=`) || !strings.Contains(body, `list.getAttribute("data-hint")`) {
 		t.Error("dropzone should clear file list back to hint")
 	}
-	for _, path := range []string{"/import/bossa", "/import/xtb"} {
-		sub := doRequest(env.handler, "GET", path, sameOriginHeaders, nil)
-		if sub.Code != 200 || !strings.Contains(sub.Body.String(), `href="/import"`) {
-			t.Errorf("%s missing unified import subtab link", path)
-		}
-	}
+
 	env.lang = "pl"
 	file := unifiedTestFile{field: "files", filename: "bossa.csv", content: unifiedBossaCSV()}
 	commit := env.postFiles("/import/commit", []unifiedTestFile{file}, nil)
