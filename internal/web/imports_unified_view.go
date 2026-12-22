@@ -181,6 +181,16 @@ func (h *crudHandlers) unifiedContext(ctx context.Context, selectedProfile strin
 			reg = withCustom
 		}
 	}
+	var customProfiles []unifiedProfileOption
+	if h.mgr != nil {
+		if loaded, err := imports.LoadCustomProfiles(ctx, h.mgr.ReadQueries()); err == nil {
+			for _, profile := range loaded {
+				customProfiles = append(customProfiles, unifiedProfileOption{
+					ID: profile.ID, DisplayName: profile.Name, SourceSlug: profile.SourceSlug,
+				})
+			}
+		}
+	}
 	data := map[string]any{
 		"Title":               "PingFin — Import",
 		"ActiveNav":           "transactions",
@@ -188,12 +198,26 @@ func (h *crudHandlers) unifiedContext(ctx context.Context, selectedProfile strin
 		"use_htmx_tabs":       false,
 		"accounts":            accounts,
 		"profiles":            unifiedProfileOptions(reg),
+		"custom_profiles":     customProfiles,
 		"selected_profile_id": selectedProfile,
 		"selected_account_id": unifiedAccountIDString(accountID),
 		"tax_wrapper":         taxWrapper,
 		"files_payload":       filesPayload,
 		"preview":             preview,
 		"result":              result,
+		"generic_mapping": unifiedGenericMappingView{
+			DateLayout:      "auto",
+			DecimalLocale:   "auto",
+			DefaultCurrency: "PLN",
+		},
+		"generic_columns": []unifiedColumnOption{},
+		"tx_types": []string{
+			"BUY", "SELL", "DIVIDEND", "DIVIDEND_REVERSAL", "FEE", "TAX",
+			"DEPOSIT", "WITHDRAWAL", "FX_IN", "FX_OUT", "INTEREST", "ADJUSTMENT",
+		},
+	}
+	if preview != nil && len(preview.SampleHeaders) > 0 {
+		data["generic_columns"] = genericColumnOptions(preview.SampleHeaders)
 	}
 	setBanner(data, banner, "banner")
 	return data

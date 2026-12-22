@@ -1,0 +1,168 @@
+{{define "generic_mapper"}}
+<form method="post" action="/import/generic/preview" hx-post="/import/generic/preview" hx-target="#unified-preview-region" hx-swap="innerHTML" class="generic-mapper-form">
+  <input type="hidden" name="files_payload" value="{{.files_payload}}">
+  <input type="hidden" name="account_id" value="{{.selected_account_id}}">
+  <input type="hidden" name="tax_wrapper" value="{{.tax_wrapper}}">
+  <input type="hidden" name="preset_id" value="{{.generic_mapping.PresetID}}">
+  <div class="crud-panel-header">
+    <h3 class="crud-panel-title">{{t "import.generic_title"}}</h3>
+    <span class="section-note">{{t "import.generic_intro"}}</span>
+  </div>
+  <div class="section-note">{{t "import.generic_required_section"}}</div>
+  <div class="form-grid">
+    <div class="form-field">
+      <label class="form-label" for="generic-date-col">{{t "import.generic_date_col"}}</label>
+      <select id="generic-date-col" name="date_col" required>
+        <option value="">{{t "import.generic_select_column"}}</option>
+        {{range .generic_columns}}<option value="{{.Value}}"{{if eq .Value $.generic_mapping.DateCol}} selected{{end}}>{{.Label}}</option>{{end}}
+      </select>
+    </div>
+    <div class="form-field">
+      <label class="form-label" for="generic-date-layout">{{t "import.generic_date_layout"}}</label>
+      <select id="generic-date-layout" name="date_layout">
+        <option value="auto"{{if eq "auto" .generic_mapping.DateLayout}} selected{{end}}>{{t "import.generic_date_auto"}}</option>
+        <option value="YYYY-MM-DD"{{if eq "YYYY-MM-DD" .generic_mapping.DateLayout}} selected{{end}}>YYYY-MM-DD</option>
+        <option value="DD.MM.YYYY"{{if eq "DD.MM.YYYY" .generic_mapping.DateLayout}} selected{{end}}>DD.MM.YYYY</option>
+        <option value="DD.MM.YYYY HH:MM"{{if eq "DD.MM.YYYY HH:MM" .generic_mapping.DateLayout}} selected{{end}}>DD.MM.YYYY HH:MM</option>
+        <option value="MM/DD/YYYY"{{if eq "MM/DD/YYYY" .generic_mapping.DateLayout}} selected{{end}}>MM/DD/YYYY</option>
+      </select>
+    </div>
+    <div class="form-field">
+      <label class="form-label" for="generic-decimal-locale">{{t "import.generic_decimal_locale"}}</label>
+      <select id="generic-decimal-locale" name="decimal_locale">
+        <option value="auto"{{if eq "auto" .generic_mapping.DecimalLocale}} selected{{end}}>{{t "import.generic_decimal_auto"}}</option>
+        <option value="pl"{{if eq "pl" .generic_mapping.DecimalLocale}} selected{{end}}>{{t "import.generic_decimal_pl"}}</option>
+        <option value="en"{{if eq "en" .generic_mapping.DecimalLocale}} selected{{end}}>{{t "import.generic_decimal_en"}}</option>
+      </select>
+    </div>
+  </div>
+  <div class="section-note import-banner-gap">{{t "import.generic_optional_section"}}</div>
+  <div class="form-grid">
+    <div class="form-field">
+      <label class="form-label" for="generic-action-col">{{t "import.generic_action_col"}}</label>
+      <select id="generic-action-col" name="action_col">
+        <option value="">{{t "import.generic_select_column"}}</option>
+        {{range .generic_columns}}<option value="{{.Value}}"{{if eq .Value $.generic_mapping.ActionCol}} selected{{end}}>{{.Label}}</option>{{end}}
+      </select>
+    </div>
+    <div class="form-field">
+      <label class="form-label" for="generic-default-tx-type">{{t "import.generic_default_tx_type"}}</label>
+      <select id="generic-default-tx-type" name="default_tx_type">
+        <option value="">{{t "import.generic_default_tx_none"}}</option>
+        {{$tx := .generic_mapping.DefaultTxType}}
+        {{range .tx_types}}<option value="{{.}}"{{if eq . $tx}} selected{{end}}>{{.}}</option>{{end}}
+      </select>
+    </div>
+    <div class="form-field">
+      <label class="form-label" for="generic-ticker-col">{{t "import.generic_ticker_col"}}</label>
+      <select id="generic-ticker-col" name="ticker_col">
+        <option value="">{{t "import.generic_select_column"}}</option>
+        {{range .generic_columns}}<option value="{{.Value}}"{{if eq .Value $.generic_mapping.TickerCol}} selected{{end}}>{{.Label}}</option>{{end}}
+      </select>
+    </div>
+    <div class="form-field">
+      <label class="form-label" for="generic-isin-col">{{t "import.generic_isin_col"}}</label>
+      <select id="generic-isin-col" name="isin_col">
+        <option value="">{{t "import.generic_select_column"}}</option>
+        {{range .generic_columns}}<option value="{{.Value}}"{{if eq .Value $.generic_mapping.ISINCol}} selected{{end}}>{{.Label}}</option>{{end}}
+      </select>
+    </div>
+    <div class="form-field">
+      <label class="form-label" for="generic-name-col">{{t "import.generic_name_col"}}</label>
+      <select id="generic-name-col" name="name_col">
+        <option value="">{{t "import.generic_select_column"}}</option>
+        {{range .generic_columns}}<option value="{{.Value}}"{{if eq .Value $.generic_mapping.NameCol}} selected{{end}}>{{.Label}}</option>{{end}}
+      </select>
+    </div>
+    <div class="form-field">
+      <label class="form-label" for="generic-quantity-col">{{t "import.generic_quantity_col"}}</label>
+      <select id="generic-quantity-col" name="quantity_col">
+        <option value="">{{t "import.generic_select_column"}}</option>
+        {{range .generic_columns}}<option value="{{.Value}}"{{if eq .Value $.generic_mapping.QuantityCol}} selected{{end}}>{{.Label}}</option>{{end}}
+      </select>
+    </div>
+    <div class="form-field">
+      <label class="form-label" for="generic-unit-price-col">{{t "import.generic_unit_price_col"}}</label>
+      <select id="generic-unit-price-col" name="unit_price_col">
+        <option value="">{{t "import.generic_select_column"}}</option>
+        {{range .generic_columns}}<option value="{{.Value}}"{{if eq .Value $.generic_mapping.UnitPriceCol}} selected{{end}}>{{.Label}}</option>{{end}}
+      </select>
+    </div>
+    <div class="form-field">
+      <label class="form-label" for="generic-gross-amount-col">{{t "import.generic_gross_amount_col"}}</label>
+      <select id="generic-gross-amount-col" name="gross_amount_col">
+        <option value="">{{t "import.generic_select_column"}}</option>
+        {{range .generic_columns}}<option value="{{.Value}}"{{if eq .Value $.generic_mapping.GrossAmountCol}} selected{{end}}>{{.Label}}</option>{{end}}
+      </select>
+    </div>
+    <div class="form-field">
+      <label class="form-label" for="generic-fee-col">{{t "import.generic_fee_col"}}</label>
+      <select id="generic-fee-col" name="fee_col">
+        <option value="">{{t "import.generic_select_column"}}</option>
+        {{range .generic_columns}}<option value="{{.Value}}"{{if eq .Value $.generic_mapping.FeeCol}} selected{{end}}>{{.Label}}</option>{{end}}
+      </select>
+    </div>
+    <div class="form-field">
+      <label class="form-label" for="generic-tax-col">{{t "import.generic_tax_col"}}</label>
+      <select id="generic-tax-col" name="tax_col">
+        <option value="">{{t "import.generic_select_column"}}</option>
+        {{range .generic_columns}}<option value="{{.Value}}"{{if eq .Value $.generic_mapping.TaxCol}} selected{{end}}>{{.Label}}</option>{{end}}
+      </select>
+    </div>
+    <div class="form-field">
+      <label class="form-label" for="generic-net-amount-col">{{t "import.generic_net_amount_col"}}</label>
+      <select id="generic-net-amount-col" name="net_amount_col">
+        <option value="">{{t "import.generic_select_column"}}</option>
+        {{range .generic_columns}}<option value="{{.Value}}"{{if eq .Value $.generic_mapping.NetAmountCol}} selected{{end}}>{{.Label}}</option>{{end}}
+      </select>
+    </div>
+    <div class="form-field">
+      <label class="form-label" for="generic-currency-col">{{t "import.generic_currency_col"}}</label>
+      <select id="generic-currency-col" name="currency_col">
+        <option value="">{{t "import.generic_select_column"}}</option>
+        {{range .generic_columns}}<option value="{{.Value}}"{{if eq .Value $.generic_mapping.CurrencyCol}} selected{{end}}>{{.Label}}</option>{{end}}
+      </select>
+    </div>
+    <div class="form-field">
+      <label class="form-label" for="generic-notes-col">{{t "import.generic_notes_col"}}</label>
+      <select id="generic-notes-col" name="notes_col">
+        <option value="">{{t "import.generic_select_column"}}</option>
+        {{range .generic_columns}}<option value="{{.Value}}"{{if eq .Value $.generic_mapping.NotesCol}} selected{{end}}>{{.Label}}</option>{{end}}
+      </select>
+    </div>
+    <div class="form-field">
+      <label class="form-label" for="generic-external-id-col">{{t "import.generic_external_id_col"}}</label>
+      <select id="generic-external-id-col" name="external_id_col">
+        <option value="">{{t "import.generic_select_column"}}</option>
+        {{range .generic_columns}}<option value="{{.Value}}"{{if eq .Value $.generic_mapping.ExternalIDCol}} selected{{end}}>{{.Label}}</option>{{end}}
+      </select>
+    </div>
+    <div class="form-field">
+      <label class="form-label" for="generic-default-currency">{{t "import.generic_default_currency"}}</label>
+      <input id="generic-default-currency" type="text" name="default_currency" value="{{.generic_mapping.DefaultCurrency}}" maxlength="3">
+    </div>
+  </div>
+  <div class="section-note import-banner-gap">{{t "import.generic_preset_section"}}</div>
+  <div class="form-grid">
+    <label class="form-checkbox" for="generic-save-preset">
+      <input id="generic-save-preset" type="checkbox" name="save_preset" value="1"{{if .generic_mapping.SavePreset}} checked{{end}}>
+      <span>{{t "import.generic_save_preset"}}</span>
+    </label>
+    <div class="form-field">
+      <label class="form-label" for="generic-preset-name">{{t "import.generic_preset_name"}}</label>
+      <input id="generic-preset-name" type="text" name="preset_name" value="{{.generic_mapping.PresetName}}">
+    </div>
+    <div class="form-field">
+      <label class="form-label" for="generic-broker-name">{{t "import.generic_broker_name"}}</label>
+      <input id="generic-broker-name" type="text" name="broker_name" value="{{.generic_mapping.BrokerName}}">
+    </div>
+    <div class="form-field">
+      <label class="form-label" for="generic-source-slug">{{t "import.generic_source_slug"}}</label>
+      <input id="generic-source-slug" type="text" name="source_slug" value="{{.generic_mapping.SourceSlug}}">
+    </div>
+  </div>
+  <div class="form-actions">
+    <button type="submit" class="btn btn-primary">{{t "import.generic_btn_preview"}}</button>
+  </div>
+</form>
+{{end}}

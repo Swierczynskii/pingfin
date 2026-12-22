@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strconv"
 	"strings"
 
 	"pingfin/internal/db"
@@ -152,12 +153,25 @@ func genericDateLayouts(layout string) ([]string, error) {
 	return nil, fmt.Errorf("unsupported date layout %q", layout)
 }
 
+func genericRequiredHeaderName(col string) string {
+	col = strings.TrimSpace(col)
+	if col == "" || strings.HasPrefix(col, "@") {
+		return ""
+	}
+	if hash := strings.LastIndex(col, "#"); hash > 0 {
+		if _, err := strconv.Atoi(col[hash+1:]); err == nil {
+			col = strings.TrimSpace(col[:hash])
+		}
+	}
+	return col
+}
+
 func genericRequiredHeaders(m GenericCSVMapping) []string {
 	if len(m.RequiredHeaders) > 0 {
 		out := make([]string, 0, len(m.RequiredHeaders))
 		seen := map[string]bool{}
 		for _, h := range m.RequiredHeaders {
-			h = strings.TrimSpace(h)
+			h = genericRequiredHeaderName(h)
 			if h == "" || seen[strings.ToLower(h)] {
 				continue
 			}
@@ -175,7 +189,7 @@ func genericRequiredHeaders(m GenericCSVMapping) []string {
 		m.QuantityCol, m.UnitPriceCol, m.GrossAmountCol, m.FeeCol,
 		m.TaxCol, m.NetAmountCol, m.CurrencyCol, m.NotesCol, m.ExternalIDCol,
 	} {
-		col = strings.TrimSpace(col)
+		col = genericRequiredHeaderName(col)
 		if col == "" || seen[strings.ToLower(col)] {
 			continue
 		}

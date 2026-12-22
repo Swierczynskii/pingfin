@@ -312,6 +312,23 @@ func (h *crudHandlers) handleUnifiedPreview(w http.ResponseWriter, r *http.Reque
 		h.renderUnifiedError(w, r, http.StatusBadRequest, "Import preview failed", err)
 		return
 	}
+	if input.ProfileID == "generic_csv" {
+		var target *imports.ExtractedFile
+		for i := range input.Files {
+			if input.Files[i].Format == imports.FileFormatCSV {
+				target = &input.Files[i]
+				break
+			}
+		}
+		if target == nil {
+			h.renderUnifiedError(w, r, http.StatusBadRequest, "Import preview failed", importErr("Generic CSV mapping requires a CSV file."))
+			return
+		}
+		view := unifiedUnrecognizedView(*target)
+		data := h.unifiedContext(ctx, "generic_csv", input.AccountID, input.TaxWrapper, input.FilesPayload, view, nil, nil)
+		h.s.RenderPageOrPartial(w, r, "import_unified", "import_unified_preview", data, http.StatusOK)
+		return
+	}
 	reg, err := imports.RegistryWithCustomProfiles(ctx, h.mgr.ReadQueries())
 	if err != nil {
 		h.renderUnifiedError(w, r, http.StatusInternalServerError, "Import preview failed", err)
@@ -406,6 +423,10 @@ func (h *crudHandlers) handleUnifiedCommit(w http.ResponseWriter, r *http.Reques
 	input, err := parseUnifiedInput(w, r)
 	if err != nil {
 		h.renderUnifiedError(w, r, http.StatusBadRequest, "Import commit failed", err)
+		return
+	}
+	if input.ProfileID == "generic_csv" {
+		h.renderUnifiedError(w, r, http.StatusBadRequest, "Import commit failed", importErr("Submit the Generic CSV column mapping to commit."))
 		return
 	}
 	reg, err := imports.RegistryWithCustomProfiles(ctx, h.mgr.ReadQueries())

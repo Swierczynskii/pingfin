@@ -126,6 +126,7 @@ func (ts *Templates) registerUnifiedImportTemplates() error {
 		"templates/imports/unified.html",
 		"templates/partials/crud_tabs.html",
 		"templates/imports/partials/unified_preview.html",
+		"templates/imports/partials/generic_mapper.html",
 	}
 	if err := ts.RegisterPage("import_unified", pageFiles...); err != nil {
 		return err
@@ -134,12 +135,16 @@ func (ts *Templates) registerUnifiedImportTemplates() error {
 	if err != nil {
 		return err
 	}
+	mapperSrc, err := readTemplateFile(templatesFS, "templates/imports/partials/generic_mapper.html")
+	if err != nil {
+		return err
+	}
 	for _, lang := range templateLangs {
 		lang := lang
 		ts.pages[templateKey(lang, "import_unified_preview")] = &templateEntry{
 			root: "unified_preview",
 			load: func() (*template.Template, error) {
-				set, err := ts.pageSet(lang, []string{partialSrc})
+				set, err := ts.pageSet(lang, []string{partialSrc, mapperSrc})
 				if err != nil {
 					return nil, fmt.Errorf("register partial %q (%s): %w", "import_unified_preview", lang, err)
 				}

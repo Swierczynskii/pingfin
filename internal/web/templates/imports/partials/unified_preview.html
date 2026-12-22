@@ -78,6 +78,7 @@
     </tbody>
   </table></div>
   {{end}}
+  {{template "generic_mapper" .}}
 </section>
 {{else}}
 <section class="crud-panel" aria-labelledby="unified-preview-heading">
@@ -90,6 +91,7 @@
       <div class="section-note mono">{{.preview.SourceSlug}}</div>
     </div>
     <div>
+      {{if not .generic_mapping.Active}}
       <form method="post" action="/import/preview" hx-post="/import/preview" hx-target="#unified-preview-region" hx-swap="innerHTML">
         <input type="hidden" name="files_payload" value="{{.files_payload}}">
         <input type="hidden" name="account_id" value="{{.selected_account_id}}">
@@ -97,10 +99,44 @@
         <label class="form-label" for="unified-profile-override">{{t "import.unified_profile_select_label"}}</label>
         <select id="unified-profile-override" name="profile_id">
           <option value="">{{t "import.unified_profile_auto"}}</option>
+          <option value="generic_csv"{{if eq "generic_csv" .selected_profile_id}} selected{{end}}>{{t "import.generic_csv"}}</option>
           {{range .profiles}}<option value="{{.ID}}"{{if eq .ID $.selected_profile_id}} selected{{end}}>{{.DisplayName}}</option>{{end}}
         </select>
         <button type="submit" class="btn">{{t "import.unified_btn_repreview"}}</button>
       </form>
+      {{end}}
+      {{if .generic_mapping.Active}}
+      <form method="post" action="/import/generic/commit" hx-post="/import/generic/commit" hx-target="#unified-preview-region" hx-swap="innerHTML">
+        <input type="hidden" name="files_payload" value="{{.files_payload}}">
+        <input type="hidden" name="account_id" value="{{.selected_account_id}}">
+        <input type="hidden" name="tax_wrapper" value="{{.tax_wrapper}}">
+        <input type="hidden" name="preset_id" value="{{.generic_mapping.PresetID}}">
+        <input type="hidden" name="preset_name" value="{{.generic_mapping.PresetName}}">
+        <input type="hidden" name="broker_name" value="{{.generic_mapping.BrokerName}}">
+        <input type="hidden" name="source_slug" value="{{.generic_mapping.SourceSlug}}">
+        <input type="hidden" name="date_col" value="{{.generic_mapping.DateCol}}">
+        <input type="hidden" name="date_layout" value="{{.generic_mapping.DateLayout}}">
+        <input type="hidden" name="decimal_locale" value="{{.generic_mapping.DecimalLocale}}">
+        <input type="hidden" name="action_col" value="{{.generic_mapping.ActionCol}}">
+        <input type="hidden" name="default_tx_type" value="{{.generic_mapping.DefaultTxType}}">
+        <input type="hidden" name="ticker_col" value="{{.generic_mapping.TickerCol}}">
+        <input type="hidden" name="isin_col" value="{{.generic_mapping.ISINCol}}">
+        <input type="hidden" name="name_col" value="{{.generic_mapping.NameCol}}">
+        <input type="hidden" name="quantity_col" value="{{.generic_mapping.QuantityCol}}">
+        <input type="hidden" name="unit_price_col" value="{{.generic_mapping.UnitPriceCol}}">
+        <input type="hidden" name="gross_amount_col" value="{{.generic_mapping.GrossAmountCol}}">
+        <input type="hidden" name="fee_col" value="{{.generic_mapping.FeeCol}}">
+        <input type="hidden" name="tax_col" value="{{.generic_mapping.TaxCol}}">
+        <input type="hidden" name="net_amount_col" value="{{.generic_mapping.NetAmountCol}}">
+        <input type="hidden" name="currency_col" value="{{.generic_mapping.CurrencyCol}}">
+        <input type="hidden" name="default_currency" value="{{.generic_mapping.DefaultCurrency}}">
+        <input type="hidden" name="notes_col" value="{{.generic_mapping.NotesCol}}">
+        <input type="hidden" name="external_id_col" value="{{.generic_mapping.ExternalIDCol}}">
+        <button type="submit" class="btn btn-primary"{{if eq .preview.New 0}} disabled{{end}}>
+          {{if eq .preview.New 1}}{{t "import.btn_commit_singular" "count" .preview.New}}{{else}}{{t "import.btn_commit_plural" "count" .preview.New}}{{end}}
+        </button>
+      </form>
+      {{else}}
       <form method="post" action="/import/commit" hx-post="/import/commit" hx-target="#unified-preview-region" hx-swap="innerHTML">
         <input type="hidden" name="files_payload" value="{{.files_payload}}">
         <input type="hidden" name="profile_id" value="{{.selected_profile_id}}">
@@ -110,6 +146,7 @@
           {{if eq .preview.New 1}}{{t "import.btn_commit_singular" "count" .preview.New}}{{else}}{{t "import.btn_commit_plural" "count" .preview.New}}{{end}}
         </button>
       </form>
+      {{end}}
     </div>
   </div>
   <div class="import-stats-strip">

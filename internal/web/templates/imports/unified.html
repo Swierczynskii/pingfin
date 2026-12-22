@@ -51,6 +51,17 @@
   <div class="import-profile-list">
     {{range .profiles}}<span class="badge">{{.DisplayName}}</span> {{end}}
   </div>
+  {{if .custom_profiles}}
+  <div class="section-note import-banner-gap">{{t "import.generic_saved_presets"}}</div>
+  <div class="import-profile-list">
+    {{range .custom_profiles}}
+    <span class="badge">{{.DisplayName}} <span class="mono">{{.SourceSlug}}</span></span>
+    <form method="post" action="/import/profiles/{{.ID}}/delete">
+      <button type="submit" class="btn">{{t "import.generic_delete_preset"}}</button>
+    </form>
+    {{end}}
+  </div>
+  {{end}}
   <div class="section-note import-banner-gap">
     <a href="/import/bossa">{{t "import.unified_legacy_bossa"}}</a> &middot; <a href="/import/xtb">{{t "import.unified_legacy_xtb"}}</a>
   </div>
