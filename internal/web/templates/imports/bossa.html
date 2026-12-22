@@ -6,6 +6,7 @@
 {{template "crud_tabs" .}}
 <div class="subtab-bar">
   <nav class="subtab-switch" aria-label="{{t "import.bossa_tabs_aria"}}">
+    <a class="subtab-switch-link" href="/import">{{t "import.unified_tab"}}</a>
     <a class="subtab-switch-link" href="/import/bossa"{{if eq .active_tab "bossa"}} aria-current="page"{{end}}>BOSSA (CSV)</a>
     <a class="subtab-switch-link" href="/import/xtb"{{if eq .active_tab "xtb"}} aria-current="page"{{end}}>XTB (.xlsx)</a>
   </nav>

@@ -10,10 +10,7 @@ import (
 )
 
 func xtbProposedAccountName(accountNumber, taxWrapper string) string {
-	if taxWrapper != "STANDARD" {
-		return fmt.Sprintf("XTB %s %s", taxWrapper, accountNumber)
-	}
-	return fmt.Sprintf("XTB %s", accountNumber)
+	return "XTB"
 }
 
 func xtbFindExistingAccount(ctx context.Context, exec sqlutil.Executor, accountNumber string) (int64, string, bool, error) {
@@ -27,6 +24,7 @@ func xtbFindExistingAccount(ctx context.Context, exec sqlutil.Executor, accountN
 		      name = ?
 		      OR name = ?
 		      OR name = ?
+		      OR name = 'XTB'
 		      OR instr(notes, ?) > 0
 		  )
 		ORDER BY id ASC

@@ -116,6 +116,12 @@ func TestReviewImportPageLocaleHTMXAndDropzone(t *testing.T) {
 	if !strings.Contains(body, `data-hint=`) || !strings.Contains(body, `list.getAttribute("data-hint")`) {
 		t.Error("dropzone should clear file list back to hint")
 	}
+	for _, path := range []string{"/import/bossa", "/import/xtb"} {
+		sub := doRequest(env.handler, "GET", path, sameOriginHeaders, nil)
+		if sub.Code != 200 || !strings.Contains(sub.Body.String(), `href="/import"`) {
+			t.Errorf("%s missing unified import subtab link", path)
+		}
+	}
 	env.lang = "pl"
 	file := unifiedTestFile{field: "files", filename: "bossa.csv", content: unifiedBossaCSV()}
 	commit := env.postFiles("/import/commit", []unifiedTestFile{file}, nil)

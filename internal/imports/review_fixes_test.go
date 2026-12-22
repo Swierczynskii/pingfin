@@ -328,8 +328,8 @@ func TestReviewXTBAdapterOverridesMultiFileAndSymbols(t *testing.T) {
 	if len(preview.InstrumentsToCreate) != 2 {
 		t.Errorf("instruments to create = %v, want 2 distinct MICs", preview.InstrumentsToCreate)
 	}
-	if len(preview.AccountsToCreate) != 1 || !strings.Contains(preview.AccountsToCreate[0], "IKE") {
-		t.Errorf("accounts to create = %v", preview.AccountsToCreate)
+	if len(preview.AccountsToCreate) != 1 || preview.AccountsToCreate[0] != "XTB" {
+		t.Errorf("accounts to create = %v, want [XTB]", preview.AccountsToCreate)
 	}
 	result, err := adapter.Commit(ctx, mgr, []ExtractedFile{file, file}, CommitOptions{TaxWrapper: "IKE"})
 	if err != nil {
