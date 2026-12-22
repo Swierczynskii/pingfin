@@ -1,0 +1,49 @@
+{
+  "id": "mbank_cash",
+  "name": "mBank (eMakler / mInwestor) — Historia finansowa",
+  "source_slug": "MBANK",
+  "broker_name": "BM mBanku",
+  "default_account_name": "mBank eMakler",
+  "default_currency": "PLN",
+  "format": "csv",
+  "detect": {
+    "required_headers": [
+      "Data operacji|Data księgowania|Data",
+      "Opis operacji|Typ operacji|Opis|Tytuł operacji",
+      "Kwota operacji|Kwota|Wartość",
+      "Waluta"
+    ],
+    "optional_headers": ["Podatek", "Papier|Instrument|Walor"]
+  },
+  "columns": {
+    "trade_date": ["Data operacji", "Data księgowania", "Data"],
+    "action": ["Opis operacji", "Typ operacji", "Opis", "Tytuł operacji"],
+    "gross_amount": ["Kwota operacji", "Kwota", "Wartość"],
+    "currency": ["Waluta"],
+    "tax": ["Podatek", "Podatek pobrany"],
+    "ticker": ["Papier", "Instrument", "Walor"],
+    "instrument_name": ["Papier", "Instrument", "Walor"],
+    "notes": ["Szczegóły", "Tytuł", "Komentarz", "Opis operacji"]
+  },
+  "date_layouts": ["02.01.2006 15:04:05", "02.01.2006 15:04", "02.01.2006", "2006-01-02 15:04:05", "2006-01-02"],
+  "decimal_locale": "pl",
+  "action_map": {
+    "dywidenda": "DIVIDEND",
+    "wypłata dywidendy": "DIVIDEND",
+    "podatek od dywidendy": "TAX",
+    "podatek": "TAX",
+    "zryczałtowany podatek": "TAX",
+    "opłata": "FEE",
+    "prowizja": "FEE",
+    "przechowywanie": "FEE",
+    "wpłata": "DEPOSIT",
+    "przelew przychodzący": "DEPOSIT",
+    "zasilenie": "DEPOSIT",
+    "wypłata": "WITHDRAWAL",
+    "przelew wychodzący": "WITHDRAWAL",
+    "odsetki": "INTEREST"
+  },
+  "skip_rows": [
+    {"prefixes": ["Suma", "Razem", "Podsumowanie"]}
+  ]
+}
