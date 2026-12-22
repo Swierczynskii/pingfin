@@ -26,9 +26,9 @@ func registerImportRoutes(s *Server, h *crudHandlers) {
 		http.Redirect(w, r, "/import", http.StatusMovedPermanently)
 	}
 	s.HandleFunc("GET /import/bossa", redirectToImport)
-	s.HandleFunc("GET /import/bossa/", redirectToImport)
+	s.HandleFunc("GET /import/bossa/{$}", redirectToImport)
 	s.HandleFunc("GET /import/xtb", redirectToImport)
-	s.HandleFunc("GET /import/xtb/", redirectToImport)
+	s.HandleFunc("GET /import/xtb/{$}", redirectToImport)
 	s.HandleFunc("GET /import", h.handleUnifiedPage)
 	s.HandleFunc("POST /import/preview", h.handleUnifiedPreview)
 	s.HandleFunc("POST /import/commit", h.handleUnifiedCommit)

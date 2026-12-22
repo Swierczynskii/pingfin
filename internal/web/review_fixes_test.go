@@ -125,6 +125,22 @@ func TestReviewImportPageLocaleHTMXAndDropzone(t *testing.T) {
 			t.Errorf("%s = status %d location %q, want redirect to /import", legacy, rec.Code, rec.Header().Get("Location"))
 		}
 	}
+	for _, unknown := range []string{"/does-not-exist", "/import/bossa/preview", "/dashboard/nope", "/transactions/nope/extra"} {
+		rec := doRequest(env.handler, "GET", unknown, sameOriginHeaders, nil)
+		if rec.Code != http.StatusNotFound {
+			t.Errorf("unknown GET %s = status %d, want 404 not dashboard", unknown, rec.Code)
+		}
+	}
+	unknownPost := doRequest(env.handler, "POST", "/does-not-exist", sameOriginHeaders, nil)
+	if unknownPost.Code != http.StatusNotFound {
+		t.Errorf("unknown POST = status %d, want 404", unknownPost.Code)
+	}
+	for _, legacySlash := range []string{"/import/bossa/", "/import/xtb/"} {
+		rec := doRequest(env.handler, "GET", legacySlash, sameOriginHeaders, nil)
+		if rec.Code != http.StatusMovedPermanently || rec.Header().Get("Location") != "/import" {
+			t.Errorf("%s = status %d location %q, want redirect to /import", legacySlash, rec.Code, rec.Header().Get("Location"))
+		}
+	}
 	if !strings.Contains(body, `"code":"400","swap":true`) {
 		t.Error("HTMX config should swap 400 responses")
 	}
