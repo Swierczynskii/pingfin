@@ -44,7 +44,7 @@ Package-local shared files to reuse within their domains:
 - Domain CRUD & settings:
   - `crud_common.go` — sentinels (`ErrNotFound`, `ErrConflict`, `ErrValidation`), enum slices, validators, pagination helper
   - `crud_accounts.go`, `crud_instruments.go`, `crud_transactions.go`, `crud_cash_balances.go`, `crud_prices.go`
-  - `settings_common.go`, `settings_market.go`, `settings_allocation.go` — `app_settings` typed readers/writers (UI language, market data providers, custom contribution limits, target allocation)
+  - `settings_common.go`, `settings_market.go`, `settings_allocation.go`, `settings_import_profiles.go` — `app_settings` typed readers/writers (UI language, market data providers, custom contribution limits, target allocation, custom import presets)
   - `live_quotes.go` — upsert/list helpers for `live_quotes`
 
 ## Analytics Engines
@@ -74,6 +74,11 @@ Package-local shared files to reuse within their domains:
 
 ### Broker Imports (`internal/imports/`)
 - `common.go` — shared dedup, hashing, currency, and transaction insertion
+- Universal extractors: `extract_encoding.go` (UTF-8/UTF-8 BOM/Windows-1250/ISO-8859-2 decoding), `extract_csv.go` (`ExtractCSV`/delimiter detection), `extract_xlsx.go` (`ExtractXLSX`/`ExtractFile`)
+- Canonical pipeline: `engine_types.go`, `engine_resolve.go` (account/instrument resolution + `yfinance_symbol`/`stooq_symbol` inference), `engine_commit.go` (`PreviewCanonicalRows`, `CommitCanonicalRows`)
+- Declarative profiles: `profile_schema.go`, `profile_parse.go`, `profile_row.go`, `profile_eval.go` (`DeclarativeImporter`), `profiles/` embedded JSON (`mbank_trades.json`, `mbank_cash.json`)
+- Registry & adapters: `registry.go` (`Importer`, `Registry`, `DefaultRegistry`, `SniffFile`, `BestMatch`, `PreviewFiles`, `CommitFiles`), `adapter_bossa.go`, `adapter_xtb.go`
+- Generic CSV mapper & custom presets: `generic_csv.go` (`GenericCSVMapping`, `BuildGenericCSVProfile`, `LoadCustomProfiles`, `SaveCustomProfile`, `DeleteCustomProfile`, `RegistryWithCustomProfiles`)
 - BOSSA CSV: `bossa_types.go`, `bossa_classify.go`, `bossa_csv.go`, `bossa_resolve.go`, `bossa_import.go`
 - XTB XLSX (uses `internal/xlsx`): `xtb_types.go`, `xtb_classify.go`, `xtb_parse.go`, `xtb_import.go`
 - Test helper package: `internal/imports/testxlsx/testxlsx.go`
@@ -97,7 +102,7 @@ Package-local shared files to reuse within their domains:
 - Investments: `investments_routes.go`, `investments_api.go`, `investments_views.go`, `investments_detail_views.go`, `investments_fundamentals.go`
 - Bonds: `bonds_routes.go`, `bonds_views.go`, `bonds_crud.go`, `bonds_mutations.go`, `bonds_series.go`
 - Manual CRUD: `crud_specs.go`, `crud_handlers.go`, `crud_views.go`, `crud_parsers.go`, `crud_pagination.go`
-- Imports UI: `imports_ui.go`, `imports_bossa.go`, `imports_xtb.go`
+- Imports UI: `imports_ui.go`, `imports_unified.go`, `imports_unified_view.go`, `imports_generic.go`, `imports_bossa.go`, `imports_xtb.go`
 - Settings, Ops & ETL: `settings.go`, `ops_routes.go`, `etl.go`, `etl_proc_unix.go`, `etl_proc_windows.go`
 
 ### HTTP Routes
@@ -114,7 +119,7 @@ Package-local shared files to reuse within their domains:
 | Settings & Ops | `GET /settings`, `POST /settings/market-data`, `GET /ops`, `GET /ops/backup`, `GET /ops/export.json`, `GET /ops/export.zip`, `POST /ops/restore` | `ops_routes.go`, `settings.go` |
 
 ### Templates, Static Assets & Locales
-- `internal/web/templates/` — `base.html`, `index.html`, `crud_page.html`, `ops.html`, `settings.html`, `bonds/` (`index.html`, `detail.html`, `partials/`), `investments/` (`index.html`, `position_detail.html`, `partials/`), `imports/` (`bossa.html`, `xtb.html`, `partials/`), `partials/` (shared banners, CRUD forms/tables, dashboard/rebalance/settings/ETL fragments)
+- `internal/web/templates/` — `base.html`, `index.html`, `crud_page.html`, `ops.html`, `settings.html`, `bonds/` (`index.html`, `detail.html`, `partials/`), `investments/` (`index.html`, `position_detail.html`, `partials/`), `imports/` (`unified.html`, `bossa.html`, `xtb.html`, `partials/`), `partials/` (shared banners, CRUD forms/tables, dashboard/rebalance/settings/ETL fragments)
 - `internal/web/static/` — `css/` (`tokens.css`, `app.css`, `dashboard.css`, `investments.css`, `bonds.css`), `js/` (`charts.js`, `crud.js`, `table-tools.js`), `img/` (`pingfin-mark.png`/`.webp`, `favicon.svg`, `favicon-16/32/48x48.png`, `favicon.ico`, `apple-touch-icon.png`), `fonts/` (IBM Plex Sans & Mono), `vendor/` (`htmx.min.js`, `lightweight-charts.standalone.production.js`)
 - `assets/` — `pingfin-logo.webp` (README wordmark, not embedded in the binary)
 - `internal/web/locales/` — `en.json`, `pl.json`, `locales.go`
