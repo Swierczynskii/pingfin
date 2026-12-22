@@ -1,0 +1,245 @@
+package imports
+
+import (
+	"fmt"
+	"strings"
+
+	"github.com/shopspring/decimal"
+)
+
+func parseProfileRow(profile BrokerProfile, filename string, rowNumber int, row []string, cols profileColumnIdx) *CanonicalRow {
+	canonical := &CanonicalRow{
+		RowNumber:  rowNumber,
+		SourceFile: filename,
+		SourceSlug: profile.SourceSlug,
+		BrokerName: profile.BrokerName,
+		Status:     RowStatusNew,
+	}
+	var warnings []string
+	addWarn := func(format string, args ...any) {
+		warnings = append(warnings, fmt.Sprintf(format, args...))
+	}
+	if dateRaw := profileCell(row, cols.tradeDate); dateRaw == "" {
+		addWarn("missing date")
+	} else if date, err := parseProfileDate(dateRaw, profile.DateLayouts); err != nil {
+		addWarn("%v", err)
+	} else {
+		canonical.TradeDate = date
+	}
+	actionRaw := profileCell(row, cols.action)
+	txType, mapped := mapProfileAction(actionRaw, profile.ActionMap, profile.DefaultTxType)
+	if mapped {
+		canonical.TxType = txType
+	} else {
+		addWarn("unrecognized action %q", actionRaw)
+	}
+
+	canonical.Ticker = profileCell(row, cols.ticker)
+	canonical.InstrumentName = profileCell(row, cols.instrumentName)
+	if canonical.InstrumentName == "" {
+		canonical.InstrumentName = canonical.Ticker
+	}
+	if canonical.Ticker == "" {
+		canonical.Ticker = canonical.InstrumentName
+	}
+	canonical.ISIN = profileCell(row, cols.isin)
+	canonical.ExchangeMIC = resolveProfileExchange(profileCell(row, cols.exchange), profile)
+	if ac := strings.ToUpper(profileCell(row, cols.assetClass)); ac != "" {
+		switch ac {
+		case "EQUITY", "ETF", "BOND_ETF", "REIT", "COMMODITY", "OTHER":
+			canonical.AssetClass = ac
+		}
+	}
+	canonical.AccountName = firstNonEmpty(profileCell(row, cols.account), profile.DefaultAccountName, profile.Name)
+	tw := strings.ToUpper(profileCell(row, cols.taxWrapper))
+	switch tw {
+	case "STANDARD", "IKE", "IKZE", "OKI":
+		canonical.TaxWrapper = tw
+	}
+	accCcyRaw := firstNonEmpty(profileCell(row, cols.accountCurrency), profile.DefaultCurrency)
+	if ccy, ok := normalizeCurrency(accCcyRaw); ok {
+		canonical.AccountCurrency = ccy
+	}
+	canonical.Notes = profileCell(row, cols.notes)
+	canonical.ExternalID = profileCell(row, cols.externalID)
+
+	parseCell := func(idx int, field string) (decimal.Decimal, bool, bool) {
+		raw := profileCell(row, idx)
+		if idx < 0 || raw == "" {
+			return decimal.Zero, false, true
+		}
+		d, err := parseProfileDecimal(raw, profile.DecimalLocale)
+		if err != nil {
+			addWarn("invalid %s %q", field, raw)
+			return decimal.Zero, true, false
+		}
+		return d, true, true
+	}
+	qty, _, qtyOK := parseCell(cols.quantity, "quantity")
+	price, _, priceOK := parseCell(cols.unitPrice, "unit_price")
+	grossRaw, _, _ := parseCell(cols.grossAmount, "gross_amount")
+	feeRaw, _, _ := parseCell(cols.fee, "fee")
+	taxRaw, _, _ := parseCell(cols.tax, "tax")
+	netRaw, netPresent, netOK := parseCell(cols.netAmount, "net_amount")
+	fxRaw, fxPresent, fxOK := parseCell(cols.fxRate, "fx_rate")
+
+	rawCurrency := firstNonEmpty(profileCell(row, cols.currency), profile.DefaultCurrency, "PLN")
+	outputCurrency := rawCurrency
+	primaryTransform, hasPrimaryTransform := lookupCurrencyTransform(profile.CurrencyTransforms, rawCurrency)
+	if hasPrimaryTransform {
+		outputCurrency = primaryTransform.To
+		if divisor, err := decimal.NewFromString(strings.TrimSpace(primaryTransform.Divisor)); err == nil && divisor.IsPositive() {
+			price = applyDivided(price, divisor)
+			grossRaw = applyDivided(grossRaw, divisor)
+			feeRaw = applyDivided(feeRaw, divisor)
+			taxRaw = applyDivided(taxRaw, divisor)
+			netRaw = applyDivided(netRaw, divisor)
+		} else {
+			addWarn("invalid currency transform divisor for %s", rawCurrency)
+		}
+	} else {
+		priceCcyRaw := firstNonEmpty(profileCell(row, cols.priceCurrency), rawCurrency)
+		if tr, ok := lookupCurrencyTransform(profile.CurrencyTransforms, priceCcyRaw); ok {
+			if divisor, err := decimal.NewFromString(strings.TrimSpace(tr.Divisor)); err == nil && divisor.IsPositive() {
+				price = applyDivided(price, divisor)
+			}
+		}
+		feeCcyRaw := firstNonEmpty(profileCell(row, cols.feeCurrency), rawCurrency)
+		if tr, ok := lookupCurrencyTransform(profile.CurrencyTransforms, feeCcyRaw); ok {
+			if divisor, err := decimal.NewFromString(strings.TrimSpace(tr.Divisor)); err == nil && divisor.IsPositive() {
+				feeRaw = applyDivided(feeRaw, divisor)
+				taxRaw = applyDivided(taxRaw, divisor)
+			}
+		}
+	}
+	if normalized, ok := normalizeCurrency(outputCurrency); ok {
+		canonical.Currency = normalized
+	} else {
+		addWarn("invalid currency %q", rawCurrency)
+		canonical.Currency = "PLN"
+	}
+
+	if qtyOK {
+		canonical.Quantity = qty.Abs()
+	}
+	if priceOK {
+		canonical.UnitPrice = price.Abs()
+	}
+	gross := grossRaw.Abs()
+	fee := feeRaw.Abs()
+	tax := taxRaw.Abs()
+	tx := canonical.TxType
+	if gross.IsZero() && !canonical.Quantity.IsZero() && !canonical.UnitPrice.IsZero() {
+		gross = canonical.Quantity.Mul(canonical.UnitPrice).Abs()
+	}
+	if tx == "FEE" && fee.IsZero() {
+		fee = firstNonZeroAbs(netRaw, gross, tax)
+	}
+	if tx == "TAX" && tax.IsZero() {
+		tax = firstNonZeroAbs(netRaw, gross, fee)
+	}
+	var net decimal.Decimal
+	sign := profileSignFor(tx, profile.SignRules)
+	if netPresent && netOK {
+		net = netRaw
+		switch sign {
+		case 1:
+			net = net.Abs()
+		case -1:
+			net = net.Abs().Neg()
+		}
+	} else {
+		switch tx {
+		case "BUY":
+			net = gross.Add(fee).Add(tax).Neg()
+		case "SELL":
+			net = gross.Sub(fee).Sub(tax)
+		case "DIVIDEND":
+			net = gross.Sub(tax).Sub(fee)
+		case "DIVIDEND_REVERSAL":
+			net = gross.Sub(tax).Sub(fee).Neg()
+		case "FEE":
+			net = fee.Add(tax).Neg()
+		case "TAX":
+			net = tax.Add(fee).Neg()
+		case "WITHDRAWAL", "FX_OUT":
+			net = gross.Add(fee).Add(tax).Neg()
+		case "DEPOSIT", "INTEREST", "FX_IN":
+			net = gross.Sub(fee).Sub(tax)
+		default:
+			base := gross.Add(fee).Add(tax)
+			switch sign {
+			case 1:
+				net = base.Abs()
+			case -1:
+				net = base.Abs().Neg()
+			default:
+				net = base
+			}
+		}
+	}
+	canonical.GrossAmount = gross
+	canonical.Fee = fee
+	canonical.Tax = tax
+	canonical.NetAmount = net
+	if fxPresent && fxOK && fxRaw.IsPositive() {
+		v := fxRaw.Abs()
+		canonical.FxRate = &v
+	}
+	if len(warnings) > 0 {
+		canonical.Warning = strings.Join(warnings, "; ")
+		canonical.Status = RowStatusWarning
+	}
+	return canonical
+}
+
+func parseProfileFile(profile BrokerProfile, file ExtractedFile) ([]*CanonicalRow, []string, error) {
+	var rows []*CanonicalRow
+	var allWarnings []string
+	matchedSheet := false
+	tablesParsed := 0
+	for _, table := range file.Tables {
+		if profile.SheetName != "" && !strings.EqualFold(strings.TrimSpace(table.SheetName), strings.TrimSpace(profile.SheetName)) {
+			continue
+		}
+		matchedSheet = true
+		headerIdx, err := findProfileHeaderRow(table.Rows, profile.Detect)
+		if err != nil {
+			if profile.SheetName != "" || len(file.Tables) == 1 {
+				return nil, nil, err
+			}
+			continue
+		}
+		headerIndex := buildHeaderIndex(table.Rows[headerIdx])
+		cols := resolveProfileColumns(headerIndex, profile.Columns)
+		tablesParsed++
+		for i := headerIdx + 1; i < len(table.Rows); i++ {
+			rawRow := table.Rows[i]
+			blank := true
+			for _, cell := range rawRow {
+				if strings.TrimSpace(cell) != "" {
+					blank = false
+					break
+				}
+			}
+			if blank {
+				continue
+			}
+			if shouldSkipProfileRow(rawRow, cols, profile.SkipRows, headerIndex) {
+				continue
+			}
+			row := parseProfileRow(profile, file.Filename, i+1, rawRow, cols)
+			rows = append(rows, row)
+			if row.Warning != "" {
+				allWarnings = append(allWarnings, fmt.Sprintf("Line %d: %s", row.RowNumber, row.Warning))
+			}
+		}
+	}
+	if profile.SheetName != "" && !matchedSheet {
+		return nil, nil, fmt.Errorf("sheet %q not found", profile.SheetName)
+	}
+	if tablesParsed == 0 {
+		return nil, nil, fmt.Errorf("required headers not found in any table")
+	}
+	return rows, allWarnings, nil
+}
