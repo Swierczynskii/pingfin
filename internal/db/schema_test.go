@@ -518,7 +518,7 @@ func TestFreshTransactionsSourceAllowsUppercaseSlugs(t *testing.T) {
 			t.Fatalf("source %q insert: %v", slug, err)
 		}
 	}
-	for _, bad := range []string{"", "   ", "mbank"} {
+	for _, bad := range []string{"", "   ", "mbank", "MY SOURCE", "BOSSA!", "_BOSSA"} {
 		if _, err := handle.ExecContext(ctx,
 			"INSERT INTO transactions (account_id, tx_type, trade_date, currency, source) VALUES (?, 'DEPOSIT', '2026-01-02', 'PLN', ?)",
 			accID, bad); err == nil {
@@ -537,7 +537,7 @@ func TestTransactionsSourceMigrationPreservesDataAndIndexes(t *testing.T) {
 	ctx := context.Background()
 	handle := mgr.DB()
 	legacySchema := strings.Replace(EmbeddedSchema(),
-		"CHECK (length(trim(source)) > 0 AND source = upper(source))",
+		"CHECK (length(trim(source)) > 0 AND source = upper(source) AND source GLOB '[A-Z0-9]*' AND source NOT GLOB '*[^A-Z0-9_]*')",
 		"CHECK (source IN ('MANUAL', 'BOSSA', 'XTB'))", 1)
 	if legacySchema == EmbeddedSchema() {
 		t.Fatal("legacy schema replacement failed")
@@ -618,11 +618,22 @@ func TestTransactionsSourceMigrationPreservesDataAndIndexes(t *testing.T) {
 }
 
 func TestTransactionsHasFlexibleSourceCheckVariants(t *testing.T) {
-	if !TransactionsHasFlexibleSourceCheck(`CHECK (length(trim(source)) > 0 AND source = upper(source))`) {
-		t.Error("plain form should match")
+	full := `CHECK (length(trim(source)) > 0 AND source = upper(source) AND source GLOB '[A-Z0-9]*' AND source NOT GLOB '*[^A-Z0-9_]*')`
+	if !TransactionsHasFlexibleSourceCheck(full) {
+		t.Error("plain slug-limited form should match")
 	}
-	if !TransactionsHasFlexibleSourceCheck(`CHECK (length(trim("source")) > 0 AND "source" = UPPER("source"))`) {
-		t.Error("quoted uppercase form should match")
+	quoted := `CHECK (length(trim("source")) > 0 AND "source" = UPPER("source") AND "source" GLOB '[A-Z0-9]*' AND "source" NOT GLOB '*[^A-Z0-9_]*')`
+	if !TransactionsHasFlexibleSourceCheck(quoted) {
+		t.Error("quoted uppercase slug-limited form should match")
+	}
+	if TransactionsHasFlexibleSourceCheck(`CHECK (length(trim(source)) > 0 AND source = upper(source))`) {
+		t.Error("old flexible form without slug restriction must not match")
+	}
+	if TransactionsHasFlexibleSourceCheck(`CHECK (source_other = upper(source_other))`) {
+		t.Error("identifier without boundary must not match")
+	}
+	if TransactionsHasFlexibleSourceCheck(`CHECK (source = upper(source) AND source GLOB '[A-Z0-9]*')`) {
+		t.Error("missing non-empty check must not match")
 	}
 	if TransactionsHasFlexibleSourceCheck(`CHECK (source IN ('MANUAL', 'BOSSA', 'XTB'))`) {
 		t.Error("legacy form must not match")

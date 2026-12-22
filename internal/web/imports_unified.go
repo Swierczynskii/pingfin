@@ -18,9 +18,11 @@ import (
 )
 
 const (
-	unifiedMaxUploadBytes int64 = 32 << 20
-	unifiedMaxFiles             = 10
-	unifiedMaxSampleRows        = 5
+	unifiedMaxUploadBytes         int64 = 32 << 20
+	unifiedMaxEncodedPayloadBytes int64 = 64 << 20
+	unifiedMaxFiles                     = 10
+	unifiedMaxSampleRows                = 5
+	unifiedMaxPreviewRows               = 2000
 )
 
 type unifiedUploadFile struct {
@@ -55,7 +57,7 @@ func encodeUnifiedFilesPayload(raw []unifiedUploadFile) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return base64.StdEncoding.EncodeToString(data), nil
+	return string(data), nil
 }
 
 func decodeUnifiedFilesPayload(payload string) ([]unifiedUploadFile, error) {
@@ -87,8 +89,12 @@ func decodeUnifiedFilesPayload(payload string) ([]unifiedUploadFile, error) {
 }
 
 func parseUnifiedInput(w http.ResponseWriter, r *http.Request) (*unifiedInput, error) {
-	r.Body = http.MaxBytesReader(w, r.Body, unifiedMaxUploadBytes)
 	ct := strings.ToLower(r.Header.Get("Content-Type"))
+	bodyLimit := unifiedMaxEncodedPayloadBytes
+	if strings.Contains(ct, "multipart/form-data") {
+		bodyLimit = unifiedMaxUploadBytes
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, bodyLimit)
 	var rawFiles []unifiedUploadFile
 	if strings.Contains(ct, "multipart/form-data") {
 		if err := r.ParseMultipartForm(8 << 20); err != nil {
@@ -152,10 +158,15 @@ func parseUnifiedInput(w http.ResponseWriter, r *http.Request) (*unifiedInput, e
 	}
 	files := make([]imports.ExtractedFile, 0, len(rawFiles))
 	canonicalRaw := make([]unifiedUploadFile, 0, len(rawFiles))
+	var totalRawBytes int64
 	for i, raw := range rawFiles {
 		data, err := base64.StdEncoding.DecodeString(strings.TrimSpace(raw.ContentB64))
 		if err != nil {
 			return nil, importErr(fmt.Sprintf("Invalid encoded content for file %s.", raw.Filename))
+		}
+		totalRawBytes += int64(len(data))
+		if totalRawBytes > unifiedMaxUploadBytes {
+			return nil, importErr(fmt.Sprintf("Uploaded files exceed maximum total size of %d bytes.", unifiedMaxUploadBytes))
 		}
 		name := importDisplayFilename(raw.Filename, fmt.Sprintf("upload_%d.csv", i+1))
 		file, err := imports.ExtractFile(name, data)
@@ -245,10 +256,15 @@ func unifiedCombinedRows(assignments []unifiedAssignment) ([]*imports.CanonicalR
 	ids := map[string]bool{}
 	names := map[string]bool{}
 	var slug string
-	for _, a := range assignments {
+	for i, a := range assignments {
 		parsed, _, err := a.imp.Parse(a.file)
 		if err != nil {
 			return nil, "", "", "", err
+		}
+		for _, row := range parsed {
+			if row != nil {
+				row.FileOrdinal = i + 1
+			}
 		}
 		rows = append(rows, parsed...)
 		ids[a.imp.ID()] = true
@@ -294,8 +310,19 @@ func unifiedUnrecognizedView(file imports.ExtractedFile) *unifiedPreviewView {
 	return view
 }
 
-func (h *crudHandlers) renderUnifiedError(w http.ResponseWriter, r *http.Request, status int, title string, err error) {
-	banner := &Banner{Level: "error", Title: title, Message: err.Error(), Dismissible: true}
+func (h *crudHandlers) renderUnifiedError(w http.ResponseWriter, r *http.Request, status int, titleKey string, err error) {
+	lang := LangFromContext(r.Context())
+	tr := h.s.Translator().TranslateForLang(lang)
+	message := err.Error()
+	if status >= http.StatusInternalServerError || looksLikeInternalError(message) {
+		message = tr("import.unified_internal_error")
+		if status >= http.StatusInternalServerError {
+			status = http.StatusInternalServerError
+		} else {
+			status = http.StatusBadRequest
+		}
+	}
+	banner := &Banner{Level: "error", Title: tr(titleKey), Message: message, Dismissible: true}
 	data := h.unifiedContext(r.Context(), "", nil, "", "", nil, nil, banner)
 	h.s.RenderPageOrPartial(w, r, "import_unified", "import_unified_preview", data, status)
 }
@@ -309,7 +336,7 @@ func (h *crudHandlers) handleUnifiedPreview(w http.ResponseWriter, r *http.Reque
 	ctx := r.Context()
 	input, err := parseUnifiedInput(w, r)
 	if err != nil {
-		h.renderUnifiedError(w, r, http.StatusBadRequest, "Import preview failed", err)
+		h.renderUnifiedError(w, r, http.StatusBadRequest, "import.err_preview_title", err)
 		return
 	}
 	if input.ProfileID == "generic_csv" {
@@ -321,7 +348,7 @@ func (h *crudHandlers) handleUnifiedPreview(w http.ResponseWriter, r *http.Reque
 			}
 		}
 		if target == nil {
-			h.renderUnifiedError(w, r, http.StatusBadRequest, "Import preview failed", importErr("Generic CSV mapping requires a CSV file."))
+			h.renderUnifiedError(w, r, http.StatusBadRequest, "import.err_preview_title", importErr("Generic CSV mapping requires a CSV file."))
 			return
 		}
 		view := unifiedUnrecognizedView(*target)
@@ -331,7 +358,7 @@ func (h *crudHandlers) handleUnifiedPreview(w http.ResponseWriter, r *http.Reque
 	}
 	reg, err := imports.RegistryWithCustomProfiles(ctx, h.mgr.ReadQueries())
 	if err != nil {
-		h.renderUnifiedError(w, r, http.StatusInternalServerError, "Import preview failed", err)
+		h.renderUnifiedError(w, r, http.StatusInternalServerError, "import.err_preview_title", err)
 		return
 	}
 	assignments, combined, err := resolveUnifiedAssignments(reg, input.Files, input.ProfileID)
@@ -343,7 +370,7 @@ func (h *crudHandlers) handleUnifiedPreview(w http.ResponseWriter, r *http.Reque
 			h.s.RenderPageOrPartial(w, r, "import_unified", "import_unified_preview", data, http.StatusOK)
 			return
 		}
-		h.renderUnifiedError(w, r, http.StatusBadRequest, "Import preview failed", err)
+		h.renderUnifiedError(w, r, http.StatusBadRequest, "import.err_preview_title", err)
 		return
 	}
 	previewOpts := imports.PreviewOptions{AccountID: input.AccountID, TaxWrapper: input.TaxWrapper}
@@ -353,12 +380,12 @@ func (h *crudHandlers) handleUnifiedPreview(w http.ResponseWriter, r *http.Reque
 	if combined {
 		rows, profileID, profileName, slug, err := unifiedCombinedRows(assignments)
 		if err != nil {
-			h.renderUnifiedError(w, r, http.StatusUnprocessableEntity, "Import preview failed", err)
+			h.renderUnifiedError(w, r, http.StatusUnprocessableEntity, "import.err_preview_title", err)
 			return
 		}
 		preview, err = imports.PreviewCanonicalRows(ctx, h.mgr.ReadDB(), profileID, profileName, slug, rows, previewOpts)
 		if err != nil {
-			h.renderUnifiedError(w, r, http.StatusUnprocessableEntity, "Import preview failed", err)
+			h.renderUnifiedError(w, r, http.StatusUnprocessableEntity, "import.err_preview_title", err)
 			return
 		}
 	} else {
@@ -366,7 +393,7 @@ func (h *crudHandlers) handleUnifiedPreview(w http.ResponseWriter, r *http.Reque
 		imp := assignments[0].imp
 		preview, err = imp.Preview(ctx, h.mgr.ReadDB(), files, previewOpts)
 		if err != nil {
-			h.renderUnifiedError(w, r, http.StatusUnprocessableEntity, "Import preview failed", err)
+			h.renderUnifiedError(w, r, http.StatusUnprocessableEntity, "import.err_preview_title", err)
 			return
 		}
 		if selectedProfile == "" {
@@ -395,48 +422,25 @@ func (h *crudHandlers) triggerPostImportPriceSync(ctx context.Context, createdIn
 	return true, false, ""
 }
 
-func unifiedCommitBanner(result *imports.UnifiedCommitResult, view *unifiedResultView) *Banner {
-	level := "info"
-	title := "No new transactions imported"
-	if result.Inserted > 0 {
-		level = "success"
-		title = fmt.Sprintf("Imported %d transaction(s)", result.Inserted)
-	}
-	msg := fmt.Sprintf("Skipped %d duplicate(s), %d warning(s). Created %d account(s) and %d instrument(s).",
-		result.SkippedDuplicates, result.SkippedWarnings, result.CreatedAccounts, result.CreatedInstruments)
-	if view != nil {
-		if view.PriceSyncTriggered {
-			msg += " Market-data price sync started for the new instruments."
-		}
-		if view.PriceSyncSkippedRunning {
-			msg += " Market-data price sync skipped because ETL is already running."
-		}
-		if view.PriceSyncError != "" {
-			msg += " Market-data price sync could not be started: " + view.PriceSyncError
-		}
-	}
-	return &Banner{Level: level, Title: title, Message: msg, Dismissible: true}
-}
-
 func (h *crudHandlers) handleUnifiedCommit(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	input, err := parseUnifiedInput(w, r)
 	if err != nil {
-		h.renderUnifiedError(w, r, http.StatusBadRequest, "Import commit failed", err)
+		h.renderUnifiedError(w, r, http.StatusBadRequest, "import.err_commit_title", err)
 		return
 	}
 	if input.ProfileID == "generic_csv" {
-		h.renderUnifiedError(w, r, http.StatusBadRequest, "Import commit failed", importErr("Submit the Generic CSV column mapping to commit."))
+		h.renderUnifiedError(w, r, http.StatusBadRequest, "import.err_commit_title", importErr("Submit the Generic CSV column mapping to commit."))
 		return
 	}
 	reg, err := imports.RegistryWithCustomProfiles(ctx, h.mgr.ReadQueries())
 	if err != nil {
-		h.renderUnifiedError(w, r, http.StatusInternalServerError, "Import commit failed", err)
+		h.renderUnifiedError(w, r, http.StatusInternalServerError, "import.err_commit_title", err)
 		return
 	}
 	assignments, combined, err := resolveUnifiedAssignments(reg, input.Files, input.ProfileID)
 	if err != nil {
-		h.renderUnifiedError(w, r, http.StatusBadRequest, "Import commit failed", err)
+		h.renderUnifiedError(w, r, http.StatusBadRequest, "import.err_commit_title", err)
 		return
 	}
 	commitOpts := imports.CommitOptions{AccountID: input.AccountID, TaxWrapper: input.TaxWrapper}
@@ -444,25 +448,25 @@ func (h *crudHandlers) handleUnifiedCommit(w http.ResponseWriter, r *http.Reques
 	if combined {
 		rows, profileID, profileName, slug, err := unifiedCombinedRows(assignments)
 		if err != nil {
-			h.renderUnifiedError(w, r, http.StatusUnprocessableEntity, "Import commit failed", err)
+			h.renderUnifiedError(w, r, http.StatusUnprocessableEntity, "import.err_commit_title", err)
 			return
 		}
 		result, err = imports.CommitCanonicalRows(ctx, h.mgr, profileID, profileName, slug, rows, commitOpts)
 		if err != nil {
-			h.renderUnifiedError(w, r, http.StatusUnprocessableEntity, "Import commit failed", err)
+			h.renderUnifiedError(w, r, http.StatusUnprocessableEntity, "import.err_commit_title", err)
 			return
 		}
 	} else {
 		files := append([]imports.ExtractedFile(nil), input.Files...)
 		result, err = assignments[0].imp.Commit(ctx, h.mgr, files, commitOpts)
 		if err != nil {
-			h.renderUnifiedError(w, r, http.StatusUnprocessableEntity, "Import commit failed", err)
+			h.renderUnifiedError(w, r, http.StatusUnprocessableEntity, "import.err_commit_title", err)
 			return
 		}
 	}
 	view := unifiedResultToView(result)
 	view.PriceSyncTriggered, view.PriceSyncSkippedRunning, view.PriceSyncError = h.triggerPostImportPriceSync(ctx, result.CreatedInstruments)
-	banner := unifiedCommitBanner(result, view)
+	banner := h.unifiedCommitBanner(ctx, result, view)
 	data := h.unifiedContext(ctx, input.ProfileID, input.AccountID, input.TaxWrapper, "", nil, view, banner)
 	h.s.RenderPageOrPartial(w, r, "import_unified", "import_unified_preview", data, http.StatusOK)
 }

@@ -48,7 +48,15 @@ func bossaStrDeref(p *string) string {
 	return *p
 }
 
-func bossaRowToCanonical(row *BossaParsedRow, filename string) *CanonicalRow {
+func parseBossaAdapterFile(file ExtractedFile) ([]*BossaParsedRow, error) {
+	text, _, err := DecodeTextBytes(file.RawBytes)
+	if err != nil {
+		return nil, err
+	}
+	return parseBossaCSVText(text)
+}
+
+func bossaRowToCanonical(row *BossaParsedRow, filename string, opts bossaImportOptions) *CanonicalRow {
 	txType := ""
 	if row.TxType != nil {
 		txType = *row.TxType
@@ -57,6 +65,10 @@ func bossaRowToCanonical(row *BossaParsedRow, filename string) *CanonicalRow {
 	if status == "" {
 		status = RowStatusNew
 	}
+	taxWrapper := row.TaxWrapper
+	if opts.TaxWrapper != "" {
+		taxWrapper = opts.TaxWrapper
+	}
 	canonical := &CanonicalRow{
 		RowNumber:       row.RowNumber,
 		SourceFile:      filename,
@@ -64,7 +76,7 @@ func bossaRowToCanonical(row *BossaParsedRow, filename string) *CanonicalRow {
 		TxType:          txType,
 		AccountName:     row.AccountRaw,
 		BrokerName:      "DM BOŚ",
-		TaxWrapper:      row.TaxWrapper,
+		TaxWrapper:      taxWrapper,
 		AccountCurrency: row.Currency,
 		InstrumentName:  bossaStrDeref(row.InstrumentName),
 		Ticker:          bossaStrDeref(row.Ticker),
@@ -93,14 +105,14 @@ func bossaRowToCanonical(row *BossaParsedRow, filename string) *CanonicalRow {
 }
 
 func (BossaAdapter) Parse(file ExtractedFile) ([]*CanonicalRow, []string, error) {
-	rows, err := ParseBossaCSV(file.RawBytes)
+	rows, err := parseBossaAdapterFile(file)
 	if err != nil {
 		return nil, nil, err
 	}
 	out := make([]*CanonicalRow, 0, len(rows))
 	var warnings []string
 	for _, row := range rows {
-		canonical := bossaRowToCanonical(row, file.Filename)
+		canonical := bossaRowToCanonical(row, file.Filename, bossaImportOptions{})
 		out = append(out, canonical)
 		if canonical.Warning != "" {
 			warnings = append(warnings, fmt.Sprintf("Line %d: %s", canonical.RowNumber, canonical.Warning))
@@ -109,43 +121,76 @@ func (BossaAdapter) Parse(file ExtractedFile) ([]*CanonicalRow, []string, error)
 	return out, warnings, nil
 }
 
+func accountNameByID(ctx context.Context, q sqlutil.Executor, id int64) (string, error) {
+	var name string
+	err := q.QueryRowContext(ctx, "SELECT name FROM accounts WHERE id = ?", id).Scan(&name)
+	if err != nil {
+		return "", fmt.Errorf("lookup account name: %w", err)
+	}
+	return name, nil
+}
+
 func (BossaAdapter) Preview(ctx context.Context, q sqlutil.Executor, files []ExtractedFile, opts PreviewOptions) (*UnifiedPreview, error) {
-	sqlDB, ok := q.(*sql.DB)
-	if !ok {
-		return nil, fmt.Errorf("BOSSA preview requires a *sql.DB executor")
+	var allRows []*BossaParsedRow
+	filenames := map[*BossaParsedRow]string{}
+	for _, file := range files {
+		rows, err := parseBossaAdapterFile(file)
+		if err != nil {
+			return nil, err
+		}
+		for _, row := range rows {
+			filenames[row] = file.Filename
+		}
+		allRows = append(allRows, rows...)
+	}
+	importOpts := bossaImportOptions(opts)
+	bp, err := previewBossaImportRows(ctx, q, allRows, importOpts)
+	if err != nil {
+		return nil, err
 	}
 	preview := &UnifiedPreview{
 		ProfileID:           "bossa_csv",
 		ProfileName:         "DM BOŚ (BOSSA CSV)",
 		SourceSlug:          "BOSSA",
-		WarningMessages:     []string{},
-		AccountsToCreate:    []string{},
-		InstrumentsToCreate: []string{},
+		Total:               bp.Total,
+		New:                 bp.New,
+		Duplicates:          bp.Duplicates,
+		Warnings:            bp.Warnings,
+		WarningMessages:     bp.WarningMessages,
+		AccountsToCreate:    bp.AccountsToCreate,
+		InstrumentsToCreate: bp.InstrumentsToCreate,
 	}
-	for _, file := range files {
-		filePreview, err := PreviewBossaImport(ctx, sqlDB, file.RawBytes)
+	overrideName := ""
+	if opts.AccountID != nil {
+		name, err := accountNameByID(ctx, q, *opts.AccountID)
 		if err != nil {
 			return nil, err
 		}
-		preview.Total += filePreview.Total
-		preview.New += filePreview.New
-		preview.Duplicates += filePreview.Duplicates
-		preview.Warnings += filePreview.Warnings
-		preview.WarningMessages = append(preview.WarningMessages, filePreview.WarningMessages...)
-		preview.AccountsToCreate = append(preview.AccountsToCreate, filePreview.AccountsToCreate...)
-		preview.InstrumentsToCreate = append(preview.InstrumentsToCreate, filePreview.InstrumentsToCreate...)
-		for _, row := range filePreview.Rows {
-			preview.Rows = append(preview.Rows, bossaRowToCanonical(row, file.Filename))
+		overrideName = name
+	}
+	for _, row := range bp.Rows {
+		canonical := bossaRowToCanonical(row, filenames[row], importOpts)
+		if overrideName != "" {
+			canonical.AccountName = overrideName
 		}
+		if row.TxType == nil {
+			preview.Skipped++
+		}
+		preview.Rows = append(preview.Rows, canonical)
 	}
 	return preview, nil
 }
 
 func (BossaAdapter) Commit(ctx context.Context, mgr *db.DBManager, files []ExtractedFile, opts CommitOptions) (*UnifiedCommitResult, error) {
-	before, err := snapshotInstruments(ctx, mgr.DB())
-	if err != nil {
-		return nil, err
+	var allRows []*BossaParsedRow
+	for _, file := range files {
+		rows, err := parseBossaAdapterFile(file)
+		if err != nil {
+			return nil, err
+		}
+		allRows = append(allRows, rows...)
 	}
+	importOpts := bossaImportOptions(opts)
 	result := &UnifiedCommitResult{
 		ProfileID:                "bossa_csv",
 		ProfileName:              "DM BOŚ (BOSSA CSV)",
@@ -154,72 +199,24 @@ func (BossaAdapter) Commit(ctx context.Context, mgr *db.DBManager, files []Extra
 		CreatedInstrumentIDs:     []int64{},
 		Warnings:                 []string{},
 	}
-	for _, file := range files {
-		res, err := CommitBossaImport(ctx, mgr.DB(), file.RawBytes)
+	err := mgr.WithTx(ctx, func(tx *sql.Tx) error {
+		outcome, err := commitBossaImportRows(ctx, tx, allRows, importOpts)
 		if err != nil {
-			return nil, err
+			return err
 		}
-		result.Inserted += res.Inserted
-		result.SkippedDuplicates += res.SkippedDuplicates
-		result.SkippedWarnings += res.Warnings
-		result.CreatedAccounts += res.CreatedAccounts
-		result.CreatedInstruments += res.CreatedInstruments
-		result.CreatedAccountNames = append(result.CreatedAccountNames, res.CreatedAccountNames...)
-		result.CreatedInstrumentTickers = append(result.CreatedInstrumentTickers, res.CreatedInstrumentTickers...)
-	}
-	newIDs, _, err := instrumentDiff(ctx, mgr.DB(), before)
+		result.Inserted = outcome.result.Inserted
+		result.SkippedDuplicates = outcome.result.SkippedDuplicates
+		result.SkippedWarnings = outcome.skippedWarnings
+		result.CreatedAccounts = outcome.result.CreatedAccounts
+		result.CreatedInstruments = outcome.result.CreatedInstruments
+		result.CreatedAccountNames = outcome.result.CreatedAccountNames
+		result.CreatedInstrumentTickers = outcome.result.CreatedInstrumentTickers
+		result.CreatedInstrumentIDs = outcome.createdInstrumentIDs
+		result.Warnings = outcome.skippedWarningMsgs
+		return nil
+	})
 	if err != nil {
 		return nil, err
 	}
-	result.CreatedInstrumentIDs = newIDs
 	return result, nil
-}
-
-func snapshotInstruments(ctx context.Context, q sqlutil.Executor) (map[int64]string, error) {
-	rows, err := q.QueryContext(ctx, "SELECT id, ticker FROM instruments ORDER BY id")
-	if err != nil {
-		return nil, fmt.Errorf("snapshot instruments: %w", err)
-	}
-	defer func() { _ = rows.Close() }()
-	out := map[int64]string{}
-	for rows.Next() {
-		var id int64
-		var ticker string
-		if err := rows.Scan(&id, &ticker); err != nil {
-			return nil, err
-		}
-		out[id] = ticker
-	}
-	return out, rows.Err()
-}
-
-func instrumentDiff(ctx context.Context, q sqlutil.Executor, before map[int64]string) ([]int64, []string, error) {
-	after, err := snapshotInstruments(ctx, q)
-	if err != nil {
-		return nil, nil, err
-	}
-	var ids []int64
-	var tickers []string
-	for id, ticker := range after {
-		if _, existed := before[id]; existed {
-			continue
-		}
-		ids = append(ids, id)
-		tickers = append(tickers, ticker)
-	}
-	for i := 0; i < len(ids); i++ {
-		for j := i + 1; j < len(ids); j++ {
-			if ids[j] < ids[i] {
-				ids[i], ids[j] = ids[j], ids[i]
-				tickers[i], tickers[j] = tickers[j], tickers[i]
-			}
-		}
-	}
-	if ids == nil {
-		ids = []int64{}
-	}
-	if tickers == nil {
-		tickers = []string{}
-	}
-	return ids, tickers, nil
 }

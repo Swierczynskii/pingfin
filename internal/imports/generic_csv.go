@@ -2,6 +2,7 @@ package imports
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"strconv"
@@ -122,9 +123,10 @@ func slugifyPresetID(raw string) string {
 func genericDateLayouts(layout string) ([]string, error) {
 	trimmed := strings.TrimSpace(layout)
 	upper := strings.ToUpper(trimmed)
+	var layouts []string
 	switch upper {
 	case "", "AUTO":
-		return []string{
+		layouts = []string{
 			"2006-01-02",
 			"02.01.2006",
 			"02.01.2006 15:04",
@@ -133,24 +135,27 @@ func genericDateLayouts(layout string) ([]string, error) {
 			"2006-01-02 15:04",
 			"01/02/2006",
 			"2006/01/02",
-		}, nil
+		}
 	case "YYYY-MM-DD":
-		return []string{"2006-01-02"}, nil
+		layouts = []string{"2006-01-02"}
 	case "DD.MM.YYYY":
-		return []string{"02.01.2006"}, nil
+		layouts = []string{"02.01.2006"}
 	case "DD.MM.YYYY HH:MM":
-		return []string{"02.01.2006 15:04"}, nil
+		layouts = []string{"02.01.2006 15:04"}
 	case "DD.MM.YYYY HH:MM:SS":
-		return []string{"02.01.2006 15:04:05"}, nil
+		layouts = []string{"02.01.2006 15:04:05"}
 	case "MM/DD/YYYY":
-		return []string{"01/02/2006"}, nil
+		layouts = []string{"01/02/2006"}
+	case "YYYY-MM-DD HH:MM":
+		layouts = []string{"2006-01-02 15:04"}
 	case "YYYY-MM-DD HH:MM:SS":
-		return []string{"2006-01-02 15:04:05"}, nil
+		layouts = []string{"2006-01-02 15:04:05"}
+	case "YYYY/MM/DD":
+		layouts = []string{"2006/01/02"}
+	default:
+		return nil, fmt.Errorf("unsupported date layout %q", layout)
 	}
-	if strings.Contains(trimmed, "2006") || strings.Contains(trimmed, "01") || strings.Contains(trimmed, "02") {
-		return []string{trimmed}, nil
-	}
-	return nil, fmt.Errorf("unsupported date layout %q", layout)
+	return layouts, nil
 }
 
 func genericRequiredHeaderName(col string) string {
@@ -232,6 +237,9 @@ func BuildGenericCSVProfile(m GenericCSVMapping) (BrokerProfile, error) {
 	if defaultTxType != "" && !validTxTypeList[defaultTxType] {
 		return BrokerProfile{}, fmt.Errorf("invalid default_tx_type %q", m.DefaultTxType)
 	}
+	if strings.TrimSpace(m.ActionCol) == "" && defaultTxType == "" {
+		return BrokerProfile{}, fmt.Errorf("action_col or default_tx_type is required")
+	}
 	presetName := strings.TrimSpace(m.PresetName)
 	brokerName := strings.TrimSpace(m.BrokerName)
 	name := firstNonEmpty(presetName, brokerName, "Generic CSV")
@@ -240,6 +248,12 @@ func BuildGenericCSVProfile(m GenericCSVMapping) (BrokerProfile, error) {
 	}
 	idSource := firstNonEmpty(m.PresetID, m.PresetName, m.BrokerName, m.SourceSlug, "profile")
 	presetID := slugifyPresetID(idSource)
+	for IsBuiltinProfileID(presetID) {
+		presetID = slugifyPresetID("custom_" + presetID)
+		if len(presetID) > maxProfileIDLen {
+			presetID = presetID[:maxProfileIDLen]
+		}
+	}
 	actionMap := defaultGenericActionMap()
 	for key, target := range m.ActionMap {
 		k := normalizeActionValue(key)
@@ -305,10 +319,15 @@ func LoadCustomProfiles(ctx context.Context, q *sqlcdb.Queries) ([]BrokerProfile
 	if profiles == nil {
 		profiles = []BrokerProfile{}
 	}
+	seen := map[string]bool{}
 	for _, profile := range profiles {
 		if err := ValidateBrokerProfile(profile); err != nil {
 			return nil, fmt.Errorf("invalid custom import profile: %w", err)
 		}
+		if seen[profile.ID] {
+			return nil, fmt.Errorf("duplicate custom import profile id %q", profile.ID)
+		}
+		seen[profile.ID] = true
 	}
 	return profiles, nil
 }
@@ -317,45 +336,54 @@ func SaveCustomProfile(ctx context.Context, mgr *db.DBManager, profile BrokerPro
 	if err := ValidateBrokerProfile(profile); err != nil {
 		return err
 	}
-	existing, err := LoadCustomProfiles(ctx, mgr.Queries())
-	if err != nil {
-		return err
+	if IsBuiltinProfileID(profile.ID) {
+		return fmt.Errorf("profile id %q conflicts with a built-in profile", profile.ID)
 	}
-	updated := false
-	for i := range existing {
-		if existing[i].ID == profile.ID {
-			existing[i] = profile
-			updated = true
-			break
+	return mgr.WithTx(ctx, func(tx *sql.Tx) error {
+		q := sqlcdb.New(tx)
+		existing, err := LoadCustomProfiles(ctx, q)
+		if err != nil {
+			return err
 		}
-	}
-	if !updated {
-		existing = append(existing, profile)
-	}
-	payload, err := json.Marshal(existing)
-	if err != nil {
-		return fmt.Errorf("encode custom import profiles: %w", err)
-	}
-	return db.SaveCustomImportProfilesJSON(ctx, mgr, payload)
+		updated := false
+		for i := range existing {
+			if existing[i].ID == profile.ID {
+				existing[i] = profile
+				updated = true
+				break
+			}
+		}
+		if !updated {
+			existing = append(existing, profile)
+		}
+		payload, err := json.Marshal(existing)
+		if err != nil {
+			return fmt.Errorf("encode custom import profiles: %w", err)
+		}
+		return db.SaveCustomImportProfilesJSONQueries(ctx, q, payload)
+	})
 }
 
 func DeleteCustomProfile(ctx context.Context, mgr *db.DBManager, profileID string) error {
-	existing, err := LoadCustomProfiles(ctx, mgr.Queries())
-	if err != nil {
-		return err
-	}
-	filtered := make([]BrokerProfile, 0, len(existing))
-	for _, profile := range existing {
-		if profile.ID == profileID {
-			continue
+	return mgr.WithTx(ctx, func(tx *sql.Tx) error {
+		q := sqlcdb.New(tx)
+		existing, err := LoadCustomProfiles(ctx, q)
+		if err != nil {
+			return err
 		}
-		filtered = append(filtered, profile)
-	}
-	payload, err := json.Marshal(filtered)
-	if err != nil {
-		return fmt.Errorf("encode custom import profiles: %w", err)
-	}
-	return db.SaveCustomImportProfilesJSON(ctx, mgr, payload)
+		filtered := make([]BrokerProfile, 0, len(existing))
+		for _, profile := range existing {
+			if profile.ID == profileID {
+				continue
+			}
+			filtered = append(filtered, profile)
+		}
+		payload, err := json.Marshal(filtered)
+		if err != nil {
+			return fmt.Errorf("encode custom import profiles: %w", err)
+		}
+		return db.SaveCustomImportProfilesJSONQueries(ctx, q, payload)
+	})
 }
 
 func RegistryWithCustomProfiles(ctx context.Context, q *sqlcdb.Queries) (*Registry, error) {
@@ -368,5 +396,5 @@ func RegistryWithCustomProfiles(ctx context.Context, q *sqlcdb.Queries) (*Regist
 	if err != nil {
 		return nil, err
 	}
-	return reg.WithExtraImporters(extra), nil
+	return reg.WithExtraImportersChecked(extra)
 }

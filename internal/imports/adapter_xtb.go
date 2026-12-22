@@ -28,9 +28,21 @@ func (XTBAdapter) Detect(file ExtractedFile) int {
 	for _, table := range file.Tables {
 		name := strings.ToUpper(strings.TrimSpace(table.SheetName))
 		if strings.Contains(name, "CASH OPERATION HISTORY") || strings.Contains(name, "CASH OPERATIONS") {
-			hasCash = true
+			for i, row := range table.Rows {
+				if i >= 15 {
+					break
+				}
+				headers := map[string]bool{}
+				for _, cell := range row {
+					headers[strings.ToLower(strings.TrimSpace(cell))] = true
+				}
+				if headers["type"] && headers["time"] && headers["amount"] && headers["id"] {
+					hasCash = true
+					break
+				}
+			}
 		}
-		if strings.Contains(name, "CLOSED POSITION HISTORY") || strings.Contains(name, "OPEN POSITION") {
+		if name == "CLOSED POSITIONS" || name == "OPEN POSITIONS" {
 			hasClosedOrOpen = true
 		}
 	}
@@ -117,10 +129,25 @@ func (XTBAdapter) Parse(file ExtractedFile) ([]*CanonicalRow, []string, error) {
 	return out, warnings, nil
 }
 
+func xtbInstrumentLabel(ticker, mic string) string {
+	if mic == "" || mic == "XXXX" {
+		return ticker
+	}
+	return fmt.Sprintf("%s (%s)", ticker, mic)
+}
+
 func (XTBAdapter) Preview(ctx context.Context, q sqlutil.Executor, files []ExtractedFile, opts PreviewOptions) (*UnifiedPreview, error) {
-	sqlDB, ok := q.(*sql.DB)
-	if !ok {
-		return nil, fmt.Errorf("XTB preview requires a *sql.DB executor")
+	workbooks := make([]*XTBParsedWorkbook, 0, len(files))
+	for _, file := range files {
+		parsed, err := ParseXTBXLSX(file.RawBytes, file.Filename)
+		if err != nil {
+			return nil, err
+		}
+		workbooks = append(workbooks, parsed)
+	}
+	filePreviews, err := previewXTBWorkbooks(ctx, q, workbooks, xtbImportOptions(opts))
+	if err != nil {
+		return nil, err
 	}
 	preview := &UnifiedPreview{
 		ProfileID:           "xtb_xlsx",
@@ -130,44 +157,55 @@ func (XTBAdapter) Preview(ctx context.Context, q sqlutil.Executor, files []Extra
 		AccountsToCreate:    []string{},
 		InstrumentsToCreate: []string{},
 	}
-	instrumentSet := map[string]bool{}
-	for _, file := range files {
-		filePreview, err := PreviewXTBImport(ctx, sqlDB, file.RawBytes, file.Filename)
-		if err != nil {
-			return nil, err
-		}
+	accountSet := map[string]bool{}
+	instrumentLabels := map[string]string{}
+	for i, filePreview := range filePreviews {
 		preview.Total += filePreview.TotalCount
 		preview.New += filePreview.NewCount
 		preview.Duplicates += filePreview.DuplicateCount
 		preview.Skipped += filePreview.SkippedCount
 		preview.Warnings += len(filePreview.Warnings)
 		preview.WarningMessages = append(preview.WarningMessages, filePreview.Warnings...)
-		if filePreview.WillCreateAccount && filePreview.AccountName != "" {
+		if filePreview.WillCreateAccount && filePreview.AccountName != "" && !accountSet[filePreview.AccountName] {
+			accountSet[filePreview.AccountName] = true
 			preview.AccountsToCreate = append(preview.AccountsToCreate, filePreview.AccountName)
 		}
+		filename := workbooks[i].Filename
 		for _, row := range filePreview.Rows {
-			canonical := xtbRowToCanonical(row, filePreview.AccountName, file.Filename)
+			canonical := xtbRowToCanonical(row, filePreview.AccountName, filename)
 			canonical.TaxWrapper = filePreview.TaxWrapper
 			canonical.AccountCurrency = filePreview.Currency
 			preview.Rows = append(preview.Rows, canonical)
-			if !row.IsSkipped && !row.IsDuplicate && row.Ticker != "" {
-				instrumentSet[row.Ticker] = true
+			if row.IsSkipped || row.IsDuplicate || row.Ticker == "" || row.ExchangeMIC == "" {
+				continue
+			}
+			if _, exists, err := xtbFindExistingInstrumentID(ctx, q, row); err != nil {
+				return nil, err
+			} else if exists {
+				continue
+			}
+			key := row.ExchangeMIC + "\x00" + row.Ticker
+			if _, ok := instrumentLabels[key]; !ok {
+				instrumentLabels[key] = xtbInstrumentLabel(row.Ticker, row.ExchangeMIC)
 			}
 		}
 	}
-	labels := make([]string, 0, len(instrumentSet))
-	for label := range instrumentSet {
-		labels = append(labels, label)
+	preview.InstrumentsToCreate = make([]string, 0, len(instrumentLabels))
+	for _, label := range instrumentLabels {
+		preview.InstrumentsToCreate = append(preview.InstrumentsToCreate, label)
 	}
-	sort.Strings(labels)
-	preview.InstrumentsToCreate = labels
+	sort.Strings(preview.InstrumentsToCreate)
 	return preview, nil
 }
 
 func (XTBAdapter) Commit(ctx context.Context, mgr *db.DBManager, files []ExtractedFile, opts CommitOptions) (*UnifiedCommitResult, error) {
-	before, err := snapshotInstruments(ctx, mgr.DB())
-	if err != nil {
-		return nil, err
+	workbooks := make([]*XTBParsedWorkbook, 0, len(files))
+	for _, file := range files {
+		parsed, err := ParseXTBXLSX(file.RawBytes, file.Filename)
+		if err != nil {
+			return nil, err
+		}
+		workbooks = append(workbooks, parsed)
 	}
 	result := &UnifiedCommitResult{
 		ProfileID:                "xtb_xlsx",
@@ -177,28 +215,24 @@ func (XTBAdapter) Commit(ctx context.Context, mgr *db.DBManager, files []Extract
 		CreatedInstrumentIDs:     []int64{},
 		Warnings:                 []string{},
 	}
-	for _, file := range files {
-		res, err := CommitXTBImport(ctx, mgr.DB(), file.RawBytes, file.Filename)
+	err := mgr.WithTx(ctx, func(tx *sql.Tx) error {
+		outcome, err := commitXTBWorkbooksTx(ctx, tx, workbooks, xtbImportOptions(opts))
 		if err != nil {
-			return nil, err
+			return err
 		}
-		result.Inserted += res.Inserted
-		result.SkippedDuplicates += res.SkippedDuplicates
-		result.SkippedWarnings += res.SkippedWarnings
-		result.CreatedAccounts += res.CreatedAccounts
-		result.CreatedInstruments += res.CreatedInstruments
-		if res.CreatedAccounts > 0 && res.AccountName != "" {
-			result.CreatedAccountNames = append(result.CreatedAccountNames, res.AccountName)
-		}
-		result.Warnings = append(result.Warnings, res.Warnings...)
-	}
-	newIDs, newTickers, err := instrumentDiff(ctx, mgr.DB(), before)
+		result.Inserted = outcome.inserted
+		result.SkippedDuplicates = outcome.skippedDuplicates
+		result.SkippedWarnings = outcome.skippedWarnings
+		result.CreatedAccounts = outcome.createdAccounts
+		result.CreatedInstruments = outcome.createdInstruments
+		result.CreatedAccountNames = outcome.createdAccountNames
+		result.CreatedInstrumentIDs = outcome.createdInstrumentIDs
+		result.CreatedInstrumentTickers = outcome.createdInstrumentTickers
+		result.Warnings = outcome.warnings
+		return nil
+	})
 	if err != nil {
 		return nil, err
-	}
-	result.CreatedInstrumentIDs = newIDs
-	if len(newTickers) > 0 {
-		result.CreatedInstrumentTickers = newTickers
 	}
 	return result, nil
 }

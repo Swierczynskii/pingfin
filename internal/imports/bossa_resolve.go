@@ -211,9 +211,13 @@ func bossaGetOrCreateInstrument(ctx context.Context, q sqlutil.Executor, row *Bo
 	if isin != nil {
 		isinArg = *isin
 	}
+	yf, stooq := InferMarketSymbols(resolvedTicker, exchangeMic)
 	res, err := q.ExecContext(ctx, `
-		INSERT INTO instruments (isin, exchange_mic, ticker, name, asset_class, currency)
-		VALUES (?, ?, ?, ?, ?, ?)`, isinArg, exchangeMic, resolvedTicker, resolvedName, assetClass, row.Currency)
+		INSERT INTO instruments (
+			isin, exchange_mic, ticker, name, asset_class, currency, yfinance_symbol, stooq_symbol
+		)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, isinArg, exchangeMic, resolvedTicker, resolvedName, assetClass, row.Currency,
+		sqlutil.NullString(yf), sqlutil.NullString(stooq))
 	if err != nil {
 		return nil, nil, err
 	}

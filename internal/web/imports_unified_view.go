@@ -4,6 +4,7 @@ import (
 	"context"
 	"sort"
 	"strconv"
+	"strings"
 
 	"pingfin/internal/db"
 	"pingfin/internal/imports"
@@ -52,6 +53,8 @@ type unifiedPreviewView struct {
 	WarningMessages     []string
 	AccountsToCreate    []string
 	InstrumentsToCreate []string
+	RowsTruncated       bool
+	RowsShown           int
 	UnrecognizedCSV     bool
 	SampleFilename      string
 	SampleEncoding      string
@@ -94,10 +97,16 @@ func unifiedPreviewToView(p *imports.UnifiedPreview, confidence int) *unifiedPre
 		AccountsToCreate:    p.AccountsToCreate,
 		InstrumentsToCreate: p.InstrumentsToCreate,
 	}
+	shown := 0
 	for _, row := range p.Rows {
 		if row == nil {
 			continue
 		}
+		if shown >= unifiedMaxPreviewRows {
+			out.RowsTruncated = true
+			break
+		}
+		shown++
 		charges := row.Fee.Add(row.Tax)
 		out.Rows = append(out.Rows, unifiedRowView{
 			RowNumber:      row.RowNumber,
@@ -122,6 +131,7 @@ func unifiedPreviewToView(p *imports.UnifiedPreview, confidence int) *unifiedPre
 			Warning:        row.Warning,
 		})
 	}
+	out.RowsShown = shown
 	return out
 }
 
@@ -221,4 +231,34 @@ func (h *crudHandlers) unifiedContext(ctx context.Context, selectedProfile strin
 	}
 	setBanner(data, banner, "banner")
 	return data
+}
+
+func looksLikeInternalError(msg string) bool {
+	lower := strings.ToLower(msg)
+	for _, needle := range []string{"sql:", "sqlite", "constraint", "database", "no such table", "driver", "parse csv:", "xml:", "unexpected eof", "zip:"} {
+		if strings.Contains(lower, needle) {
+			return true
+		}
+	}
+	return false
+}
+
+func (h *crudHandlers) unifiedCommitBanner(ctx context.Context, result *imports.UnifiedCommitResult, view *unifiedResultView) *Banner {
+	lang := LangFromContext(ctx)
+	tr := h.s.Translator().TranslateForLang(lang)
+	level := "info"
+	title := tr("import.unified_banner_no_new")
+	if result.Inserted > 0 {
+		level = "success"
+		title = tr("import.unified_banner_imported", "count", result.Inserted)
+	}
+	msg := tr("import.unified_banner_summary",
+		"duplicates", result.SkippedDuplicates,
+		"warnings", result.SkippedWarnings,
+		"accounts", result.CreatedAccounts,
+		"instruments", result.CreatedInstruments)
+	if result.Inserted > 0 && view == nil {
+		level = "success"
+	}
+	return &Banner{Level: level, Title: title, Message: msg, Dismissible: true}
 }

@@ -14,6 +14,13 @@ import (
 var (
 	ErrInvalidWorkbook = errors.New("invalid xlsx workbook")
 	ErrPartTooLarge    = errors.New("xlsx xml part exceeds size limit")
+	ErrSheetBounds     = errors.New("xlsx sheet exceeds row, column, or cell bounds")
+)
+
+const (
+	MaxSheetRows  = 100000
+	MaxSheetCols  = 512
+	MaxSheetCells = 1000000
 )
 
 type Sheet struct {

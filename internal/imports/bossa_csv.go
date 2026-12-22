@@ -69,7 +69,10 @@ func ParseBossaCSV(content []byte) ([]*BossaParsedRow, error) {
 	if !utf8.Valid(textBytes) {
 		return nil, bossaErrf("BOSSA CSV must be valid UTF-8 text.")
 	}
-	text := string(textBytes)
+	return parseBossaCSVText(string(textBytes))
+}
+
+func parseBossaCSVText(text string) ([]*BossaParsedRow, error) {
 	reader := csv.NewReader(strings.NewReader(text))
 	reader.Comma = ';'
 	reader.FieldsPerRecord = -1

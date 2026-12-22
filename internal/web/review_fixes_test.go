@@ -1,0 +1,132 @@
+package web
+
+import (
+	"context"
+	"net/url"
+	"strings"
+	"testing"
+
+	"pingfin/internal/imports"
+)
+
+func TestReviewGenericPresetSavedOnlyOnCommitAndEditFlow(t *testing.T) {
+	env := newUnifiedWebEnv(t)
+	csv := []byte("Custom Date;Custom Value;Memo\n2026-01-02;100;hello\n")
+	file := unifiedTestFile{field: "files", filename: "unknown.csv", content: csv}
+	preview := env.postFiles("/import/preview", []unifiedTestFile{file}, nil)
+	if preview.Code != 200 {
+		t.Fatalf("unrecognized preview status = %d body %.300s", preview.Code, preview.Body.String())
+	}
+	payload := unifiedExtractFilesPayload(t, preview.Body.String())
+	form := url.Values{
+		"files_payload":    {payload},
+		"date_col":         {"Custom Date"},
+		"date_layout":      {"auto"},
+		"decimal_locale":   {"auto"},
+		"default_currency": {"PLN"},
+		"default_tx_type":  {"DEPOSIT"},
+		"net_amount_col":   {"Custom Value"},
+		"preset_id":        {"custom_test_preset"},
+		"preset_name":      {"Test Preset"},
+		"broker_name":      {"Test Broker"},
+		"source_slug":      {"TEST_BROKER"},
+		"save_preset":      {"1"},
+	}
+	genericPreview := env.postForm("/import/generic/preview", form)
+	if genericPreview.Code != 200 {
+		t.Fatalf("generic preview status = %d body %.800s", genericPreview.Code, genericPreview.Body.String())
+	}
+	body := genericPreview.Body.String()
+	if !strings.Contains(body, `name="date_col"`) {
+		t.Error("generic preview should keep mapper form editable")
+	}
+	if !strings.Contains(body, `name="save_preset" value="1"`) {
+		t.Error("generic preview commit form should preserve save_preset")
+	}
+	loaded, err := imports.LoadCustomProfiles(context.Background(), env.mgr.Queries())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(loaded) != 0 {
+		t.Fatalf("preview must not persist presets: %+v", loaded)
+	}
+	commitPayload := unifiedExtractFilesPayload(t, body)
+	commitForm := url.Values{}
+	for k, v := range form {
+		commitForm[k] = append([]string(nil), v...)
+	}
+	commitForm.Set("files_payload", commitPayload)
+	commit := env.postForm("/import/generic/commit", commitForm)
+	if commit.Code != 200 || !strings.Contains(commit.Body.String(), "Imported 1 transaction(s)") {
+		t.Fatalf("generic commit status=%d body %.800s", commit.Code, commit.Body.String())
+	}
+	loaded, err = imports.LoadCustomProfiles(context.Background(), env.mgr.Queries())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(loaded) != 1 || loaded[0].ID != "custom_test_preset" {
+		t.Fatalf("commit should persist preset: %+v", loaded)
+	}
+}
+
+func TestReviewPresetHTMXPartialAndDeleteForm(t *testing.T) {
+	env := newUnifiedWebEnv(t)
+	form := url.Values{
+		"date_col":         {"Date"},
+		"net_amount_col":   {"Amount"},
+		"default_tx_type":  {"DEPOSIT"},
+		"date_layout":      {"auto"},
+		"decimal_locale":   {"auto"},
+		"default_currency": {"PLN"},
+		"preset_id":        {"custom_html_preset"},
+		"preset_name":      {"HTML Preset"},
+		"broker_name":      {"Test Broker"},
+		"source_slug":      {"TEST_BROKER"},
+	}
+	saved := env.postForm("/import/profiles", form)
+	if saved.Code != 200 {
+		t.Fatalf("save status = %d body %.300s", saved.Code, saved.Body.String())
+	}
+	savedBody := saved.Body.String()
+	if strings.Contains(savedBody, "<!DOCTYPE html>") {
+		t.Error("HTMX preset save returned full page")
+	}
+	if !strings.Contains(savedBody, `hx-post="/import/profiles/custom_html_preset/delete"`) {
+		t.Errorf("preset partial missing htmx delete form: %.500s", savedBody)
+	}
+	deleted := env.postForm("/import/profiles/custom_html_preset/delete", nil)
+	if deleted.Code != 200 {
+		t.Fatalf("delete status = %d body %.300s", deleted.Code, deleted.Body.String())
+	}
+	if strings.Contains(deleted.Body.String(), "<!DOCTYPE html>") || strings.Contains(deleted.Body.String(), "HTML Preset") {
+		t.Errorf("delete should refresh partial list without preset: %.500s", deleted.Body.String())
+	}
+}
+
+func TestReviewImportPageLocaleHTMXAndDropzone(t *testing.T) {
+	env := newUnifiedWebEnv(t)
+	rec := doRequest(env.handler, "GET", "/import", sameOriginHeaders, nil)
+	body := rec.Body.String()
+	if strings.Contains(body, "import.bossa_tab") || strings.Contains(body, "import.xtb_tab") {
+		t.Error("raw missing locale keys rendered in import nav")
+	}
+	if !strings.Contains(body, `"code":"400","swap":true`) {
+		t.Error("HTMX config should swap 400 responses")
+	}
+	if !strings.Contains(body, `data-hint=`) || !strings.Contains(body, `list.getAttribute("data-hint")`) {
+		t.Error("dropzone should clear file list back to hint")
+	}
+	env.lang = "pl"
+	file := unifiedTestFile{field: "files", filename: "bossa.csv", content: unifiedBossaCSV()}
+	commit := env.postFiles("/import/commit", []unifiedTestFile{file}, nil)
+	if commit.Code != 200 {
+		t.Fatalf("PL commit status = %d body %.500s", commit.Code, commit.Body.String())
+	}
+	plBody := commit.Body.String()
+	if !strings.Contains(plBody, "Zaimportowano 2 transakcji") {
+		t.Errorf("PL commit banner not localized: %.800s", plBody)
+	}
+	if got := strings.Count(plBody, "Uruchomiono synchronizację cen"); got != 1 {
+		t.Errorf("price sync notice count = %d, want 1", got)
+	}
+}

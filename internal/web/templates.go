@@ -151,6 +151,16 @@ func (ts *Templates) registerUnifiedImportTemplates() error {
 				return set, nil
 			},
 		}
+		ts.pages[templateKey(lang, "unified_presets")] = &templateEntry{
+			root: "unified_presets",
+			load: func() (*template.Template, error) {
+				set, err := ts.pageSet(lang, []string{partialSrc, mapperSrc})
+				if err != nil {
+					return nil, fmt.Errorf("register partial %q (%s): %w", "unified_presets", lang, err)
+				}
+				return set, nil
+			},
+		}
 	}
 	return nil
 }

@@ -81,9 +81,18 @@ func (d *DeclarativeImporter) Detect(file ExtractedFile) int {
 				passedChecks++
 			}
 		}
-		sheetNames := p.Detect.SheetNames
+		sheetNames := append([]string(nil), p.Detect.SheetNames...)
 		if p.SheetName != "" {
-			sheetNames = append(sheetNames, p.SheetName)
+			found := false
+			for _, existing := range sheetNames {
+				if strings.EqualFold(strings.TrimSpace(existing), strings.TrimSpace(p.SheetName)) {
+					found = true
+					break
+				}
+			}
+			if !found {
+				sheetNames = append(sheetNames, p.SheetName)
+			}
 		}
 		for _, sheet := range sheetNames {
 			totalChecks++
@@ -111,26 +120,35 @@ func (d *DeclarativeImporter) Parse(file ExtractedFile) ([]*CanonicalRow, []stri
 	return parseProfileFile(d.profile, file)
 }
 
-func (d *DeclarativeImporter) Preview(ctx context.Context, q sqlutil.Executor, files []ExtractedFile, opts PreviewOptions) (*UnifiedPreview, error) {
+func (d *DeclarativeImporter) parseFiles(files []ExtractedFile) ([]*CanonicalRow, error) {
 	var allRows []*CanonicalRow
-	for _, file := range files {
+	for i, file := range files {
 		rows, _, err := d.Parse(file)
 		if err != nil {
 			return nil, err
 		}
+		for _, row := range rows {
+			if row != nil {
+				row.FileOrdinal = i + 1
+			}
+		}
 		allRows = append(allRows, rows...)
+	}
+	return allRows, nil
+}
+
+func (d *DeclarativeImporter) Preview(ctx context.Context, q sqlutil.Executor, files []ExtractedFile, opts PreviewOptions) (*UnifiedPreview, error) {
+	allRows, err := d.parseFiles(files)
+	if err != nil {
+		return nil, err
 	}
 	return PreviewCanonicalRows(ctx, q, d.profile.ID, d.profile.Name, d.profile.SourceSlug, allRows, opts)
 }
 
 func (d *DeclarativeImporter) Commit(ctx context.Context, mgr *db.DBManager, files []ExtractedFile, opts CommitOptions) (*UnifiedCommitResult, error) {
-	var allRows []*CanonicalRow
-	for _, file := range files {
-		rows, _, err := d.Parse(file)
-		if err != nil {
-			return nil, err
-		}
-		allRows = append(allRows, rows...)
+	allRows, err := d.parseFiles(files)
+	if err != nil {
+		return nil, err
 	}
 	return CommitCanonicalRows(ctx, mgr, d.profile.ID, d.profile.Name, d.profile.SourceSlug, allRows, opts)
 }

@@ -7,6 +7,8 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/shopspring/decimal"
+
 	"pingfin/internal/db"
 	"pingfin/internal/money"
 	"pingfin/internal/sqlutil"
@@ -26,9 +28,18 @@ func canonicalPayload(row *CanonicalRow) string {
 		row.Fee.StringFixed(2),
 		row.Tax.StringFixed(2),
 		row.NetAmount.StringFixed(2),
+		strings.ToUpper(strings.TrimSpace(row.ExchangeMIC)),
+		canonicalFxRate(row.FxRate),
 		strings.TrimSpace(row.Notes),
 	}
 	return strings.Join(parts, "|")
+}
+
+func canonicalFxRate(rate *decimal.Decimal) string {
+	if rate == nil {
+		return ""
+	}
+	return rate.StringFixed(6)
 }
 
 func ComputeCanonicalHash(row *CanonicalRow, occurrence int) string {
@@ -69,7 +80,7 @@ func PreviewCanonicalRows(ctx context.Context, q sqlutil.Executor, profileID, pr
 			row.SourceSlug = sourceSlug
 		}
 		if strings.TrimSpace(row.ExternalID) == "" || strings.TrimSpace(row.ImportHash) == "" {
-			sig := canonicalPayload(row)
+			sig := fmt.Sprintf("%d\x00%s\x00%s", row.FileOrdinal, strings.TrimSpace(row.SourceFile), canonicalPayload(row))
 			occ := sigCounts[sig]
 			sigCounts[sig] = occ + 1
 			if strings.TrimSpace(row.ExternalID) == "" {
@@ -125,17 +136,11 @@ func PreviewCanonicalRows(ctx context.Context, q sqlutil.Executor, profileID, pr
 		extID := strings.TrimSpace(row.ExternalID)
 		hash := strings.TrimSpace(row.ImportHash)
 		isDup := false
-		if extID != "" {
-			if state.extIDs[extID] {
-				isDup = true
-			}
-			state.extIDs[extID] = true
+		if extID != "" && state.extIDs[extID] {
+			isDup = true
 		}
-		if hash != "" {
-			if state.hashes[hash] {
-				isDup = true
-			}
-			state.hashes[hash] = true
+		if hash != "" && state.hashes[hash] {
+			isDup = true
 		}
 
 		switch {
@@ -152,6 +157,12 @@ func PreviewCanonicalRows(ctx context.Context, q sqlutil.Executor, profileID, pr
 		default:
 			row.Status = RowStatusNew
 			preview.New++
+			if extID != "" {
+				state.extIDs[extID] = true
+			}
+			if hash != "" {
+				state.hashes[hash] = true
+			}
 		}
 
 		if row.Status == RowStatusNew {
@@ -219,6 +230,9 @@ func CommitCanonicalRows(ctx context.Context, mgr *db.DBManager, profileID, prof
 			accountName := strings.TrimSpace(row.AccountName)
 			broker := strings.TrimSpace(row.BrokerName)
 			accountCurrency := firstNonEmpty(strings.TrimSpace(row.AccountCurrency), "PLN")
+			if _, ok := normalizeCurrency(accountCurrency); !ok {
+				return fmt.Errorf("row %d: invalid account currency %q", row.RowNumber, row.AccountCurrency)
+			}
 			accountID, createdAccount, created, err := GetOrCreateAccount(ctx, tx, opts.AccountID, accountName, broker, taxWrapper, accountCurrency)
 			if err != nil {
 				return err
@@ -252,6 +266,9 @@ func CommitCanonicalRows(ctx context.Context, mgr *db.DBManager, profileID, prof
 			source := strings.ToUpper(strings.TrimSpace(firstNonEmpty(row.SourceSlug, sourceSlug)))
 			if source == "" {
 				source = "MANUAL"
+			}
+			if !sourceSlugRe.MatchString(source) {
+				return fmt.Errorf("row %d: invalid source slug %q", row.RowNumber, source)
 			}
 			if err := insertImportedTx(ctx, tx, importedTx{
 				accountID:    accountID,

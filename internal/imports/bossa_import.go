@@ -10,11 +10,12 @@ import (
 	"pingfin/internal/sqlutil"
 )
 
-func PreviewBossaImport(ctx context.Context, db *sql.DB, content []byte) (*BossaImportPreview, error) {
-	rows, err := ParseBossaCSV(content)
-	if err != nil {
-		return nil, err
-	}
+type bossaImportOptions struct {
+	AccountID  *int64
+	TaxWrapper string
+}
+
+func previewBossaImportRows(ctx context.Context, q sqlutil.Executor, rows []*BossaParsedRow, opts bossaImportOptions) (*BossaImportPreview, error) {
 	hints := bossaBuildSymbolHints(rows)
 	accountIDs := map[string]*int64{}
 	dedupByAccount := map[int64][2]map[string]bool{}
@@ -27,38 +28,63 @@ func PreviewBossaImport(ctx context.Context, db *sql.DB, content []byte) (*Bossa
 	var warningMessages []string
 	newCount, dupCount, warningCount := 0, 0, 0
 
+	var overrideID *int64
+	if opts.AccountID != nil {
+		id, err := ResolveAccountID(ctx, q, opts.AccountID, "", "")
+		if err != nil {
+			return nil, err
+		}
+		overrideID = id
+		extSet, hashSet, err := loadTxDedupSets(ctx, q, *id)
+		if err != nil {
+			return nil, err
+		}
+		dedupByAccount[*id] = [2]map[string]bool{extSet, hashSet}
+	}
+
 	for _, row := range rows {
-		if _, ok := accountIDs[row.AccountRaw]; !ok {
-			accID, err := bossaFindExistingAccountID(ctx, db, row.AccountRaw)
-			if err != nil {
-				return nil, err
-			}
-			accountIDs[row.AccountRaw] = accID
-			if accID != nil {
-				extSet, hashSet, err := loadTxDedupSets(ctx, db, *accID)
+		var accID *int64
+		accountDedupKey := row.AccountRaw
+		if overrideID != nil {
+			accID = overrideID
+			accountDedupKey = "id:" + fmt.Sprintf("%d", *overrideID)
+		} else {
+			if _, ok := accountIDs[row.AccountRaw]; !ok {
+				existing, err := bossaFindExistingAccountID(ctx, q, row.AccountRaw)
 				if err != nil {
 					return nil, err
 				}
-				dedupByAccount[*accID] = [2]map[string]bool{extSet, hashSet}
-			} else if !seenNewAccounts[row.AccountRaw] {
-				seenNewAccounts[row.AccountRaw] = true
-				accountsToCreate = append(accountsToCreate, fmt.Sprintf("%s (%s)", bossaCanonicalAccountName(row.AccountRaw), row.TaxWrapper))
+				accountIDs[row.AccountRaw] = existing
+				if existing != nil {
+					if _, loaded := dedupByAccount[*existing]; !loaded {
+						extSet, hashSet, err := loadTxDedupSets(ctx, q, *existing)
+						if err != nil {
+							return nil, err
+						}
+						dedupByAccount[*existing] = [2]map[string]bool{extSet, hashSet}
+					}
+				} else if !seenNewAccounts[row.AccountRaw] {
+					seenNewAccounts[row.AccountRaw] = true
+					taxWrapper := firstNonEmpty(opts.TaxWrapper, row.TaxWrapper)
+					accountsToCreate = append(accountsToCreate, fmt.Sprintf("%s (%s)", bossaCanonicalAccountName(row.AccountRaw), taxWrapper))
+				}
 			}
+			accID = accountIDs[row.AccountRaw]
 		}
-		accID := accountIDs[row.AccountRaw]
 		isDup := false
+		seenExtKey, seenHashKey := "", ""
 		if row.ExternalID != nil {
-			fileKey := row.AccountRaw + "\x00" + *row.ExternalID
+			fileKey := accountDedupKey + "\x00" + *row.ExternalID
 			if seenInFileExt[fileKey] || (accID != nil && dedupByAccount[*accID][0][*row.ExternalID]) {
 				isDup = true
 			}
-			seenInFileExt[fileKey] = true
+			seenExtKey = fileKey
 		} else if row.ImportHash != nil {
-			fileKey := row.AccountRaw + "\x00" + *row.ImportHash
+			fileKey := accountDedupKey + "\x00" + *row.ImportHash
 			if seenInFileHash[fileKey] || (accID != nil && dedupByAccount[*accID][1][*row.ImportHash]) {
 				isDup = true
 			}
-			seenInFileHash[fileKey] = true
+			seenHashKey = fileKey
 		}
 		row.IsDuplicate = isDup
 
@@ -69,6 +95,12 @@ func PreviewBossaImport(ctx context.Context, db *sql.DB, content []byte) (*Bossa
 				warningMessages = append(warningMessages, fmt.Sprintf("Line %d: %s", row.RowNumber, *row.Warning))
 			}
 			continue
+		}
+		if seenExtKey != "" {
+			seenInFileExt[seenExtKey] = true
+		}
+		if seenHashKey != "" {
+			seenInFileHash[seenHashKey] = true
 		}
 		if isDup {
 			row.Status = BossaRowStatusDuplicate
@@ -93,7 +125,7 @@ func PreviewBossaImport(ctx context.Context, db *sql.DB, content []byte) (*Bossa
 				}
 				instKey := strings.ToUpper(firstNonEmpty(bossaStrVal(isin), bossaStrVal(ticker), bossaStrVal(name)))
 				if instKey != "" && !seenNewInstrumentKeys[instKey] {
-					existing, err := bossaFindExistingInstrumentID(ctx, db, isin, ticker, name, row.Currency)
+					existing, err := bossaFindExistingInstrumentID(ctx, q, isin, ticker, name, row.Currency)
 					if err != nil {
 						return nil, err
 					}
@@ -124,26 +156,50 @@ func PreviewBossaImport(ctx context.Context, db *sql.DB, content []byte) (*Bossa
 	}, nil
 }
 
-func CommitBossaImport(ctx context.Context, db *sql.DB, content []byte) (*BossaImportResult, error) {
-	preview, err := PreviewBossaImport(ctx, db, content)
+func PreviewBossaImport(ctx context.Context, db *sql.DB, content []byte) (*BossaImportPreview, error) {
+	rows, err := ParseBossaCSV(content)
+	if err != nil {
+		return nil, err
+	}
+	return previewBossaImportRows(ctx, db, rows, bossaImportOptions{})
+}
+
+type bossaCommitOutcome struct {
+	result               *BossaImportResult
+	skippedWarnings      int
+	skippedWarningMsgs   []string
+	createdInstrumentIDs []int64
+}
+
+func commitBossaImportRows(ctx context.Context, tx *sql.Tx, rows []*BossaParsedRow, opts bossaImportOptions) (*bossaCommitOutcome, error) {
+	preview, err := previewBossaImportRows(ctx, tx, rows, opts)
 	if err != nil {
 		return nil, err
 	}
 	hints := bossaBuildSymbolHints(preview.Rows)
 	inserted := 0
 	skippedDuplicates := 0
+	skippedWarnings := 0
+	var skippedWarningMsgs []string
 	var createdAccountNames []string
 	var createdInstrumentTickers []string
+	var createdInstrumentIDs []int64
 	accountCache := map[string]int64{}
-
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		return nil, err
+	var overrideAccountID *int64
+	if opts.AccountID != nil {
+		id, err := ResolveAccountID(ctx, tx, opts.AccountID, "", "")
+		if err != nil {
+			return nil, err
+		}
+		overrideAccountID = id
 	}
-	defer func() { _ = tx.Rollback() }()
 
 	for _, row := range preview.Rows {
 		if row.TxType == nil {
+			skippedWarnings++
+			if row.Warning != nil {
+				skippedWarningMsgs = append(skippedWarningMsgs, fmt.Sprintf("Line %d: %s", row.RowNumber, *row.Warning))
+			}
 			continue
 		}
 		if row.IsDuplicate {
@@ -151,10 +207,13 @@ func CommitBossaImport(ctx context.Context, db *sql.DB, content []byte) (*BossaI
 			continue
 		}
 		var accountID int64
-		if cached, ok := accountCache[row.AccountRaw]; ok {
+		if overrideAccountID != nil {
+			accountID = *overrideAccountID
+		} else if cached, ok := accountCache[row.AccountRaw]; ok {
 			accountID = cached
 		} else {
-			id, createdName, err := bossaGetOrCreateAccount(ctx, tx, row.AccountRaw, row.TaxWrapper)
+			taxWrapper := firstNonEmpty(opts.TaxWrapper, row.TaxWrapper)
+			id, createdName, err := bossaGetOrCreateAccount(ctx, tx, row.AccountRaw, taxWrapper)
 			if err != nil {
 				return nil, err
 			}
@@ -170,6 +229,9 @@ func CommitBossaImport(ctx context.Context, db *sql.DB, content []byte) (*BossaI
 		}
 		if createdTicker != nil {
 			createdInstrumentTickers = append(createdInstrumentTickers, *createdTicker)
+			if instrumentID != nil {
+				createdInstrumentIDs = append(createdInstrumentIDs, *instrumentID)
+			}
 		}
 		if err := insertImportedTx(ctx, tx, importedTx{
 			accountID:    accountID,
@@ -193,18 +255,46 @@ func CommitBossaImport(ctx context.Context, db *sql.DB, content []byte) (*BossaI
 		}
 		inserted++
 	}
-	if err := tx.Commit(); err != nil {
-		return nil, err
-	}
 	if createdAccountNames == nil {
 		createdAccountNames = []string{}
 	}
 	if createdInstrumentTickers == nil {
 		createdInstrumentTickers = []string{}
 	}
-	return &BossaImportResult{
-		Inserted: inserted, SkippedDuplicates: skippedDuplicates, Warnings: preview.Warnings,
-		CreatedAccounts: len(createdAccountNames), CreatedInstruments: len(createdInstrumentTickers),
-		CreatedAccountNames: createdAccountNames, CreatedInstrumentTickers: createdInstrumentTickers,
+	if createdInstrumentIDs == nil {
+		createdInstrumentIDs = []int64{}
+	}
+	if skippedWarningMsgs == nil {
+		skippedWarningMsgs = []string{}
+	}
+	return &bossaCommitOutcome{
+		result: &BossaImportResult{
+			Inserted: inserted, SkippedDuplicates: skippedDuplicates, Warnings: preview.Warnings,
+			CreatedAccounts: len(createdAccountNames), CreatedInstruments: len(createdInstrumentTickers),
+			CreatedAccountNames: createdAccountNames, CreatedInstrumentTickers: createdInstrumentTickers,
+		},
+		skippedWarnings:      skippedWarnings,
+		skippedWarningMsgs:   skippedWarningMsgs,
+		createdInstrumentIDs: createdInstrumentIDs,
 	}, nil
+}
+
+func CommitBossaImport(ctx context.Context, db *sql.DB, content []byte) (*BossaImportResult, error) {
+	rows, err := ParseBossaCSV(content)
+	if err != nil {
+		return nil, err
+	}
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	outcome, err := commitBossaImportRows(ctx, tx, rows, bossaImportOptions{})
+	if err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+	return outcome.result, nil
 }

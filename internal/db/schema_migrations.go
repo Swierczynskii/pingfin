@@ -3,6 +3,7 @@ package db
 import (
 	"context"
 	"database/sql"
+	"database/sql/driver"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -35,7 +36,7 @@ func tableDDL(ctx context.Context, exec interface {
 	return ddl.String, nil
 }
 
-func migrateEtlRunsCPICheck(ctx context.Context, handle *sql.DB, schemaText string) ([]string, error) {
+func migrateEtlRunsCPICheck(ctx context.Context, handle *sql.DB, schemaText string) (stmts []string, retErr error) {
 	target := targetEtlRunsCreateSQL(schemaText)
 	if target == "" {
 		return nil, nil
@@ -51,7 +52,16 @@ func migrateEtlRunsCPICheck(ctx context.Context, handle *sql.DB, schemaText stri
 	if _, err := conn.ExecContext(ctx, "PRAGMA foreign_keys = OFF"); err != nil {
 		return nil, fmt.Errorf("disable FKs for migration: %w", err)
 	}
-	defer func() { _, _ = conn.ExecContext(ctx, "PRAGMA foreign_keys = ON") }()
+	defer func() {
+		restoreCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if _, rerr := conn.ExecContext(restoreCtx, "PRAGMA foreign_keys = ON"); rerr != nil {
+			_ = conn.Raw(func(any) error { return driver.ErrBadConn })
+			if retErr == nil {
+				retErr = fmt.Errorf("restore foreign_keys: %w", rerr)
+			}
+		}
+	}()
 
 	tx, err := conn.BeginTx(ctx, nil)
 	if err != nil {
@@ -133,7 +143,7 @@ func migrateEtlRunsCPICheck(ctx context.Context, handle *sql.DB, schemaText stri
 			return nil, fmt.Errorf("recreate etl_runs object after migration: %w", err)
 		}
 	}
-	fkRows, err := tx.QueryContext(ctx, "PRAGMA foreign_key_check")
+	fkRows, err := tx.QueryContext(ctx, fmt.Sprintf("PRAGMA foreign_key_check(%s)", sqlutil.QuoteIdentifier("etl_runs")))
 	if err != nil {
 		return nil, fmt.Errorf("foreign_key_check after migration: %w", err)
 	}
@@ -150,11 +160,11 @@ func migrateEtlRunsCPICheck(ctx context.Context, handle *sql.DB, schemaText stri
 		return nil, fmt.Errorf("commit etl_runs migration: %w", err)
 	}
 	committed = true
-	stmts := []string{tempCreate, insertSQL, dropSQL, renameSQL}
+	stmts = []string{tempCreate, insertSQL, dropSQL, renameSQL}
 	return append(stmts, existingObjects...), nil
 }
 
-func migrateTransactionsSourceCheck(ctx context.Context, handle *sql.DB, schemaText string) ([]string, error) {
+func migrateTransactionsSourceCheck(ctx context.Context, handle *sql.DB, schemaText string) (stmts []string, retErr error) {
 	target := targetTransactionsCreateSQL(schemaText)
 	if target == "" {
 		return nil, nil
@@ -170,7 +180,16 @@ func migrateTransactionsSourceCheck(ctx context.Context, handle *sql.DB, schemaT
 	if _, err := conn.ExecContext(ctx, "PRAGMA foreign_keys = OFF"); err != nil {
 		return nil, fmt.Errorf("disable FKs for migration: %w", err)
 	}
-	defer func() { _, _ = conn.ExecContext(ctx, "PRAGMA foreign_keys = ON") }()
+	defer func() {
+		restoreCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if _, rerr := conn.ExecContext(restoreCtx, "PRAGMA foreign_keys = ON"); rerr != nil {
+			_ = conn.Raw(func(any) error { return driver.ErrBadConn })
+			if retErr == nil {
+				retErr = fmt.Errorf("restore foreign_keys: %w", rerr)
+			}
+		}
+	}()
 
 	tx, err := conn.BeginTx(ctx, nil)
 	if err != nil {
@@ -252,7 +271,7 @@ func migrateTransactionsSourceCheck(ctx context.Context, handle *sql.DB, schemaT
 			return nil, fmt.Errorf("recreate transactions object after migration: %w", err)
 		}
 	}
-	fkRows, err := tx.QueryContext(ctx, "PRAGMA foreign_key_check")
+	fkRows, err := tx.QueryContext(ctx, fmt.Sprintf("PRAGMA foreign_key_check(%s)", sqlutil.QuoteIdentifier("transactions")))
 	if err != nil {
 		return nil, fmt.Errorf("foreign_key_check after migration: %w", err)
 	}
@@ -269,7 +288,7 @@ func migrateTransactionsSourceCheck(ctx context.Context, handle *sql.DB, schemaT
 		return nil, fmt.Errorf("commit transactions migration: %w", err)
 	}
 	committed = true
-	stmts := []string{tempCreate, insertSQL, dropSQL, renameSQL}
+	stmts = []string{tempCreate, insertSQL, dropSQL, renameSQL}
 	return append(stmts, existingObjects...), nil
 }
 
@@ -294,17 +313,43 @@ func tableColumns(ctx context.Context, q interface {
 	return cols, rows.Err()
 }
 
+func sqliteMainDBPath(ctx context.Context, handle *sql.DB) string {
+	rows, err := handle.QueryContext(ctx, "PRAGMA database_list")
+	if err != nil {
+		return ""
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var seq int
+		var name string
+		var file sql.NullString
+		if err := rows.Scan(&seq, &name, &file); err != nil {
+			continue
+		}
+		if name == "main" && file.Valid && strings.TrimSpace(file.String) != "" {
+			return file.String
+		}
+	}
+	return ""
+}
+
 func backupVacuumIntoHandle(ctx context.Context, handle *sql.DB, dbPath, backupDir string) (string, error) {
 	stem := "pingfin"
 	dir := backupDir
-	if dbPath != "" {
+	if dbPath == "" {
+		dbPath = sqliteMainDBPath(ctx, handle)
+	}
+	if dbPath != "" && dbPath != ":memory:" {
+		if abs, err := filepath.Abs(dbPath); err == nil {
+			dbPath = abs
+		}
 		stem = strings.TrimSuffix(filepath.Base(dbPath), filepath.Ext(dbPath))
 		if dir == "" {
 			dir = filepath.Join(filepath.Dir(dbPath), "backups")
 		}
 	}
 	if dir == "" {
-		dir = "backups"
+		dir = filepath.Join(os.TempDir(), "pingfin-backups")
 	}
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", fmt.Errorf("create backup dir: %w", err)

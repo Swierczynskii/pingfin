@@ -19,17 +19,43 @@ func InferMarketSymbols(ticker, exchangeMIC string) (yfinanceSymbol, stooqSymbol
 	lower := strings.ToLower(t)
 	lowerPtr := func(v string) *string { return &v }
 	upperPtr := func(v string) *string { return &v }
+	withSuffix := func(suffix, stooqSuffix string) (*string, *string) {
+		lowerSuffix := strings.ToLower(suffix)
+		if strings.HasSuffix(lower, lowerSuffix) {
+			base := t[:len(t)-len(lowerSuffix)]
+			return upperPtr(t), lowerPtr(strings.ToLower(base) + stooqSuffix)
+		}
+		return upperPtr(t + suffix), lowerPtr(lower + stooqSuffix)
+	}
 	switch mic {
 	case "XWAR":
-		return upperPtr(t + ".WA"), lowerPtr(lower)
+		return withSuffix(".WA", "")
 	case "XETR", "XFRA":
-		return upperPtr(t + ".DE"), lowerPtr(lower + ".de")
+		return withSuffix(".DE", ".de")
 	case "XLON":
-		return upperPtr(t + ".L"), lowerPtr(lower + ".uk")
+		return withSuffix(".L", ".uk")
 	case "XPAR":
-		return upperPtr(t + ".PA"), lowerPtr(lower + ".fr")
+		return withSuffix(".PA", ".fr")
 	case "XAMS":
-		return upperPtr(t + ".AS"), lowerPtr(lower + ".nl")
+		return withSuffix(".AS", ".nl")
+	case "XMIL":
+		return withSuffix(".MI", ".it")
+	case "XMAD":
+		return withSuffix(".MC", ".es")
+	case "XBRU":
+		return withSuffix(".BR", ".be")
+	case "XSWX":
+		return withSuffix(".SW", ".ch")
+	case "XSTO":
+		return withSuffix(".ST", ".se")
+	case "XCSE":
+		return withSuffix(".CO", ".dk")
+	case "XOSL":
+		return withSuffix(".OL", ".no")
+	case "XHEL":
+		return withSuffix(".HE", ".fi")
+	case "XLIS":
+		return withSuffix(".LS", ".pt")
 	case "XNAS", "XNYS", "ARCX":
 		return upperPtr(t), lowerPtr(lower + ".us")
 	default:
@@ -116,7 +142,7 @@ func GetOrCreateAccount(ctx context.Context, q sqlutil.Executor, accountID *int6
 	}
 	ccy, ok := normalizeCurrency(currency)
 	if !ok {
-		ccy = "PLN"
+		return 0, "", false, fmt.Errorf("invalid account currency %q", currency)
 	}
 	res, err := q.ExecContext(ctx, `
 		INSERT INTO accounts (name, broker, account_type, tax_wrapper, currency, notes)
@@ -143,6 +169,32 @@ func inferExchangeMIC(isin, currency string) string {
 			return "XLON"
 		case "US":
 			return "XNAS"
+		case "FR":
+			return "XPAR"
+		case "NL":
+			return "XAMS"
+		case "IT":
+			return "XMIL"
+		case "ES":
+			return "XMAD"
+		case "BE":
+			return "XBRU"
+		case "AT":
+			return "XWBO"
+		case "CH":
+			return "XSWX"
+		case "SE":
+			return "XSTO"
+		case "DK":
+			return "XCSE"
+		case "NO":
+			return "XOSL"
+		case "FI":
+			return "XHEL"
+		case "PT":
+			return "XLIS"
+		default:
+			return "XXXX"
 		}
 	}
 	switch strings.ToUpper(strings.TrimSpace(currency)) {
@@ -197,20 +249,44 @@ func ResolveInstrumentID(ctx context.Context, q sqlutil.Executor, row *Canonical
 			return nil, fmt.Errorf("lookup instrument by ticker/mic: %w", err)
 		}
 	}
+	if mic != "" {
+		if name != "" && name != ticker {
+			var id int64
+			err := q.QueryRowContext(ctx, "SELECT id FROM instruments WHERE upper(name) = upper(?) AND exchange_mic = ? ORDER BY id ASC LIMIT 1", name, mic).Scan(&id)
+			if err == nil {
+				return &id, nil
+			}
+			if !errors.Is(err, sql.ErrNoRows) {
+				return nil, fmt.Errorf("lookup instrument by name/mic: %w", err)
+			}
+		}
+		return nil, nil
+	}
 	if ticker == "" && name == "" {
 		return nil, nil
 	}
-	var id int64
-	err := q.QueryRowContext(ctx, `
-		SELECT id FROM instruments
-		WHERE upper(ticker) = upper(?) OR upper(name) = upper(?)
-		ORDER BY CASE WHEN upper(currency) = upper(?) THEN 0 ELSE 1 END, id ASC
-		LIMIT 1`, ticker, name, row.Currency).Scan(&id)
-	if err == nil {
-		return &id, nil
-	}
-	if !errors.Is(err, sql.ErrNoRows) {
-		return nil, fmt.Errorf("lookup instrument by ticker/name: %w", err)
+	for _, query := range []struct {
+		clause string
+		value  string
+	}{
+		{"upper(ticker) = upper(?)", ticker},
+		{"upper(name) = upper(?)", name},
+	} {
+		if query.value == "" {
+			continue
+		}
+		var id int64
+		err := q.QueryRowContext(ctx, fmt.Sprintf(`
+			SELECT id FROM instruments
+			WHERE %s
+			ORDER BY CASE WHEN upper(currency) = upper(?) THEN 0 ELSE 1 END, id ASC
+			LIMIT 1`, query.clause), query.value, row.Currency).Scan(&id)
+		if err == nil {
+			return &id, nil
+		}
+		if !errors.Is(err, sql.ErrNoRows) {
+			return nil, fmt.Errorf("lookup instrument by ticker/name: %w", err)
+		}
 	}
 	return nil, nil
 }
@@ -248,7 +324,7 @@ func GetOrCreateInstrument(ctx context.Context, q sqlutil.Executor, row *Canonic
 	}
 	ccy, ok := normalizeCurrency(row.Currency)
 	if !ok {
-		ccy = "PLN"
+		return nil, false, fmt.Errorf("invalid instrument currency %q", row.Currency)
 	}
 	var conflictID int64
 	err = q.QueryRowContext(ctx, "SELECT id FROM instruments WHERE exchange_mic = ? AND upper(ticker) = upper(?) LIMIT 1", mic, ticker).Scan(&conflictID)

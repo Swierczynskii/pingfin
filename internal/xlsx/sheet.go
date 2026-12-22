@@ -12,6 +12,9 @@ func colLettersToNumber(letters string) int {
 	n := 0
 	for _, c := range letters {
 		n = n*26 + (int(c-'A') + 1)
+		if n > MaxSheetCols {
+			return n
+		}
 	}
 	return n
 }
@@ -21,14 +24,18 @@ func parseCellRef(ref string) (col, row int, ok bool) {
 	for i < len(ref) && ((ref[i] >= 'A' && ref[i] <= 'Z') || (ref[i] >= 'a' && ref[i] <= 'z')) {
 		i++
 	}
-	if i == 0 || i == len(ref) {
+	if i == 0 || i > 4 || i == len(ref) {
 		return 0, 0, false
 	}
 	row, err := strconv.Atoi(ref[i:])
-	if err != nil || row < 1 {
+	if err != nil || row < 1 || row > MaxSheetRows {
 		return 0, 0, false
 	}
-	return colLettersToNumber(strings.ToUpper(ref[:i])), row, true
+	col = colLettersToNumber(strings.ToUpper(ref[:i]))
+	if col < 1 || col > MaxSheetCols {
+		return 0, 0, false
+	}
+	return col, row, true
 }
 
 func parseSheet(data []byte, shared []string, styleIsDate []bool, date1904 bool) (*Sheet, error) {
@@ -59,6 +66,8 @@ func parseSheet(data []byte, shared []string, styleIsDate []bool, date1904 bool)
 
 	curRow, lastRow := 0, 0
 	lastCol := 0
+	cellCount := 0
+	var boundsErr error
 	inCell := false
 	cellType := ""
 	cellStyle := -1
@@ -99,6 +108,10 @@ func parseSheet(data []byte, shared []string, styleIsDate []bool, date1904 bool)
 				}
 			}
 		}
+		if cellRow < 1 || cellRow > MaxSheetRows || cellCol < 1 || cellCol > MaxSheetCols {
+			boundsErr = ErrSheetBounds
+			return
+		}
 		setCell(cellRow, cellCol, formattedVal, rawVal)
 		lastCol = cellCol
 	}
@@ -116,17 +129,27 @@ func parseSheet(data []byte, shared []string, styleIsDate []bool, date1904 bool)
 			switch t.Name.Local {
 			case "row":
 				lastRow++
+				if lastRow > MaxSheetRows {
+					return nil, ErrSheetBounds
+				}
 				curRow = lastRow
 				lastCol = 0
 				for _, a := range t.Attr {
 					if a.Name.Local == "r" {
 						if n, err := strconv.Atoi(a.Value); err == nil && n >= 1 {
+							if n > MaxSheetRows {
+								return nil, ErrSheetBounds
+							}
 							curRow = n
 							lastRow = n
 						}
 					}
 				}
 			case "c":
+				cellCount++
+				if cellCount > MaxSheetCells {
+					return nil, ErrSheetBounds
+				}
 				inCell = true
 				cellType = ""
 				cellStyle = -1
@@ -144,12 +167,17 @@ func parseSheet(data []byte, shared []string, styleIsDate []bool, date1904 bool)
 					case "r":
 						if col, row, ok := parseCellRef(a.Value); ok {
 							cellCol, cellRow = col, row
+						} else {
+							return nil, ErrSheetBounds
 						}
 					case "t":
 						cellType = a.Value
 					case "s":
 						cellStyle, _ = strconv.Atoi(a.Value)
 					}
+				}
+				if cellCol < 1 || cellCol > MaxSheetCols || cellRow < 1 || cellRow > MaxSheetRows {
+					return nil, ErrSheetBounds
 				}
 			case "v":
 				if inCell {
@@ -200,8 +228,14 @@ func parseSheet(data []byte, shared []string, styleIsDate []bool, date1904 bool)
 				inlineText.Write([]byte(t))
 			}
 		}
+		if boundsErr != nil {
+			return nil, boundsErr
+		}
 	}
 	flushCell()
+	if boundsErr != nil {
+		return nil, boundsErr
+	}
 
 	if formatted == nil {
 		formatted = [][]string{}

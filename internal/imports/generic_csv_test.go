@@ -18,6 +18,7 @@ func TestBuildGenericCSVProfileValidationAndNormalization(t *testing.T) {
 		{DateCol: "Data", GrossAmountCol: "Wartosc", DefaultCurrency: "xx"},
 		{DateCol: "Data", GrossAmountCol: "Wartosc", DefaultTxType: "BOGUS"},
 		{DateCol: "Data", GrossAmountCol: "Wartosc", ActionMap: map[string]string{"x": "BOGUS"}},
+		{DateCol: "Data", NetAmountCol: "Amount"},
 	}
 	for i, m := range invalid {
 		if _, err := BuildGenericCSVProfile(m); err == nil {
@@ -56,7 +57,7 @@ func TestBuildGenericCSVProfileValidationAndNormalization(t *testing.T) {
 	if len(profile.Detect.RequiredHeaders) != 7 {
 		t.Errorf("required headers = %v", profile.Detect.RequiredHeaders)
 	}
-	auto := GenericCSVMapping{DateCol: "Date", NetAmountCol: "Amount"}
+	auto := GenericCSVMapping{DateCol: "Date", NetAmountCol: "Amount", DefaultTxType: "DEPOSIT"}
 	autoProfile, err := BuildGenericCSVProfile(auto)
 	if err != nil {
 		t.Fatalf("auto profile: %v", err)

@@ -3,6 +3,8 @@ package imports
 import (
 	"fmt"
 	"strings"
+	"unicode"
+	"unicode/utf16"
 	"unicode/utf8"
 )
 
@@ -11,19 +13,21 @@ const (
 	EncodingUTF8BOM     = "utf-8-bom"
 	EncodingWindows1250 = "windows-1250"
 	EncodingISO8859_2   = "iso-8859-2"
+	EncodingUTF16LE     = "utf-16le"
+	EncodingUTF16BE     = "utf-16be"
 )
 
 var windows1250Table = [128]rune{
 	'\u20AC', '\u0081', '\u201A', '\u0083', '\u201E', '\u2026', '\u2020', '\u2021',
-	'\u02C6', '\u2030', '\u0160', '\u2039', '\u015A', '\u0164', '\u017D', '\u0179',
+	'\u0088', '\u2030', '\u0160', '\u2039', '\u015A', '\u0164', '\u017D', '\u0179',
 	'\u0090', '\u2018', '\u2019', '\u201C', '\u201D', '\u2022', '\u2013', '\u2014',
-	'\u02DC', '\u2122', '\u0161', '\u203A', '\u015B', '\u0165', '\u017E', '\u017A',
+	'\u0098', '\u2122', '\u0161', '\u203A', '\u015B', '\u0165', '\u017E', '\u017A',
 	'\u00A0', '\u02C7', '\u02D8', '\u0141', '\u00A4', '\u0104', '\u00A6', '\u00A7',
 	'\u00A8', '\u00A9', '\u015E', '\u00AB', '\u00AC', '\u00AD', '\u00AE', '\u017B',
 	'\u00B0', '\u00B1', '\u02DB', '\u0142', '\u00B4', '\u00B5', '\u00B6', '\u00B7',
-	'\u00B8', '\u0105', '\u015F', '\u00BB', '\u013D', '\u00BD', '\u013E', '\u017C',
+	'\u00B8', '\u0105', '\u015F', '\u00BB', '\u013D', '\u02DD', '\u013E', '\u017C',
 	'\u0154', '\u00C1', '\u00C2', '\u0102', '\u00C4', '\u0139', '\u0106', '\u00C7',
-	'\u010C', '\u00C9', '\u0118', '\u00CB', '\u011A', '\u00CD', '\u00CE', '\u010F',
+	'\u010C', '\u00C9', '\u0118', '\u00CB', '\u011A', '\u00CD', '\u00CE', '\u010E',
 	'\u0110', '\u0143', '\u0147', '\u00D3', '\u00D4', '\u0150', '\u00D6', '\u00D7',
 	'\u0158', '\u016E', '\u00DA', '\u0170', '\u00DC', '\u00DD', '\u0162', '\u00DF',
 	'\u0155', '\u00E1', '\u00E2', '\u0103', '\u00E4', '\u013A', '\u0107', '\u00E7',
@@ -40,9 +44,9 @@ var iso88592Table = [128]rune{
 	'\u00A0', '\u0104', '\u02D8', '\u0141', '\u00A4', '\u013D', '\u015A', '\u00A7',
 	'\u00A8', '\u0160', '\u015E', '\u0164', '\u0179', '\u00AD', '\u017D', '\u017B',
 	'\u00B0', '\u0105', '\u02DB', '\u0142', '\u00B4', '\u013E', '\u015B', '\u02C7',
-	'\u00B8', '\u0161', '\u015F', '\u0165', '\u017A', '\u00BD', '\u017E', '\u017C',
+	'\u00B8', '\u0161', '\u015F', '\u0165', '\u017A', '\u02DD', '\u017E', '\u017C',
 	'\u0154', '\u00C1', '\u00C2', '\u0102', '\u00C4', '\u0139', '\u0106', '\u00C7',
-	'\u010C', '\u00C9', '\u0118', '\u00CB', '\u011A', '\u00CD', '\u00CE', '\u010F',
+	'\u010C', '\u00C9', '\u0118', '\u00CB', '\u011A', '\u00CD', '\u00CE', '\u010E',
 	'\u0110', '\u0143', '\u0147', '\u00D3', '\u00D4', '\u0150', '\u00D6', '\u00D7',
 	'\u0158', '\u016E', '\u00DA', '\u0170', '\u00DC', '\u00DD', '\u0162', '\u00DF',
 	'\u0155', '\u00E1', '\u00E2', '\u0103', '\u00E4', '\u013A', '\u0107', '\u00E7',
@@ -85,34 +89,94 @@ func polishEncodingScore(content []byte, markers []byte) int {
 	return score
 }
 
+func decodedTextScore(s string) int {
+	score := 0
+	for _, r := range s {
+		switch {
+		case unicode.IsControl(r):
+			score -= 4
+		case unicode.IsSymbol(r):
+			score -= 3
+		case unicode.IsLetter(r):
+			score += 2
+			switch r {
+			case 'ą', 'ć', 'ę', 'ł', 'ń', 'ó', 'ś', 'ź', 'ż', 'Ą', 'Ć', 'Ę', 'Ł', 'Ń', 'Ó', 'Ś', 'Ź', 'Ż':
+				score += 2
+			}
+		}
+	}
+	return score
+}
+
+func decodeUTF16(content []byte, bigEndian bool) (string, error) {
+	if len(content)%2 != 0 {
+		return "", fmt.Errorf("invalid UTF-16 byte length")
+	}
+	units := make([]uint16, 0, len(content)/2)
+	for i := 0; i < len(content); i += 2 {
+		if bigEndian {
+			units = append(units, uint16(content[i])<<8|uint16(content[i+1]))
+		} else {
+			units = append(units, uint16(content[i+1])<<8|uint16(content[i]))
+		}
+	}
+	text := string(utf16.Decode(units))
+	if strings.ContainsRune(text, utf8.RuneError) {
+		return "", fmt.Errorf("invalid UTF-16 text")
+	}
+	return text, nil
+}
+
 func DecodeTextBytes(content []byte) (string, string, error) {
 	if len(content) == 0 {
 		return "", "", fmt.Errorf("text input is empty")
 	}
-	hasBOM := len(content) >= 3 && content[0] == 0xEF && content[1] == 0xBB && content[2] == 0xBF
-	body := content
-	if hasBOM {
-		body = content[3:]
-	}
 	var text, enc string
-	if utf8.Valid(body) {
-		text = string(body)
-		if hasBOM {
-			enc = EncodingUTF8BOM
-		} else {
-			enc = EncodingUTF8
+	switch {
+	case len(content) >= 3 && content[0] == 0xEF && content[1] == 0xBB && content[2] == 0xBF:
+		body := content[3:]
+		if !utf8.Valid(body) {
+			return "", "", fmt.Errorf("invalid UTF-8 text after BOM")
 		}
-	} else if hasBOM && utf8.Valid(content) {
 		text = string(body)
 		enc = EncodingUTF8BOM
-	} else {
-		winScore := polishEncodingScore(body, windows1250PolishBytes)
-		isoScore := polishEncodingScore(body, iso88592PolishBytes)
-		if isoScore > winScore {
-			text = decodeSingleByte(body, &iso88592Table)
+	case len(content) >= 2 && content[0] == 0xFF && content[1] == 0xFE:
+		decoded, err := decodeUTF16(content[2:], false)
+		if err != nil {
+			return "", "", err
+		}
+		text = decoded
+		enc = EncodingUTF16LE
+	case len(content) >= 2 && content[0] == 0xFE && content[1] == 0xFF:
+		decoded, err := decodeUTF16(content[2:], true)
+		if err != nil {
+			return "", "", err
+		}
+		text = decoded
+		enc = EncodingUTF16BE
+	case utf8.Valid(content):
+		text = string(content)
+		enc = EncodingUTF8
+	default:
+		winText := decodeSingleByte(content, &windows1250Table)
+		isoText := decodeSingleByte(content, &iso88592Table)
+		winScore := polishEncodingScore(content, windows1250PolishBytes)
+		isoScore := polishEncodingScore(content, iso88592PolishBytes)
+		winTextScore := decodedTextScore(winText)
+		isoTextScore := decodedTextScore(isoText)
+		chooseISO := isoTextScore > winTextScore
+		if isoTextScore == winTextScore {
+			if isoScore != winScore {
+				chooseISO = isoScore > winScore
+			} else {
+				chooseISO = false
+			}
+		}
+		if chooseISO {
+			text = isoText
 			enc = EncodingISO8859_2
 		} else {
-			text = decodeSingleByte(body, &windows1250Table)
+			text = winText
 			enc = EncodingWindows1250
 		}
 	}

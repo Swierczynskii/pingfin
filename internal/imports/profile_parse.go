@@ -2,18 +2,22 @@ package imports
 
 import (
 	"fmt"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/shopspring/decimal"
 
-	"pingfin/internal/money"
 	"pingfin/internal/timeutil"
 )
 
 func normalizeProfileHeader(s string) string {
 	return strings.ToLower(strings.Join(strings.Fields(strings.TrimSpace(s)), " "))
+}
+
+func NormalizeImportHeader(s string) string {
+	return normalizeProfileHeader(s)
 }
 
 func normalizeActionValue(s string) string {
@@ -203,63 +207,6 @@ func parseProfileDate(raw string, layouts []string) (string, error) {
 	return "", fmt.Errorf("invalid date %q", raw)
 }
 
-func parseProfileDecimal(raw, locale string) (decimal.Decimal, error) {
-	s := strings.TrimSpace(raw)
-	s = strings.ReplaceAll(s, "\u00a0", "")
-	s = strings.ReplaceAll(s, "\u202f", "")
-	negativeParens := strings.HasPrefix(s, "(") && strings.HasSuffix(s, ")")
-	if negativeParens {
-		s = strings.TrimSpace(s[1 : len(s)-1])
-	}
-	s = strings.ReplaceAll(s, " ", "")
-	if s == "" {
-		return decimal.Zero, fmt.Errorf("empty decimal")
-	}
-	var normalized string
-	switch locale {
-	case "pl":
-		s = strings.ReplaceAll(s, ".", "")
-		if strings.Count(s, ",") > 1 {
-			return decimal.Zero, fmt.Errorf("invalid decimal %q", raw)
-		}
-		normalized = strings.ReplaceAll(s, ",", ".")
-	case "en":
-		s = strings.ReplaceAll(s, ",", "")
-		if strings.Count(s, ".") > 1 {
-			return decimal.Zero, fmt.Errorf("invalid decimal %q", raw)
-		}
-		normalized = s
-	default:
-		normalized = strings.ReplaceAll(s, " ", "")
-		if strings.Contains(normalized, ",") && !strings.Contains(normalized, ".") && strings.Count(normalized, ",") == 1 {
-			normalized = strings.Replace(normalized, ",", ".", 1)
-		}
-	}
-	d, err := decimal.NewFromString(normalized)
-	if err != nil {
-		if locale == "auto" {
-			if fallback, ferr := money.ParseDecimalString(cleanedDecimalFallback(raw)); ferr == nil {
-				d = fallback
-				err = nil
-			}
-		}
-		if err != nil {
-			return decimal.Zero, fmt.Errorf("invalid decimal %q", raw)
-		}
-	}
-	if negativeParens {
-		d = d.Neg()
-	}
-	return d, nil
-}
-
-func cleanedDecimalFallback(raw string) string {
-	s := strings.TrimSpace(raw)
-	s = strings.ReplaceAll(s, "\u00a0", "")
-	s = strings.ReplaceAll(s, "\u202f", "")
-	return s
-}
-
 func lookupCurrencyTransform(transforms map[string]CurrencyTransform, raw string) (CurrencyTransform, bool) {
 	if len(transforms) == 0 {
 		return CurrencyTransform{}, false
@@ -268,11 +215,8 @@ func lookupCurrencyTransform(transforms map[string]CurrencyTransform, raw string
 	if tr, ok := transforms[trimmed]; ok {
 		return tr, true
 	}
-	if tr, ok := transforms[strings.ToUpper(trimmed)]; ok {
-		return tr, true
-	}
 	for key, tr := range transforms {
-		if strings.EqualFold(strings.TrimSpace(key), trimmed) {
+		if strings.TrimSpace(key) == trimmed {
 			return tr, true
 		}
 	}
@@ -287,17 +231,31 @@ func mapProfileAction(raw string, actionMap map[string]string, defaultTx string)
 		}
 		return "", false
 	}
-	for key, target := range actionMap {
+	keys := make([]string, 0, len(actionMap))
+	for key := range actionMap {
+		keys = append(keys, key)
+	}
+	sort.Slice(keys, func(i, j int) bool {
+		ni, nj := normalizeActionValue(keys[i]), normalizeActionValue(keys[j])
+		if ni != nj {
+			return ni < nj
+		}
+		return keys[i] < keys[j]
+	})
+	for _, key := range keys {
 		if normalizeActionValue(key) == norm {
-			return strings.ToUpper(strings.TrimSpace(target)), true
+			return strings.ToUpper(strings.TrimSpace(actionMap[key])), true
 		}
 	}
 	bestLen, best := 0, ""
-	for key, target := range actionMap {
+	for _, key := range keys {
 		nk := normalizeActionValue(key)
-		if nk != "" && strings.Contains(norm, nk) && len(nk) > bestLen {
+		if len(nk) < 2 {
+			continue
+		}
+		if strings.Contains(norm, nk) && len(nk) > bestLen {
 			bestLen = len(nk)
-			best = strings.ToUpper(strings.TrimSpace(target))
+			best = strings.ToUpper(strings.TrimSpace(actionMap[key]))
 		}
 	}
 	if best != "" {
@@ -333,17 +291,20 @@ func shouldSkipProfileRow(row []string, cols profileColumnIdx, rules []SkipRowRu
 				continue
 			}
 			for _, exact := range rule.Exact {
-				if norm == normalizeActionValue(exact) {
+				pattern := normalizeActionValue(exact)
+				if pattern != "" && norm == pattern {
 					return true
 				}
 			}
 			for _, prefix := range rule.Prefixes {
-				if strings.HasPrefix(norm, normalizeActionValue(prefix)) {
+				pattern := normalizeActionValue(prefix)
+				if pattern != "" && strings.HasPrefix(norm, pattern) {
 					return true
 				}
 			}
 			for _, contains := range rule.Contains {
-				if strings.Contains(norm, normalizeActionValue(contains)) {
+				pattern := normalizeActionValue(contains)
+				if pattern != "" && strings.Contains(norm, pattern) {
 					return true
 				}
 			}
@@ -372,17 +333,25 @@ func resolveProfileExchange(raw string, profile BrokerProfile) string {
 	return strings.ToUpper(strings.TrimSpace(profile.DefaultExchangeMIC))
 }
 
-func profileSignFor(txType string, rules SignRuleSpec) int {
+func explicitProfileSignFor(txType string, rules SignRuleSpec) (int, bool) {
 	tx := strings.ToUpper(strings.TrimSpace(txType))
 	for _, v := range rules.InflowTxTypes {
 		if strings.ToUpper(strings.TrimSpace(v)) == tx {
-			return 1
+			return 1, true
 		}
 	}
 	for _, v := range rules.OutflowTxTypes {
 		if strings.ToUpper(strings.TrimSpace(v)) == tx {
-			return -1
+			return -1, true
 		}
+	}
+	return 0, false
+}
+
+func profileSignFor(txType string, rules SignRuleSpec) int {
+	tx := strings.ToUpper(strings.TrimSpace(txType))
+	if sign, ok := explicitProfileSignFor(tx, rules); ok {
+		return sign
 	}
 	switch tx {
 	case "SELL", "DIVIDEND", "DEPOSIT", "FX_IN", "INTEREST":

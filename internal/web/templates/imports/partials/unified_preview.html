@@ -132,6 +132,7 @@
         <input type="hidden" name="default_currency" value="{{.generic_mapping.DefaultCurrency}}">
         <input type="hidden" name="notes_col" value="{{.generic_mapping.NotesCol}}">
         <input type="hidden" name="external_id_col" value="{{.generic_mapping.ExternalIDCol}}">
+        {{if .generic_mapping.SavePreset}}<input type="hidden" name="save_preset" value="1">{{end}}
         <button type="submit" class="btn btn-primary"{{if eq .preview.New 0}} disabled{{end}}>
           {{if eq .preview.New 1}}{{t "import.btn_commit_singular" "count" .preview.New}}{{else}}{{t "import.btn_commit_plural" "count" .preview.New}}{{end}}
         </button>
@@ -163,6 +164,11 @@
       {{if .preview.AccountsToCreate}}<div class="banner-message">{{t "common.accounts"}}: <span class="mono">{{join ", " .preview.AccountsToCreate}}</span></div>{{end}}
       {{if .preview.InstrumentsToCreate}}<div class="banner-message">{{t "common.instruments"}}: <span class="mono">{{join ", " .preview.InstrumentsToCreate}}</span></div>{{end}}
     </div>
+  </div>
+  {{end}}
+  {{if .preview.RowsTruncated}}
+  <div class="banner banner-info import-banner-gap" role="status">
+    <div class="banner-body"><div class="banner-message">{{t "import.unified_rows_truncated" "shown" .preview.RowsShown "total" .preview.Total}}</div></div>
   </div>
   {{end}}
   {{if .preview.WarningMessages}}
@@ -223,7 +229,23 @@
   {{else}}
   <div class="empty-state"><div class="empty-state-title">{{t "import.unified_empty_title"}}</div><p>{{t "import.unified_empty_body"}}</p></div>
   {{end}}
+  {{if .generic_mapping.Active}}{{template "generic_mapper" .}}{{end}}
 </section>
 {{end}}
 {{end}}
+{{end}}
+{{define "unified_presets"}}
+<div id="unified-preset-region">
+  {{if .custom_profiles}}
+  <div class="section-note import-banner-gap">{{t "import.generic_saved_presets"}}</div>
+  <div class="import-profile-list">
+    {{range .custom_profiles}}
+    <span class="badge">{{.DisplayName}} <span class="mono">{{.SourceSlug}}</span></span>
+    <form method="post" action="/import/profiles/{{.ID}}/delete" hx-post="/import/profiles/{{.ID}}/delete" hx-target="#unified-preset-region" hx-swap="outerHTML">
+      <button type="submit" class="btn">{{t "import.generic_delete_preset"}}</button>
+    </form>
+    {{end}}
+  </div>
+  {{end}}
+</div>
 {{end}}

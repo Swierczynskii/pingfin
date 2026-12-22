@@ -70,6 +70,39 @@ func (r *Registry) WithExtraImporters(extra []Importer) *Registry {
 	return next
 }
 
+func (r *Registry) WithExtraImportersChecked(extra []Importer) (*Registry, error) {
+	next := NewRegistry()
+	for _, imp := range r.importers {
+		next.Register(imp)
+	}
+	for _, imp := range extra {
+		if imp == nil || imp.ID() == "" {
+			continue
+		}
+		if next.ImporterByID(imp.ID()) != nil {
+			return nil, fmt.Errorf("duplicate importer profile id %q", imp.ID())
+		}
+		next.Register(imp)
+	}
+	return next, nil
+}
+
+func IsBuiltinProfileID(id string) bool {
+	if id == "bossa_csv" || id == "xtb_xlsx" {
+		return true
+	}
+	defs, err := LoadEmbeddedProfiles()
+	if err != nil {
+		return false
+	}
+	for _, def := range defs {
+		if def.ID == id {
+			return true
+		}
+	}
+	return false
+}
+
 func (r *Registry) SniffFile(file ExtractedFile) []DetectionMatch {
 	var matches []DetectionMatch
 	for _, imp := range r.importers {
@@ -116,6 +149,7 @@ func LoadProfilesFromFS(fsys fs.FS) ([]BrokerProfile, error) {
 	}
 	sort.Strings(names)
 	out := make([]BrokerProfile, 0, len(names))
+	seen := map[string]bool{}
 	for _, name := range names {
 		data, err := fs.ReadFile(fsys, name)
 		if err != nil {
@@ -128,6 +162,10 @@ func LoadProfilesFromFS(fsys fs.FS) ([]BrokerProfile, error) {
 		if err := ValidateBrokerProfile(profile); err != nil {
 			return nil, fmt.Errorf("validate profile %s: %w", name, err)
 		}
+		if seen[profile.ID] {
+			return nil, fmt.Errorf("duplicate profile id %q", profile.ID)
+		}
+		seen[profile.ID] = true
 		out = append(out, profile)
 	}
 	return out, nil

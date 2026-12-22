@@ -63,6 +63,15 @@ func parseProfileRow(profile BrokerProfile, filename string, rowNumber int, row 
 	canonical.Notes = profileCell(row, cols.notes)
 	canonical.ExternalID = profileCell(row, cols.externalID)
 
+	maxAbsForField := map[string]decimal.Decimal{
+		"quantity":     decimal.RequireFromString("10000000000"),
+		"unit_price":   decimal.RequireFromString("1000000000000"),
+		"gross_amount": decimal.RequireFromString("1000000000000000"),
+		"fee":          decimal.RequireFromString("1000000000000000"),
+		"tax":          decimal.RequireFromString("1000000000000000"),
+		"net_amount":   decimal.RequireFromString("1000000000000000"),
+		"fx_rate":      decimal.RequireFromString("1000000000"),
+	}
 	parseCell := func(idx int, field string) (decimal.Decimal, bool, bool) {
 		raw := profileCell(row, idx)
 		if idx < 0 || raw == "" {
@@ -70,6 +79,10 @@ func parseProfileRow(profile BrokerProfile, filename string, rowNumber int, row 
 		}
 		d, err := parseProfileDecimal(raw, profile.DecimalLocale)
 		if err != nil {
+			addWarn("invalid %s %q", field, raw)
+			return decimal.Zero, true, false
+		}
+		if max, ok := maxAbsForField[field]; ok && d.Abs().GreaterThan(max) {
 			addWarn("invalid %s %q", field, raw)
 			return decimal.Zero, true, false
 		}
@@ -98,18 +111,32 @@ func parseProfileRow(profile BrokerProfile, filename string, rowNumber int, row 
 			addWarn("invalid currency transform divisor for %s", rawCurrency)
 		}
 	} else {
-		priceCcyRaw := firstNonEmpty(profileCell(row, cols.priceCurrency), rawCurrency)
-		if tr, ok := lookupCurrencyTransform(profile.CurrencyTransforms, priceCcyRaw); ok {
-			if divisor, err := decimal.NewFromString(strings.TrimSpace(tr.Divisor)); err == nil && divisor.IsPositive() {
-				price = applyDivided(price, divisor)
+		rawCcyNorm, rawCcyOK := normalizeCurrency(rawCurrency)
+		applySubTransform := func(ccyRaw, label string) (*decimal.Decimal, bool) {
+			tr, ok := lookupCurrencyTransform(profile.CurrencyTransforms, ccyRaw)
+			if !ok {
+				return nil, false
 			}
+			divisor, err := decimal.NewFromString(strings.TrimSpace(tr.Divisor))
+			if err != nil || !divisor.IsPositive() {
+				addWarn("invalid currency transform divisor for %s", ccyRaw)
+				return nil, false
+			}
+			toNorm, toOK := normalizeCurrency(tr.To)
+			if !toOK || !rawCcyOK || toNorm != rawCcyNorm {
+				addWarn("%s currency %s converts to %s but row currency is %s", label, ccyRaw, tr.To, rawCurrency)
+				return nil, false
+			}
+			return &divisor, true
+		}
+		priceCcyRaw := firstNonEmpty(profileCell(row, cols.priceCurrency), rawCurrency)
+		if divisor, ok := applySubTransform(priceCcyRaw, "price"); ok {
+			price = applyDivided(price, *divisor)
 		}
 		feeCcyRaw := firstNonEmpty(profileCell(row, cols.feeCurrency), rawCurrency)
-		if tr, ok := lookupCurrencyTransform(profile.CurrencyTransforms, feeCcyRaw); ok {
-			if divisor, err := decimal.NewFromString(strings.TrimSpace(tr.Divisor)); err == nil && divisor.IsPositive() {
-				feeRaw = applyDivided(feeRaw, divisor)
-				taxRaw = applyDivided(taxRaw, divisor)
-			}
+		if divisor, ok := applySubTransform(feeCcyRaw, "fee"); ok {
+			feeRaw = applyDivided(feeRaw, *divisor)
+			taxRaw = applyDivided(taxRaw, *divisor)
 		}
 	}
 	if normalized, ok := normalizeCurrency(outputCurrency); ok {
@@ -178,6 +205,14 @@ func parseProfileRow(profile BrokerProfile, filename string, rowNumber int, row 
 			}
 		}
 	}
+	if explicitSign, ok := explicitProfileSignFor(tx, profile.SignRules); ok {
+		switch explicitSign {
+		case 1:
+			net = net.Abs()
+		case -1:
+			net = net.Abs().Neg()
+		}
+	}
 	canonical.GrossAmount = gross
 	canonical.Fee = fee
 	canonical.Tax = tax
@@ -215,6 +250,10 @@ func parseProfileFile(profile BrokerProfile, file ExtractedFile) ([]*CanonicalRo
 		tablesParsed++
 		for i := headerIdx + 1; i < len(table.Rows); i++ {
 			rawRow := table.Rows[i]
+			rowNumber := i + 1
+			if i < len(table.RowNumbers) && table.RowNumbers[i] > 0 {
+				rowNumber = table.RowNumbers[i]
+			}
 			blank := true
 			for _, cell := range rawRow {
 				if strings.TrimSpace(cell) != "" {
@@ -228,7 +267,7 @@ func parseProfileFile(profile BrokerProfile, file ExtractedFile) ([]*CanonicalRo
 			if shouldSkipProfileRow(rawRow, cols, profile.SkipRows, headerIndex) {
 				continue
 			}
-			row := parseProfileRow(profile, file.Filename, i+1, rawRow, cols)
+			row := parseProfileRow(profile, file.Filename, rowNumber, rawRow, cols)
 			rows = append(rows, row)
 			if row.Warning != "" {
 				allWarnings = append(allWarnings, fmt.Sprintf("Line %d: %s", row.RowNumber, row.Warning))

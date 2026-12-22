@@ -12,6 +12,7 @@ const (
 type CanonicalRow struct {
 	RowNumber       int
 	SourceFile      string
+	FileOrdinal     int
 	TradeDate       string
 	TxType          string
 	AccountName     string

@@ -57,7 +57,7 @@ CREATE TABLE transactions (
     net_amount_minor INTEGER NOT NULL DEFAULT 0,
     currency TEXT NOT NULL CHECK (length(currency) = 3 AND currency = upper(currency)),
     fx_rate_e6 INTEGER CHECK (fx_rate_e6 IS NULL OR fx_rate_e6 > 0),
-    source TEXT NOT NULL DEFAULT 'MANUAL' CHECK (length(trim(source)) > 0 AND source = upper(source)),
+    source TEXT NOT NULL DEFAULT 'MANUAL' CHECK (length(trim(source)) > 0 AND source = upper(source) AND source GLOB '[A-Z0-9]*' AND source NOT GLOB '*[^A-Z0-9_]*'),
     external_id TEXT,
     import_hash TEXT,
     notes TEXT NOT NULL DEFAULT '',

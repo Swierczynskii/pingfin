@@ -168,12 +168,16 @@ func xtbCheckZipLimits(content []byte) error {
 	if err != nil {
 		return xtbParseErr("Could not open file as a valid Excel .xlsx workbook.")
 	}
+	if len(zr.File) > 1024 {
+		return xtbParseErr("Uploaded XTB workbook contains too many archive entries.")
+	}
+	limit := uint64(MaxXTBUncompressedBytes)
 	var total uint64
 	for _, file := range zr.File {
-		total += file.UncompressedSize64
-		if total > uint64(MaxXTBUncompressedBytes) {
+		if file.UncompressedSize64 > limit-total {
 			return xtbParseErr("Uploaded XTB workbook decompressed size exceeds limit of %d bytes.", MaxXTBUncompressedBytes)
 		}
+		total += file.UncompressedSize64
 	}
 	return nil
 }

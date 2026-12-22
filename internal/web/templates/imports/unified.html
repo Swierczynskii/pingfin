@@ -23,7 +23,7 @@
       <div class="upload-bar-input-group">
         <label class="form-label" for="unified-files">{{t "import.unified_files_label"}}</label>
         <input id="unified-files" class="upload-file-input" name="files" type="file" multiple accept=".csv,.tsv,.txt,.xlsx" required>
-        <div class="section-note" id="unified-file-list" aria-live="polite">{{t "import.unified_dropzone_hint"}}</div>
+        <div class="section-note" id="unified-file-list" data-hint="{{t "import.unified_dropzone_hint"}}" aria-live="polite">{{t "import.unified_dropzone_hint"}}</div>
       </div>
     </div>
     <div class="upload-bar">
@@ -51,17 +51,7 @@
   <div class="import-profile-list">
     {{range .profiles}}<span class="badge">{{.DisplayName}}</span> {{end}}
   </div>
-  {{if .custom_profiles}}
-  <div class="section-note import-banner-gap">{{t "import.generic_saved_presets"}}</div>
-  <div class="import-profile-list">
-    {{range .custom_profiles}}
-    <span class="badge">{{.DisplayName}} <span class="mono">{{.SourceSlug}}</span></span>
-    <form method="post" action="/import/profiles/{{.ID}}/delete">
-      <button type="submit" class="btn">{{t "import.generic_delete_preset"}}</button>
-    </form>
-    {{end}}
-  </div>
-  {{end}}
+  {{template "unified_presets" .}}
   <div class="section-note import-banner-gap">
     <a href="/import/bossa">{{t "import.unified_legacy_bossa"}}</a> &middot; <a href="/import/xtb">{{t "import.unified_legacy_xtb"}}</a>
   </div>
@@ -85,7 +75,10 @@
     var list = document.getElementById("unified-file-list");
     if (!input || !zone || !list) { return; }
     function update() {
-      if (!input.files || input.files.length === 0) { return; }
+      if (!input.files || input.files.length === 0) {
+        list.textContent = list.getAttribute("data-hint") || "";
+        return;
+      }
       var names = [];
       for (var i = 0; i < input.files.length; i++) { names.push(input.files[i].name); }
       list.textContent = names.join(", ");

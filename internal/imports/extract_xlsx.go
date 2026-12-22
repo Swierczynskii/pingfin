@@ -19,12 +19,16 @@ func validateXLSXZipLimits(content []byte) error {
 	if err != nil {
 		return fmt.Errorf("could not open file as a valid Excel .xlsx workbook")
 	}
+	if len(zr.File) > 1024 {
+		return fmt.Errorf("uploaded workbook contains too many archive entries")
+	}
+	limit := uint64(MaxXTBUncompressedBytes)
 	var total uint64
 	for _, f := range zr.File {
-		total += f.UncompressedSize64
-		if total > uint64(MaxXTBUncompressedBytes) {
+		if f.UncompressedSize64 > limit-total {
 			return fmt.Errorf("uploaded workbook decompressed size exceeds limit of %d bytes", MaxXTBUncompressedBytes)
 		}
+		total += f.UncompressedSize64
 	}
 	return nil
 }
@@ -60,17 +64,32 @@ func ExtractXLSX(filename string, content []byte) (ExtractedFile, error) {
 		return ExtractedFile{}, fmt.Errorf("could not open file as a valid Excel .xlsx workbook")
 	}
 	var tables []ExtractedTable
-	for _, name := range wb.SheetNames() {
+	sheetNames := wb.SheetNames()
+	if len(sheetNames) > MaxExtractSheets {
+		return ExtractedFile{}, fmt.Errorf("uploaded workbook exceeds maximum of %d sheets", MaxExtractSheets)
+	}
+	for _, name := range sheetNames {
 		sheet, err := wb.LoadSheet(name)
 		if err != nil {
 			if errors.Is(err, xlsx.ErrPartTooLarge) {
 				return ExtractedFile{}, fmt.Errorf("uploaded workbook XML part exceeds decompressed size limit of %d bytes", MaxXTBXMLDecompressedBytes)
 			}
+			if errors.Is(err, xlsx.ErrSheetBounds) {
+				return ExtractedFile{}, fmt.Errorf("sheet %q exceeds supported row, column, or cell bounds", name)
+			}
 			return ExtractedFile{}, fmt.Errorf("could not load sheet %q from workbook", name)
 		}
 		maxRow, widths := xlsxSheetBounds(sheet)
+		if maxRow > MaxExtractRows {
+			return ExtractedFile{}, fmt.Errorf("sheet %q exceeds maximum of %d rows", name, MaxExtractRows)
+		}
 		rows := make([][]string, 0, maxRow)
+		var rowNumbers []int
+		cellCount := 0
 		for r := 1; r <= maxRow; r++ {
+			if widths[r-1] > MaxExtractCols {
+				return ExtractedFile{}, fmt.Errorf("sheet %q exceeds maximum of %d columns", name, MaxExtractCols)
+			}
 			row := make([]string, widths[r-1])
 			blank := true
 			for c := 1; c <= widths[r-1]; c++ {
@@ -84,10 +103,15 @@ func ExtractXLSX(filename string, content []byte) (ExtractedFile, error) {
 				}
 			}
 			if !blank {
+				cellCount += len(row)
+				if cellCount > MaxExtractCells {
+					return ExtractedFile{}, fmt.Errorf("sheet %q exceeds maximum of %d cells", name, MaxExtractCells)
+				}
 				rows = append(rows, row)
+				rowNumbers = append(rowNumbers, r)
 			}
 		}
-		tables = append(tables, ExtractedTable{SheetName: name, Rows: rows})
+		tables = append(tables, ExtractedTable{SheetName: name, Rows: rows, RowNumbers: rowNumbers})
 	}
 	return ExtractedFile{
 		Filename: filename,
