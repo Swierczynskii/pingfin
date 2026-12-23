@@ -147,8 +147,20 @@ func TestReviewImportPageLocaleHTMXAndDropzone(t *testing.T) {
 	if importIdx < 0 || txIdx < 0 || importIdx > txIdx {
 		t.Error("Import tab should be first in transactions tabs")
 	}
-	if !strings.Contains(body, `href="/transactions"`) {
-		t.Error("primary navigation should link to /transactions")
+	sidebarStart := strings.Index(body, `<nav class="sidebar-nav">`)
+	if sidebarStart < 0 {
+		t.Fatal("import page missing sidebar navigation")
+	}
+	sidebarEnd := strings.Index(body[sidebarStart:], `</nav>`)
+	if sidebarEnd < 0 {
+		t.Fatal("import page sidebar navigation not closed")
+	}
+	sidebar := body[sidebarStart : sidebarStart+sidebarEnd+len(`</nav>`)]
+	if !strings.Contains(sidebar, `href="/import"`) {
+		t.Error("Transactions sidebar link should land on /import")
+	}
+	if strings.Contains(sidebar, `href="/transactions"`) {
+		t.Error("Transactions sidebar link should not point directly to /transactions")
 	}
 	if strings.Contains(body, `href="/import/bossa"`) || strings.Contains(body, `href="/import/xtb"`) {
 		t.Error("legacy import tabs should be removed")
