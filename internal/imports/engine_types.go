@@ -16,6 +16,9 @@ type CanonicalRow struct {
 	TradeDate          string
 	TxType             string
 	AccountName        string
+	AccountAliases     []string
+	AccountMarker      string
+	AccountNotes       string
 	BrokerName         string
 	TaxWrapper         string
 	AccountCurrency    string

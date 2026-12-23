@@ -27,6 +27,103 @@ func TestReviewCurrencyTransformCaseSensitive(t *testing.T) {
 	}
 }
 
+func TestReviewBossaAdapterMatchesLegacyAccountByAlias(t *testing.T) {
+	mgr := engineOpenSeededDB(t)
+	ctx := context.Background()
+	if _, err := mgr.DB().ExecContext(ctx, `
+		INSERT INTO accounts (name, broker, account_type, tax_wrapper, currency, notes)
+		VALUES ('IKE 111111', 'DM BOŚ', 'BROKERAGE', 'IKE', 'PLN', '')`); err != nil {
+		t.Fatal(err)
+	}
+	var beforeAccounts int
+	if err := mgr.DB().QueryRowContext(ctx, `SELECT COUNT(*) FROM accounts WHERE broker = 'DM BOŚ'`).Scan(&beforeAccounts); err != nil {
+		t.Fatal(err)
+	}
+	file, err := ExtractCSV("bossa.csv", buildFullSyntheticBossaCSV(false, false))
+	if err != nil {
+		t.Fatal(err)
+	}
+	preview, err := (BossaAdapter{}).Preview(ctx, mgr.DB(), []ExtractedFile{file}, PreviewOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(preview.AccountsToCreate) != 2 {
+		t.Fatalf("accounts to create = %v, want 2", preview.AccountsToCreate)
+	}
+	result, err := (BossaAdapter{}).Commit(ctx, mgr, []ExtractedFile{file}, CommitOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.CreatedAccounts != 2 {
+		t.Fatalf("created accounts = %d, want 2", result.CreatedAccounts)
+	}
+	var duplicateCanonical, totalAccounts int
+	if err := mgr.DB().QueryRowContext(ctx, `SELECT COUNT(*) FROM accounts WHERE name = 'BOSSA IKE 111111'`).Scan(&duplicateCanonical); err != nil {
+		t.Fatal(err)
+	}
+	if err := mgr.DB().QueryRowContext(ctx, `SELECT COUNT(*) FROM accounts WHERE broker = 'DM BOŚ'`).Scan(&totalAccounts); err != nil {
+		t.Fatal(err)
+	}
+	if duplicateCanonical != 0 || totalAccounts != beforeAccounts+2 {
+		t.Fatalf("duplicateCanonical=%d totalAccounts=%d, want 0/%d", duplicateCanonical, totalAccounts, beforeAccounts+2)
+	}
+}
+
+func TestReviewXTBAdapterMatchesLegacyAccountHints(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		acct  string
+		notes string
+	}{
+		{name: "alias", acct: "XTB 99900001"},
+		{name: "notes marker", acct: "Old XTB", notes: "Auto-created from XTB import (account_number=99900001)"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			mgr := engineOpenSeededDB(t)
+			ctx := context.Background()
+			if _, err := mgr.DB().ExecContext(ctx, `
+				INSERT INTO accounts (name, broker, account_type, tax_wrapper, currency, notes)
+				VALUES (?, 'XTB', 'BROKERAGE', 'STANDARD', 'USD', ?)`, tc.acct, tc.notes); err != nil {
+				t.Fatal(err)
+			}
+			var beforeAccounts int
+			if err := mgr.DB().QueryRowContext(ctx, `SELECT COUNT(*) FROM accounts WHERE broker = 'XTB'`).Scan(&beforeAccounts); err != nil {
+				t.Fatal(err)
+			}
+			usd := "USD"
+			rows := [][]any{
+				{"Deposit", "", "", "", xtbDate(2026, 1, 5, 10, 0), 2000.0, "910000001", "Initial deposit", "My Trades", ""},
+			}
+			content := xtbBuildSyntheticWorkbook(t, "99900001", &usd, true, true, rows, true)
+			file, err := ExtractFile("USD_99900001.xlsx", content)
+			if err != nil {
+				t.Fatal(err)
+			}
+			preview, err := (XTBAdapter{}).Preview(ctx, mgr.DB(), []ExtractedFile{file}, PreviewOptions{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(preview.AccountsToCreate) != 0 {
+				t.Fatalf("accounts to create = %v, want none", preview.AccountsToCreate)
+			}
+			result, err := (XTBAdapter{}).Commit(ctx, mgr, []ExtractedFile{file}, CommitOptions{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if result.CreatedAccounts != 0 || result.Inserted != 1 {
+				t.Fatalf("result = %+v, want createdAccounts=0 inserted=1", result)
+			}
+			var accounts int
+			if err := mgr.DB().QueryRowContext(ctx, `SELECT COUNT(*) FROM accounts WHERE broker = 'XTB'`).Scan(&accounts); err != nil {
+				t.Fatal(err)
+			}
+			if accounts != beforeAccounts {
+				t.Fatalf("accounts = %d, want %d", accounts, beforeAccounts)
+			}
+		})
+	}
+}
+
 func TestReviewWarningSkippedDoNotPoisonDedup(t *testing.T) {
 	mgr := engineOpenSeededDB(t)
 	ctx := context.Background()

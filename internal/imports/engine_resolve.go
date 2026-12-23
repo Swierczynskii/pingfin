@@ -71,7 +71,67 @@ func isInstrumentTxType(txType string) bool {
 	return false
 }
 
-func ResolveAccountID(ctx context.Context, q sqlutil.Executor, accountID *int64, name, broker string) (*int64, error) {
+func lookupAccountByName(ctx context.Context, q sqlutil.Executor, name, broker string, requireBroker bool) (*int64, error) {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return nil, nil
+	}
+	var id int64
+	var err error
+	if requireBroker {
+		if broker == "" {
+			return nil, nil
+		}
+		err = q.QueryRowContext(ctx, `
+			SELECT id FROM accounts
+			WHERE lower(name) = lower(?) AND lower(broker) = lower(?)
+			ORDER BY id ASC LIMIT 1`, name, broker).Scan(&id)
+	} else {
+		err = q.QueryRowContext(ctx, `
+			SELECT id FROM accounts
+			WHERE lower(name) = lower(?)
+			ORDER BY id ASC LIMIT 1`, name).Scan(&id)
+	}
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("lookup account by name: %w", err)
+	}
+	return &id, nil
+}
+
+func lookupAccountByMarker(ctx context.Context, q sqlutil.Executor, marker, broker string, requireBroker bool) (*int64, error) {
+	marker = strings.TrimSpace(marker)
+	if marker == "" {
+		return nil, nil
+	}
+	var id int64
+	var err error
+	if requireBroker {
+		if broker == "" {
+			return nil, nil
+		}
+		err = q.QueryRowContext(ctx, `
+			SELECT id FROM accounts
+			WHERE instr(lower(notes), lower(?)) > 0 AND lower(broker) = lower(?)
+			ORDER BY id ASC LIMIT 1`, marker, broker).Scan(&id)
+	} else {
+		err = q.QueryRowContext(ctx, `
+			SELECT id FROM accounts
+			WHERE instr(lower(notes), lower(?)) > 0
+			ORDER BY id ASC LIMIT 1`, marker).Scan(&id)
+	}
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("lookup account by marker: %w", err)
+	}
+	return &id, nil
+}
+
+func resolveAccountHints(ctx context.Context, q sqlutil.Executor, accountID *int64, name, broker string, aliases []string, marker string) (*int64, error) {
 	if accountID != nil {
 		var id int64
 		err := q.QueryRowContext(ctx, "SELECT id FROM accounts WHERE id = ?", *accountID).Scan(&id)
@@ -83,53 +143,70 @@ func ResolveAccountID(ctx context.Context, q sqlutil.Executor, accountID *int64,
 		}
 		return &id, nil
 	}
-	name = strings.TrimSpace(name)
-	if name == "" {
-		return nil, nil
-	}
 	broker = strings.TrimSpace(broker)
-	lookup := func(withBroker bool) (*int64, error) {
-		var id int64
-		var err error
-		if withBroker && broker != "" {
-			err = q.QueryRowContext(ctx, `
-				SELECT id FROM accounts
-				WHERE lower(name) = lower(?) AND lower(broker) = lower(?)
-				ORDER BY id ASC LIMIT 1`, name, broker).Scan(&id)
-		} else {
-			err = q.QueryRowContext(ctx, `
-				SELECT id FROM accounts
-				WHERE lower(name) = lower(?)
-				ORDER BY id ASC LIMIT 1`, name).Scan(&id)
+	names := make([]string, 0, len(aliases)+1)
+	for _, alias := range aliases {
+		if trimmed := strings.TrimSpace(alias); trimmed != "" {
+			names = append(names, trimmed)
 		}
-		if errors.Is(err, sql.ErrNoRows) {
-			return nil, nil
+	}
+	if trimmed := strings.TrimSpace(name); trimmed != "" {
+		names = append(names, trimmed)
+	}
+	if broker != "" {
+		for _, candidate := range names {
+			found, err := lookupAccountByName(ctx, q, candidate, broker, true)
+			if err != nil {
+				return nil, err
+			}
+			if found != nil {
+				return found, nil
+			}
 		}
+		found, err := lookupAccountByMarker(ctx, q, marker, broker, true)
 		if err != nil {
-			return nil, fmt.Errorf("lookup account by name: %w", err)
+			return nil, err
 		}
-		return &id, nil
+		if found != nil {
+			return found, nil
+		}
 	}
-	found, err := lookup(true)
-	if err != nil || found != nil {
-		return found, err
+	for _, candidate := range names {
+		found, err := lookupAccountByName(ctx, q, candidate, broker, false)
+		if err != nil {
+			return nil, err
+		}
+		if found != nil {
+			return found, nil
+		}
 	}
-	if broker == "" {
-		return nil, nil
-	}
-	return lookup(false)
+	return lookupAccountByMarker(ctx, q, marker, broker, false)
 }
 
-func GetOrCreateAccount(ctx context.Context, q sqlutil.Executor, accountID *int64, name, broker, taxWrapper, currency string) (int64, string, bool, error) {
-	name = strings.TrimSpace(name)
-	broker = strings.TrimSpace(broker)
+func ResolveAccountID(ctx context.Context, q sqlutil.Executor, accountID *int64, name, broker string) (*int64, error) {
+	return resolveAccountHints(ctx, q, accountID, name, broker, nil, "")
+}
+
+func resolveAccountIDForRow(ctx context.Context, q sqlutil.Executor, accountID *int64, row *CanonicalRow) (*int64, error) {
+	if row == nil {
+		return nil, nil
+	}
+	return resolveAccountHints(ctx, q, accountID, row.AccountName, row.BrokerName, row.AccountAliases, row.AccountMarker)
+}
+
+func GetOrCreateAccountForRow(ctx context.Context, q sqlutil.Executor, accountID *int64, row *CanonicalRow, taxWrapper, currency string) (int64, string, bool, error) {
+	if row == nil {
+		return 0, "", false, fmt.Errorf("missing account row")
+	}
+	name := strings.TrimSpace(row.AccountName)
+	broker := strings.TrimSpace(row.BrokerName)
 	if name == "" {
 		name = firstNonEmpty(broker, "Imported Account")
 	}
 	if broker == "" {
 		broker = "Imported"
 	}
-	existing, err := ResolveAccountID(ctx, q, accountID, name, broker)
+	existing, err := resolveAccountIDForRow(ctx, q, accountID, row)
 	if err != nil {
 		return 0, "", false, err
 	}
@@ -144,9 +221,10 @@ func GetOrCreateAccount(ctx context.Context, q sqlutil.Executor, accountID *int6
 	if !ok {
 		return 0, "", false, fmt.Errorf("invalid account currency %q", currency)
 	}
+	notes := strings.TrimSpace(row.AccountNotes)
 	res, err := q.ExecContext(ctx, `
 		INSERT INTO accounts (name, broker, account_type, tax_wrapper, currency, notes)
-		VALUES (?, ?, 'BROKERAGE', ?, ?, '')`, name, broker, taxWrapper, ccy)
+		VALUES (?, ?, 'BROKERAGE', ?, ?, ?)`, name, broker, taxWrapper, ccy, notes)
 	if err != nil {
 		return 0, "", false, fmt.Errorf("create account %q: %w", name, err)
 	}
@@ -155,6 +233,10 @@ func GetOrCreateAccount(ctx context.Context, q sqlutil.Executor, accountID *int6
 		return 0, "", false, fmt.Errorf("create account id: %w", err)
 	}
 	return id, name, true, nil
+}
+
+func GetOrCreateAccount(ctx context.Context, q sqlutil.Executor, accountID *int64, name, broker, taxWrapper, currency string) (int64, string, bool, error) {
+	return GetOrCreateAccountForRow(ctx, q, accountID, &CanonicalRow{AccountName: name, BrokerName: broker}, taxWrapper, currency)
 }
 
 func inferExchangeMIC(isin, currency string) string {

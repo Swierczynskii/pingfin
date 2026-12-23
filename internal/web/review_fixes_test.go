@@ -119,7 +119,13 @@ func TestReviewImportPageLocaleHTMXAndDropzone(t *testing.T) {
 	if strings.Contains(body, `href="/import/bossa"`) || strings.Contains(body, `href="/import/xtb"`) {
 		t.Error("legacy import tabs should be removed")
 	}
-	for _, unknown := range []string{"/does-not-exist", "/import/bossa", "/import/bossa/", "/import/xtb", "/import/xtb/", "/import/bossa/preview", "/dashboard/nope", "/transactions/nope/extra"} {
+	for _, legacy := range []string{"/import/bossa", "/import/bossa/", "/import/xtb", "/import/xtb/"} {
+		rec := doRequest(env.handler, "GET", legacy, sameOriginHeaders, nil)
+		if rec.Code != http.StatusMovedPermanently || rec.Header().Get("Location") != "/import" {
+			t.Errorf("%s = status %d location %q, want redirect to /import", legacy, rec.Code, rec.Header().Get("Location"))
+		}
+	}
+	for _, unknown := range []string{"/does-not-exist", "/import/bossa/preview", "/dashboard/nope", "/transactions/nope/extra"} {
 		rec := doRequest(env.handler, "GET", unknown, sameOriginHeaders, nil)
 		if rec.Code != http.StatusNotFound {
 			t.Errorf("unknown GET %s = status %d, want 404 not dashboard", unknown, rec.Code)
@@ -129,8 +135,8 @@ func TestReviewImportPageLocaleHTMXAndDropzone(t *testing.T) {
 	if unknownPost.Code != http.StatusNotFound {
 		t.Errorf("unknown POST = status %d, want 404", unknownPost.Code)
 	}
-	if !strings.Contains(body, `"code":"400","swap":true`) {
-		t.Error("HTMX config should swap 400 responses")
+	if strings.Contains(body, `"code":"400","swap":true`) {
+		t.Error("HTMX config should not globally swap 400 responses")
 	}
 	if !strings.Contains(body, `data-hint=`) || !strings.Contains(body, `list.getAttribute("data-hint")`) {
 		t.Error("dropzone should clear file list back to hint")

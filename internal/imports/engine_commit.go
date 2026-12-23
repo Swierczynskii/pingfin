@@ -55,7 +55,11 @@ func canonicalAccountKey(row *CanonicalRow, opts PreviewOptions) string {
 	if opts.AccountID != nil {
 		return fmt.Sprintf("id:%d", *opts.AccountID)
 	}
-	return "name:" + strings.ToLower(strings.TrimSpace(row.AccountName))
+	broker := strings.ToLower(strings.TrimSpace(row.BrokerName))
+	if marker := strings.ToLower(strings.TrimSpace(row.AccountMarker)); marker != "" {
+		return "marker:" + broker + ":" + marker
+	}
+	return "name:" + broker + ":" + strings.ToLower(strings.TrimSpace(row.AccountName))
 }
 
 func sortedUnique(values map[string]bool) []string {
@@ -78,6 +82,9 @@ func PreviewCanonicalRows(ctx context.Context, q sqlutil.Executor, profileID, pr
 		}
 		if strings.TrimSpace(row.SourceSlug) == "" {
 			row.SourceSlug = sourceSlug
+		}
+		if row.Status == RowStatusSkipped || strings.TrimSpace(row.Warning) != "" {
+			continue
 		}
 		if strings.TrimSpace(row.ExternalID) == "" || strings.TrimSpace(row.ImportHash) == "" {
 			sig := fmt.Sprintf("%d\x00%s\x00%s", row.FileOrdinal, strings.TrimSpace(row.SourceFile), canonicalPayload(row))
@@ -113,7 +120,7 @@ func PreviewCanonicalRows(ctx context.Context, q sqlutil.Executor, profileID, pr
 		accountKey := canonicalAccountKey(row, opts)
 		accID, ok := resolvedAccounts[accountKey]
 		if !ok {
-			id, err := ResolveAccountID(ctx, q, opts.AccountID, row.AccountName, row.BrokerName)
+			id, err := resolveAccountIDForRow(ctx, q, opts.AccountID, row)
 			if err != nil {
 				return nil, err
 			}
@@ -227,13 +234,11 @@ func CommitCanonicalRows(ctx context.Context, mgr *db.DBManager, profileID, prof
 				continue
 			}
 			taxWrapper := firstNonEmpty(opts.TaxWrapper, row.TaxWrapper, "STANDARD")
-			accountName := strings.TrimSpace(row.AccountName)
-			broker := strings.TrimSpace(row.BrokerName)
 			accountCurrency := firstNonEmpty(strings.TrimSpace(row.AccountCurrency), "PLN")
 			if _, ok := normalizeCurrency(accountCurrency); !ok {
 				return fmt.Errorf("row %d: invalid account currency %q", row.RowNumber, row.AccountCurrency)
 			}
-			accountID, createdAccount, created, err := GetOrCreateAccount(ctx, tx, opts.AccountID, accountName, broker, taxWrapper, accountCurrency)
+			accountID, createdAccount, created, err := GetOrCreateAccountForRow(ctx, tx, opts.AccountID, row, taxWrapper, accountCurrency)
 			if err != nil {
 				return err
 			}

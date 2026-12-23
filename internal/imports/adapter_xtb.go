@@ -61,7 +61,7 @@ func (XTBAdapter) Detect(file ExtractedFile) int {
 	return score
 }
 
-func xtbRowToCanonical(row *XTBParsedRow, filename, taxWrapper, accountCurrency string) *CanonicalRow {
+func xtbRowToCanonical(row *XTBParsedRow, filename, taxWrapper, accountCurrency, accountNumber string) *CanonicalRow {
 	txType := ""
 	if row.TxType != nil {
 		txType = *row.TxType
@@ -87,12 +87,27 @@ func xtbRowToCanonical(row *XTBParsedRow, filename, taxWrapper, accountCurrency 
 	if row.YfinanceSymbol != nil {
 		yfinanceSymbol = strings.TrimSpace(*row.YfinanceSymbol)
 	}
+	var aliases []string
+	marker := ""
+	accountNotes := ""
+	if accountNumber != "" {
+		aliases = []string{
+			"XTB " + accountNumber,
+			"XTB IKE " + accountNumber,
+			"XTB IKZE " + accountNumber,
+		}
+		marker = "account_number=" + accountNumber
+		accountNotes = fmt.Sprintf("Auto-created from XTB import (account_number=%s)", accountNumber)
+	}
 	return &CanonicalRow{
 		RowNumber:          row.RowNumber,
 		SourceFile:         filename,
 		TradeDate:          row.TradeDate,
 		TxType:             txType,
 		AccountName:        "XTB",
+		AccountAliases:     aliases,
+		AccountMarker:      marker,
+		AccountNotes:       accountNotes,
 		BrokerName:         "XTB",
 		TaxWrapper:         taxWrapper,
 		AccountCurrency:    accountCurrency,
@@ -128,7 +143,7 @@ func xtbCanonicalRows(files []ExtractedFile, taxWrapperOverride string) ([]*Cano
 		}
 		taxWrapper := firstNonEmpty(taxWrapperOverride, parsed.TaxWrapper)
 		for _, row := range parsed.Rows {
-			canonical := xtbRowToCanonical(row, file.Filename, taxWrapper, parsed.Currency)
+			canonical := xtbRowToCanonical(row, file.Filename, taxWrapper, parsed.Currency, parsed.AccountNumber)
 			canonical.FileOrdinal = i + 1
 			out = append(out, canonical)
 		}

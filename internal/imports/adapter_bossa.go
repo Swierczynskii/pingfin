@@ -65,12 +65,24 @@ func bossaRowToCanonical(row *BossaParsedRow, filename, taxWrapperOverride strin
 	if taxWrapperOverride != "" {
 		taxWrapper = taxWrapperOverride
 	}
+	accountRaw := strings.TrimSpace(row.AccountRaw)
+	var aliases []string
+	marker := ""
+	accountNotes := ""
+	if accountRaw != "" {
+		aliases = []string{accountRaw}
+		marker = "(" + accountRaw + ")"
+		accountNotes = fmt.Sprintf("Auto-created from BOSSA import (%s)", accountRaw)
+	}
 	canonical := &CanonicalRow{
 		RowNumber:       row.RowNumber,
 		SourceFile:      filename,
 		TradeDate:       row.TradeDate,
 		TxType:          txType,
 		AccountName:     bossaCanonicalAccountName(row.AccountRaw),
+		AccountAliases:  aliases,
+		AccountMarker:   marker,
+		AccountNotes:    accountNotes,
 		BrokerName:      "DM BOŚ",
 		TaxWrapper:      taxWrapper,
 		AccountCurrency: "PLN",

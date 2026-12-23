@@ -40,6 +40,49 @@ type unifiedColumnOption struct {
 	Label string
 }
 
+func genericHeaderRowIndex(rows [][]string) int {
+	limit := len(rows)
+	if limit > 15 {
+		limit = 15
+	}
+	best := -1
+	bestCount := 1
+	for i := 0; i < limit; i++ {
+		count := 0
+		for _, cell := range rows[i] {
+			if strings.TrimSpace(cell) != "" {
+				count++
+			}
+		}
+		if count > bestCount {
+			bestCount = count
+			best = i
+		}
+	}
+	if best < 0 {
+		return 0
+	}
+	return best
+}
+
+func selectGenericTargetFiles(files []imports.ExtractedFile, targetName string) ([]imports.ExtractedFile, error) {
+	targetName = strings.TrimSpace(targetName)
+	if targetName == "" {
+		for _, file := range files {
+			if file.Format == imports.FileFormatCSV {
+				return []imports.ExtractedFile{file}, nil
+			}
+		}
+		return nil, importErr("Generic CSV mapping requires a CSV file.")
+	}
+	for _, file := range files {
+		if file.Format == imports.FileFormatCSV && file.Filename == targetName {
+			return []imports.ExtractedFile{file}, nil
+		}
+	}
+	return nil, importErr(fmt.Sprintf("Generic CSV mapping could not find CSV file %s.", targetName))
+}
+
 func genericColumnOptions(headers []string) []unifiedColumnOption {
 	normalized := make([]string, len(headers))
 	counts := map[string]int{}
@@ -117,7 +160,7 @@ func genericMappingFromRequest(r *http.Request) imports.GenericCSVMapping {
 	}
 }
 
-func unifiedGenericMappingFromProfile(mapping imports.GenericCSVMapping, profile imports.BrokerProfile, savePreset bool) unifiedGenericMappingView {
+func unifiedGenericMappingFromMapping(mapping imports.GenericCSVMapping, savePreset bool) unifiedGenericMappingView {
 	dateLayout := mapping.DateLayout
 	if strings.TrimSpace(dateLayout) == "" {
 		dateLayout = "auto"
@@ -128,15 +171,7 @@ func unifiedGenericMappingFromProfile(mapping imports.GenericCSVMapping, profile
 	}
 	defaultCurrency := mapping.DefaultCurrency
 	if strings.TrimSpace(defaultCurrency) == "" {
-		defaultCurrency = profile.DefaultCurrency
-	}
-	sourceSlug := mapping.SourceSlug
-	if strings.TrimSpace(sourceSlug) == "" {
-		sourceSlug = profile.SourceSlug
-	}
-	brokerName := mapping.BrokerName
-	if strings.TrimSpace(brokerName) == "" {
-		brokerName = profile.BrokerName
+		defaultCurrency = "PLN"
 	}
 	return unifiedGenericMappingView{
 		Active:          true,
@@ -158,12 +193,38 @@ func unifiedGenericMappingFromProfile(mapping imports.GenericCSVMapping, profile
 		DefaultCurrency: defaultCurrency,
 		NotesCol:        mapping.NotesCol,
 		ExternalIDCol:   mapping.ExternalIDCol,
-		PresetID:        profile.ID,
+		PresetID:        mapping.PresetID,
 		PresetName:      mapping.PresetName,
-		BrokerName:      brokerName,
-		SourceSlug:      sourceSlug,
+		BrokerName:      mapping.BrokerName,
+		SourceSlug:      mapping.SourceSlug,
 		SavePreset:      savePreset,
 	}
+}
+
+func unifiedGenericMappingFromProfile(mapping imports.GenericCSVMapping, profile imports.BrokerProfile, savePreset bool) unifiedGenericMappingView {
+	view := unifiedGenericMappingFromMapping(mapping, savePreset)
+	if strings.TrimSpace(mapping.DefaultCurrency) == "" {
+		view.DefaultCurrency = profile.DefaultCurrency
+	}
+	if strings.TrimSpace(mapping.SourceSlug) == "" {
+		view.SourceSlug = profile.SourceSlug
+	}
+	if strings.TrimSpace(mapping.BrokerName) == "" {
+		view.BrokerName = profile.BrokerName
+	}
+	view.PresetID = profile.ID
+	return view
+}
+
+func (h *crudHandlers) renderUnifiedGenericError(w http.ResponseWriter, r *http.Request, status int, titleKey string, err error, input *unifiedInput, target imports.ExtractedFile, mapping imports.GenericCSVMapping, savePreset bool) {
+	view := unifiedUnrecognizedView(target)
+	data := h.unifiedContext(r.Context(), "generic_csv", input.AccountID, input.TaxWrapper, input.FilesPayload, view, nil, nil)
+	data["generic_mapping"] = unifiedGenericMappingFromMapping(mapping, savePreset)
+	if len(target.Tables) > 0 && len(target.Tables[0].Rows) > 0 {
+		rows := target.Tables[0].Rows
+		data["generic_columns"] = genericColumnOptions(rows[genericHeaderRowIndex(rows)])
+	}
+	h.renderUnifiedErrorWithContext(w, r, status, titleKey, err, data)
 }
 
 func (h *crudHandlers) handleUnifiedGenericPreview(w http.ResponseWriter, r *http.Request) {
@@ -173,33 +234,39 @@ func (h *crudHandlers) handleUnifiedGenericPreview(w http.ResponseWriter, r *htt
 		h.renderUnifiedError(w, r, http.StatusBadRequest, "import.err_generic_preview_title", err)
 		return
 	}
+	targetFiles, err := selectGenericTargetFiles(input.Files, genericFormValue(r, "target_file"))
+	if err != nil {
+		h.renderUnifiedError(w, r, http.StatusBadRequest, "import.err_generic_preview_title", err)
+		return
+	}
+	target := targetFiles[0]
 	mapping := genericMappingFromRequest(r)
+	savePreset := genericSavePresetRequested(r)
 	profile, err := imports.BuildGenericCSVProfile(mapping)
 	if err != nil {
-		h.renderUnifiedError(w, r, http.StatusBadRequest, "import.err_generic_mapping_title", err)
+		h.renderUnifiedGenericError(w, r, http.StatusBadRequest, "import.err_generic_mapping_title", err, input, target, mapping, savePreset)
 		return
 	}
 	imp, err := imports.NewDeclarativeImporter(profile)
 	if err != nil {
-		h.renderUnifiedError(w, r, http.StatusBadRequest, "import.err_generic_mapping_title", err)
+		h.renderUnifiedGenericError(w, r, http.StatusBadRequest, "import.err_generic_mapping_title", err, input, target, mapping, savePreset)
 		return
 	}
-	preview, err := imp.Preview(ctx, h.mgr.ReadDB(), input.Files, imports.PreviewOptions{
+	preview, err := imp.Preview(ctx, h.mgr.ReadDB(), targetFiles, imports.PreviewOptions{
 		AccountID:  input.AccountID,
 		TaxWrapper: input.TaxWrapper,
 	})
 	if err != nil {
-		h.renderUnifiedError(w, r, http.StatusUnprocessableEntity, "import.err_generic_preview_title", err)
+		h.renderUnifiedGenericError(w, r, http.StatusUnprocessableEntity, "import.err_generic_preview_title", err, input, target, mapping, savePreset)
 		return
 	}
 	view := unifiedPreviewToView(preview, 100)
+	view.SampleFilename = target.Filename
 	data := h.unifiedContext(ctx, profile.ID, input.AccountID, input.TaxWrapper, input.FilesPayload, view, nil, nil)
-	data["generic_mapping"] = unifiedGenericMappingFromProfile(mapping, profile, genericSavePresetRequested(r))
-	for _, file := range input.Files {
-		if file.Format == imports.FileFormatCSV && len(file.Tables) > 0 && len(file.Tables[0].Rows) > 0 {
-			data["generic_columns"] = genericColumnOptions(file.Tables[0].Rows[0])
-			break
-		}
+	data["generic_mapping"] = unifiedGenericMappingFromProfile(mapping, profile, savePreset)
+	if len(target.Tables) > 0 && len(target.Tables[0].Rows) > 0 {
+		rows := target.Tables[0].Rows
+		data["generic_columns"] = genericColumnOptions(rows[genericHeaderRowIndex(rows)])
 	}
 	h.s.RenderPageOrPartial(w, r, "import_unified", "import_unified_preview", data, http.StatusOK)
 }
@@ -211,30 +278,37 @@ func (h *crudHandlers) handleUnifiedGenericCommit(w http.ResponseWriter, r *http
 		h.renderUnifiedError(w, r, http.StatusBadRequest, "import.err_generic_commit_title", err)
 		return
 	}
+	targetFiles, err := selectGenericTargetFiles(input.Files, genericFormValue(r, "target_file"))
+	if err != nil {
+		h.renderUnifiedError(w, r, http.StatusBadRequest, "import.err_generic_commit_title", err)
+		return
+	}
+	target := targetFiles[0]
 	mapping := genericMappingFromRequest(r)
+	savePreset := genericSavePresetRequested(r)
 	profile, err := imports.BuildGenericCSVProfile(mapping)
 	if err != nil {
-		h.renderUnifiedError(w, r, http.StatusBadRequest, "import.err_generic_mapping_title", err)
+		h.renderUnifiedGenericError(w, r, http.StatusBadRequest, "import.err_generic_mapping_title", err, input, target, mapping, savePreset)
 		return
 	}
 	imp, err := imports.NewDeclarativeImporter(profile)
 	if err != nil {
-		h.renderUnifiedError(w, r, http.StatusBadRequest, "import.err_generic_mapping_title", err)
+		h.renderUnifiedGenericError(w, r, http.StatusBadRequest, "import.err_generic_mapping_title", err, input, target, mapping, savePreset)
 		return
 	}
-	result, err := imp.Commit(ctx, h.mgr, input.Files, imports.CommitOptions{
+	if savePreset {
+		if err := imports.SaveCustomProfile(ctx, h.mgr, profile); err != nil {
+			h.renderUnifiedGenericError(w, r, http.StatusInternalServerError, "import.err_preset_save_title", err, input, target, mapping, savePreset)
+			return
+		}
+	}
+	result, err := imp.Commit(ctx, h.mgr, targetFiles, imports.CommitOptions{
 		AccountID:  input.AccountID,
 		TaxWrapper: input.TaxWrapper,
 	})
 	if err != nil {
-		h.renderUnifiedError(w, r, http.StatusUnprocessableEntity, "import.err_generic_commit_title", err)
+		h.renderUnifiedGenericError(w, r, http.StatusUnprocessableEntity, "import.err_generic_commit_title", err, input, target, mapping, savePreset)
 		return
-	}
-	if genericSavePresetRequested(r) {
-		if err := imports.SaveCustomProfile(ctx, h.mgr, profile); err != nil {
-			h.renderUnifiedError(w, r, http.StatusInternalServerError, "import.err_preset_save_title", err)
-			return
-		}
 	}
 	view := unifiedResultToView(result)
 	view.PriceSyncTriggered, view.PriceSyncSkippedRunning, view.PriceSyncError = h.triggerPostImportPriceSync(ctx, result.CreatedInstruments)

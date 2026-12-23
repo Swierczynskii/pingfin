@@ -108,6 +108,7 @@
       {{if .generic_mapping.Active}}
       <form method="post" action="/import/generic/commit" hx-post="/import/generic/commit" hx-target="#unified-preview-region" hx-swap="innerHTML">
         <input type="hidden" name="files_payload" value="{{.files_payload}}">
+        <input type="hidden" name="target_file" value="{{.preview.SampleFilename}}">
         <input type="hidden" name="account_id" value="{{.selected_account_id}}">
         <input type="hidden" name="tax_wrapper" value="{{.tax_wrapper}}">
         <input type="hidden" name="preset_id" value="{{.generic_mapping.PresetID}}">

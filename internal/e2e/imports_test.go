@@ -86,10 +86,10 @@ func TestUnifiedImportRejectsEmptyAndBadUpload(t *testing.T) {
 	e := newEnv(t)
 
 	empty := e.postMultipart("/import/preview", "files", "empty.csv", []byte("   \n"), nil)
-	e.mustStatus(empty, 400)
+	e.mustStatus(empty, 422)
 	e.assertContains(empty, "empty.csv")
 
 	bad := e.postMultipart("/import/preview", "files", "bad.xlsx", []byte("not a workbook"), nil)
-	e.mustStatus(bad, 400)
+	e.mustStatus(bad, 422)
 	e.assertContains(bad, "valid Excel")
 }

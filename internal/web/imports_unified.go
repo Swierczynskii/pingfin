@@ -92,7 +92,7 @@ func parseUnifiedInput(w http.ResponseWriter, r *http.Request) (*unifiedInput, e
 	ct := strings.ToLower(r.Header.Get("Content-Type"))
 	bodyLimit := unifiedMaxEncodedPayloadBytes
 	if strings.Contains(ct, "multipart/form-data") {
-		bodyLimit = unifiedMaxUploadBytes
+		bodyLimit = unifiedMaxUploadBytes + (1 << 20)
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, bodyLimit)
 	var rawFiles []unifiedUploadFile
@@ -298,12 +298,13 @@ func unifiedUnrecognizedView(file imports.ExtractedFile) *unifiedPreviewView {
 		view.SampleDelimiter = string(table.Delimiter)
 	}
 	if len(table.Rows) > 0 {
-		view.SampleHeaders = append([]string(nil), table.Rows[0]...)
-		limit := len(table.Rows)
-		if limit > unifiedMaxSampleRows+1 {
-			limit = unifiedMaxSampleRows + 1
+		headerIdx := genericHeaderRowIndex(table.Rows)
+		view.SampleHeaders = append([]string(nil), table.Rows[headerIdx]...)
+		end := headerIdx + 1 + unifiedMaxSampleRows
+		if end > len(table.Rows) {
+			end = len(table.Rows)
 		}
-		for _, row := range table.Rows[1:limit] {
+		for _, row := range table.Rows[headerIdx+1 : end] {
 			view.SampleRows = append(view.SampleRows, append([]string(nil), row...))
 		}
 	}
@@ -311,6 +312,10 @@ func unifiedUnrecognizedView(file imports.ExtractedFile) *unifiedPreviewView {
 }
 
 func (h *crudHandlers) renderUnifiedError(w http.ResponseWriter, r *http.Request, status int, titleKey string, err error) {
+	h.renderUnifiedErrorWithContext(w, r, status, titleKey, err, nil)
+}
+
+func (h *crudHandlers) renderUnifiedErrorWithContext(w http.ResponseWriter, r *http.Request, status int, titleKey string, err error, data map[string]any) {
 	lang := LangFromContext(r.Context())
 	tr := h.s.Translator().TranslateForLang(lang)
 	message := err.Error()
@@ -319,11 +324,17 @@ func (h *crudHandlers) renderUnifiedError(w http.ResponseWriter, r *http.Request
 		if status >= http.StatusInternalServerError {
 			status = http.StatusInternalServerError
 		} else {
-			status = http.StatusBadRequest
+			status = http.StatusUnprocessableEntity
 		}
 	}
+	if status == http.StatusBadRequest {
+		status = http.StatusUnprocessableEntity
+	}
 	banner := &Banner{Level: "error", Title: tr(titleKey), Message: message, Dismissible: true}
-	data := h.unifiedContext(r.Context(), "", nil, "", "", nil, nil, banner)
+	if data == nil {
+		data = h.unifiedContext(r.Context(), "", nil, "", "", nil, nil, nil)
+	}
+	setBanner(data, banner, "banner")
 	h.s.RenderPageOrPartial(w, r, "import_unified", "import_unified_preview", data, status)
 }
 

@@ -1,6 +1,7 @@
 {{define "generic_mapper"}}
 <form method="post" action="/import/generic/preview" hx-post="/import/generic/preview" hx-target="#unified-preview-region" hx-swap="innerHTML" class="generic-mapper-form">
   <input type="hidden" name="files_payload" value="{{.files_payload}}">
+  <input type="hidden" name="target_file" value="{{.preview.SampleFilename}}">
   <input type="hidden" name="account_id" value="{{.selected_account_id}}">
   <input type="hidden" name="tax_wrapper" value="{{.tax_wrapper}}">
   <input type="hidden" name="preset_id" value="{{.generic_mapping.PresetID}}">

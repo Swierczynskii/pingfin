@@ -24,10 +24,18 @@ while [[ $# -gt 0 ]]; do
         echo "error: --pre requires alpha, beta, or rc" >&2
         exit 2
       fi
+      if [[ -n "$pre_channel" ]]; then
+        echo "error: multiple --pre flags given: $pre_channel and $2" >&2
+        exit 2
+      fi
       pre_channel="$2"
       shift 2
       ;;
     --pre=*)
+      if [[ -n "$pre_channel" ]]; then
+        echo "error: multiple --pre flags given" >&2
+        exit 2
+      fi
       pre_channel="${1#--pre=}"
       shift
       ;;

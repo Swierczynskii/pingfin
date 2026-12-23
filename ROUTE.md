@@ -21,7 +21,7 @@ Reuse these before adding new helpers or duplicating logic. All are cycle-safe l
 | `internal/timeutil` | `date.go`, `yearmonth.go` | `DateLayout` (`2006-01-02`), `TimestampUTCLayout`, UTC `Date`/`DateOnly`, `ParseISODate`/`ValidISODate`/`FormatISODate`, `UTCNowISO`, `TodayUTCDate`, `AddMonths`/`AddYears`, `DaysBetween`, `MinTime`/`MaxTime`, `BisectRight`, `SleepContext`, `YearMonth` calendar math |
 | `internal/sqlutil` | `sqlutil.go`, `pagination.go`, `sqlite_files.go` | `Executor` interface, `sql.Null*`/pointer converters, `RowsAffected`, `QuoteIdentifier`, `IsNoSuchTable`, `IsConstraintErr`, SQL pagination (`PageParams`, `NormalizePage`, `ClampPage`, `Opt*Arg`), SQLite sidecar cleanup & file copy |
 | `internal/filelock` | `filelock.go`, `filelock_unix.go`, `filelock_windows.go` | Non-blocking cross-platform file lock wrapper (`flock` on Unix, `LockFileEx` on Windows; `Lock`, `New`, `IsHeld`, `TryAcquire`, `Release`), shared `AlreadyRunningError` / `IsAlreadyRunning` (used by both `etl` and `ops`) |
-| `internal/xlsx` | `workbook.go`, `styles.go`, `sheet.go` | Stdlib `archive/zip` + `encoding/xml` OOXML `.xlsx` reader with XML size caps, date style detection (1900/1904), and formatted/raw cell grids |
+| `internal/xlsx` | `workbook.go`, `styles.go`, `sheet.go` | Stdlib `archive/zip` + `encoding/xml` OOXML `.xlsx` reader with XML size caps, row/column/cell allocation bounds (`ErrSheetBounds`), date style detection (1900/1904), and formatted/raw cell grids |
 
 Package-local shared files to reuse within their domains:
 - `internal/web/http_helpers.go` — `formValues`, form/path/as-of/currency parsers, `writeJSON*`, HTMX status banner responder, multipart upload reader

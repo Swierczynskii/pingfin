@@ -348,6 +348,63 @@ func TestUnifiedMBankCombinedTradesAndCashPreviewCommit(t *testing.T) {
 	}
 }
 
+func TestReviewGenericMapperFiltersMixedUploadTarget(t *testing.T) {
+	env := newUnifiedWebEnv(t)
+	customCSV := []byte("Broker export metadata\nTrade Date;Side;Symbol;Qty;Price;Amount;Fee;Ccy\n2026-01-15;Buy;XYZ;5;20.00;100.00;1.00;PLN\n")
+	bossa := unifiedTestFile{field: "files", filename: "bossa.csv", content: unifiedBossaCSV()}
+	custom := unifiedTestFile{field: "files", filename: "custom.csv", content: customCSV}
+
+	upload := env.postFiles("/import/preview", []unifiedTestFile{bossa, custom}, nil)
+	if upload.Code != http.StatusOK {
+		t.Fatalf("mixed preview status = %d body %.800s", upload.Code, upload.Body.String())
+	}
+	body := upload.Body.String()
+	for _, want := range []string{"Unrecognized CSV file", "custom.csv", `name="target_file" value="custom.csv"`, "Trade Date"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("mixed preview missing %q: %.1200s", want, body)
+		}
+	}
+	payload := unifiedExtractFilesPayload(t, body)
+	form := url.Values{
+		"files_payload":    {payload},
+		"target_file":      {"custom.csv"},
+		"date_col":         {"Trade Date"},
+		"date_layout":      {"YYYY-MM-DD"},
+		"decimal_locale":   {"en"},
+		"action_col":       {"Side"},
+		"ticker_col":       {"Symbol"},
+		"quantity_col":     {"Qty"},
+		"unit_price_col":   {"Price"},
+		"gross_amount_col": {"Amount"},
+		"fee_col":          {"Fee"},
+		"currency_col":     {"Ccy"},
+		"default_currency": {"PLN"},
+		"source_slug":      {"mixed_upload"},
+	}
+	preview := env.postForm("/import/generic/preview", form)
+	if preview.Code != http.StatusOK {
+		t.Fatalf("generic preview status = %d body %.800s", preview.Code, preview.Body.String())
+	}
+	previewBody := preview.Body.String()
+	if !strings.Contains(previewBody, "XYZ") {
+		t.Errorf("generic preview missing target row: %.1200s", previewBody)
+	}
+	if strings.Contains(previewBody, "KETY") {
+		t.Errorf("generic preview should not include BOSSA rows: %.1200s", previewBody)
+	}
+	commit := env.postForm("/import/generic/commit", form)
+	if commit.Code != http.StatusOK {
+		t.Fatalf("generic commit status = %d body %.800s", commit.Code, commit.Body.String())
+	}
+	var customCount, bossaCount int
+	if err := env.mgr.DB().QueryRow("SELECT COUNT(*) FROM transactions WHERE source='MIXED_UPLOAD'").Scan(&customCount); err != nil || customCount != 1 {
+		t.Fatalf("MIXED_UPLOAD tx count = %d err=%v, want 1", customCount, err)
+	}
+	if err := env.mgr.DB().QueryRow("SELECT COUNT(*) FROM transactions WHERE source='BOSSA'").Scan(&bossaCount); err != nil || bossaCount != 0 {
+		t.Fatalf("BOSSA tx count = %d err=%v, want 0", bossaCount, err)
+	}
+}
+
 func TestUnifiedPreviewUnrecognizedCSVShowsSamples(t *testing.T) {
 	env := newUnifiedWebEnv(t)
 	csv := []byte("Custom Date;Custom Value;Memo\n2026-01-02;100;hello\n2026-01-03;200;world\n")
