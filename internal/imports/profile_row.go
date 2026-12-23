@@ -101,7 +101,7 @@ func parseProfileRow(profile BrokerProfile, filename string, rowNumber int, row 
 	primaryTransform, hasPrimaryTransform := lookupCurrencyTransform(profile.CurrencyTransforms, rawCurrency)
 	if hasPrimaryTransform {
 		outputCurrency = primaryTransform.To
-		if divisor, err := decimal.NewFromString(strings.TrimSpace(primaryTransform.Divisor)); err == nil && divisor.IsPositive() {
+		if divisor, err := decimal.NewFromString(strings.TrimSpace(primaryTransform.Divisor)); err == nil && divisor.GreaterThanOrEqual(decimal.NewFromInt(1)) {
 			price = applyDivided(price, divisor)
 			grossRaw = applyDivided(grossRaw, divisor)
 			feeRaw = applyDivided(feeRaw, divisor)
@@ -118,7 +118,7 @@ func parseProfileRow(profile BrokerProfile, filename string, rowNumber int, row 
 				return nil, false
 			}
 			divisor, err := decimal.NewFromString(strings.TrimSpace(tr.Divisor))
-			if err != nil || !divisor.IsPositive() {
+			if err != nil || divisor.LessThan(decimal.NewFromInt(1)) {
 				addWarn("invalid currency transform divisor for %s", ccyRaw)
 				return nil, false
 			}
@@ -220,6 +220,21 @@ func parseProfileRow(profile BrokerProfile, filename string, rowNumber int, row 
 	if fxPresent && fxOK && fxRaw.IsPositive() {
 		v := fxRaw.Abs()
 		canonical.FxRate = &v
+	}
+	checkFinalBound := func(field string, value decimal.Decimal) {
+		max, ok := maxAbsForField[field]
+		if ok && value.Abs().GreaterThan(max) {
+			addWarn("invalid %s %q", field, value.String())
+		}
+	}
+	checkFinalBound("quantity", canonical.Quantity)
+	checkFinalBound("unit_price", canonical.UnitPrice)
+	checkFinalBound("gross_amount", canonical.GrossAmount)
+	checkFinalBound("fee", canonical.Fee)
+	checkFinalBound("tax", canonical.Tax)
+	checkFinalBound("net_amount", canonical.NetAmount)
+	if canonical.FxRate != nil {
+		checkFinalBound("fx_rate", *canonical.FxRate)
 	}
 	if len(warnings) > 0 {
 		canonical.Warning = strings.Join(warnings, "; ")

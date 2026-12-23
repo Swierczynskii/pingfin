@@ -18,41 +18,14 @@ func bossaInferAssetClass(name *string) string {
 
 func bossaInferExchangeMic(isin *string, currency string, externalID *string) string {
 	ccy := strings.ToUpper(currency)
-	if isin != nil && *isin != "" {
-		prefix := ""
-		if len(*isin) >= 2 {
-			prefix = strings.ToUpper((*isin)[:2])
-		}
-		switch prefix {
-		case "PL":
-			return "XWAR"
-		case "DE":
-			return "XETR"
-		case "GB":
-			return "XLON"
-		case "US":
-			return "XNAS"
-		case "IE", "LU":
-			if ccy == "EUR" {
-				return "XETR"
-			}
-			return "XLON"
-		}
-	}
 	if externalID != nil && strings.HasPrefix(strings.ToUpper(strings.TrimSpace(*externalID)), "Z") && ccy == "PLN" {
 		return "XLON"
 	}
-	switch ccy {
-	case "PLN":
-		return "XWAR"
-	case "EUR":
-		return "XETR"
-	case "GBP":
-		return "XLON"
-	case "USD":
-		return "XNAS"
+	value := ""
+	if isin != nil {
+		value = *isin
 	}
-	return "XXXX"
+	return inferExchangeMIC(value, currency)
 }
 
 type bossaSymbolHint struct{ isin, ticker, name string }

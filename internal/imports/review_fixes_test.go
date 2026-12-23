@@ -836,3 +836,159 @@ func TestReviewCommitRejectsEmptyTxTypeAndPrestDuplicate(t *testing.T) {
 		t.Errorf("commit result = %+v, want inserted=0 dup=1", result)
 	}
 }
+
+func TestReviewProfileValidationRejectsMalformedSpecsAndTransforms(t *testing.T) {
+	base := syntheticProfile(t)
+	badSpec := base
+	badSpec.Detect.RequiredHeaders = []string{"|||"}
+	if err := ValidateBrokerProfile(badSpec); err == nil {
+		t.Error("empty header alias alternative should fail validation")
+	}
+	badDivisor := base
+	badDivisor.CurrencyTransforms = map[string]CurrencyTransform{"X": {To: "PLN", Divisor: "0.5"}}
+	if err := ValidateBrokerProfile(badDivisor); err == nil {
+		t.Error("currency transform divisor below 1 should fail validation")
+	}
+	badSkip := base
+	patterns := make([]string, 65)
+	for i := range patterns {
+		patterns[i] = "x"
+	}
+	badSkip.SkipRows = []SkipRowRule{{Prefixes: patterns}}
+	if err := ValidateBrokerProfile(badSkip); err == nil {
+		t.Error("too many skip-row patterns should fail validation")
+	}
+}
+
+func TestReviewProfileFinalAmountBounds(t *testing.T) {
+	profile := syntheticProfile(t)
+	imp, err := NewDeclarativeImporter(profile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	csv := "Data;WALOR;Giełda;Typ;Liczba;Kurs;Waluta;Prowizja;Waluta;Podatek;Waluta;Wartość;Nazwa Instrumentu;Opis\n" +
+		"02.01.2026;CDR;;kupno;10000000000;1000000000000;PLN;0;PLN;0;PLN;;CD Projekt;big\n"
+	file := extractSyntheticFile(t, csv)
+	rows, _, err := imp.Parse(file)
+	if err != nil || len(rows) != 1 {
+		t.Fatalf("parse rows=%d err=%v", len(rows), err)
+	}
+	if rows[0].Status != RowStatusWarning || !strings.Contains(rows[0].Warning, "gross_amount") || !strings.Contains(rows[0].Warning, "net_amount") {
+		t.Errorf("row status=%q warning=%q, want derived amount warnings", rows[0].Status, rows[0].Warning)
+	}
+}
+
+func TestReviewProfileExchangeRejectsInvalidMIC(t *testing.T) {
+	profile := syntheticProfile(t)
+	profile.DefaultExchangeMIC = "XWAR"
+	if got := resolveProfileExchange("X SN", profile); got != "XWAR" {
+		t.Errorf("invalid MIC resolved to %q, want fallback XWAR", got)
+	}
+	if got := resolveProfileExchange("XNYS", profile); got != "XNYS" {
+		t.Errorf("valid MIC resolved to %q, want XNYS", got)
+	}
+}
+
+func TestReviewGenericProfileDateLayoutAndLongID(t *testing.T) {
+	name := strings.Repeat("a", 100)
+	profile, err := BuildGenericCSVProfile(GenericCSVMapping{
+		DateCol:         "Date",
+		NetAmountCol:    "Amount",
+		DefaultTxType:   "DEPOSIT",
+		DateLayout:      "DD/MM/YYYY",
+		PresetName:      name,
+		DefaultCurrency: "PLN",
+	})
+	if err != nil {
+		t.Fatalf("BuildGenericCSVProfile: %v", err)
+	}
+	if len(profile.ID) > maxProfileIDLen {
+		t.Errorf("profile ID length = %d, want <= %d", len(profile.ID), maxProfileIDLen)
+	}
+	if len(profile.DateLayouts) != 1 || profile.DateLayouts[0] != "02/01/2006" {
+		t.Errorf("DD/MM/YYYY layouts = %v", profile.DateLayouts)
+	}
+}
+
+func TestReviewCommitCustomProfileAtomicRollback(t *testing.T) {
+	mgr := engineOpenSeededDB(t)
+	ctx := context.Background()
+	profile := syntheticProfile(t)
+	profile.ID = "bossa_csv"
+	row := &CanonicalRow{
+		RowNumber: 2, TradeDate: "2026-01-05", TxType: "DEPOSIT", AccountName: "Atomic",
+		BrokerName: "Broker", TaxWrapper: "STANDARD", AccountCurrency: "PLN",
+		GrossAmount: engineDec(t, "100"), NetAmount: engineDec(t, "100"), Currency: "PLN",
+		SourceSlug: "GENERIC_CSV", ExternalID: "atomic-ext",
+	}
+	var beforeTransactions, beforeAccounts int
+	if err := mgr.DB().QueryRowContext(ctx, "SELECT COUNT(*) FROM transactions").Scan(&beforeTransactions); err != nil {
+		t.Fatal(err)
+	}
+	if err := mgr.DB().QueryRowContext(ctx, "SELECT COUNT(*) FROM accounts").Scan(&beforeAccounts); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := CommitCanonicalRows(ctx, mgr, "generic", "Generic", "GENERIC_CSV", []*CanonicalRow{row}, CommitOptions{CustomProfile: &profile}); err == nil {
+		t.Fatal("commit with builtin profile ID should fail")
+	}
+	var transactions, accounts int
+	if err := mgr.DB().QueryRowContext(ctx, "SELECT COUNT(*) FROM transactions").Scan(&transactions); err != nil {
+		t.Fatal(err)
+	}
+	if err := mgr.DB().QueryRowContext(ctx, "SELECT COUNT(*) FROM accounts").Scan(&accounts); err != nil {
+		t.Fatal(err)
+	}
+	if transactions != beforeTransactions || accounts != beforeAccounts {
+		t.Errorf("rollback left transactions=%d accounts=%d, want %d/%d", transactions, accounts, beforeTransactions, beforeAccounts)
+	}
+}
+
+func TestReviewOccurrenceHashIndependentOfAccountOrder(t *testing.T) {
+	mk := func(account string) *CanonicalRow {
+		return &CanonicalRow{
+			RowNumber: 2, SourceFile: "multi.csv", FileOrdinal: 1, TradeDate: "2026-01-05", TxType: "DEPOSIT",
+			AccountName: account, BrokerName: "Broker", TaxWrapper: "STANDARD", AccountCurrency: "PLN",
+			GrossAmount: engineDec(t, "100"), NetAmount: engineDec(t, "100"), Currency: "PLN", SourceSlug: "GENERIC_CSV",
+		}
+	}
+	rows := []*CanonicalRow{mk("Account A"), mk("Account B")}
+	mgr := engineOpenSeededDB(t)
+	preview, err := PreviewCanonicalRows(context.Background(), mgr.DB(), "generic", "Generic", "GENERIC_CSV", rows, PreviewOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(preview.Rows) != 2 || preview.Rows[0].ImportHash == "" || preview.Rows[0].ImportHash != preview.Rows[1].ImportHash {
+		t.Errorf("occurrence hashes = %q/%q, want independent account hashes equal", preview.Rows[0].ImportHash, preview.Rows[1].ImportHash)
+	}
+}
+
+func TestReviewMICInferenceAndISINTickerFallback(t *testing.T) {
+	if got := inferExchangeMIC("IE00B4L5Y983", "EUR"); got != "XETR" {
+		t.Errorf("IE EUR MIC = %q, want XETR", got)
+	}
+	if got := inferExchangeMIC("IE00B4L5Y983", "GBP"); got != "XLON" {
+		t.Errorf("IE GBP MIC = %q, want XLON", got)
+	}
+	if got := inferExchangeMIC("ZZ0000000001", "PLN"); got != "XWAR" {
+		t.Errorf("unknown ISIN prefix MIC = %q, want currency fallback XWAR", got)
+	}
+	yf, stooq := InferMarketSymbols("ABC", "XWBO")
+	if yf == nil || *yf != "ABC.VI" || stooq == nil || *stooq != "abc.at" {
+		t.Errorf("XWBO symbols = %v/%v, want ABC.VI/abc.at", yf, stooq)
+	}
+	mgr := engineOpenSeededDB(t)
+	ctx := context.Background()
+	row := &CanonicalRow{
+		RowNumber: 2, TradeDate: "2026-01-02", TxType: "BUY", AccountName: "Account",
+		BrokerName: "Broker", TaxWrapper: "STANDARD", AccountCurrency: "PLN",
+		ISIN: "PL0000000001", Quantity: engineDec(t, "1"), UnitPrice: engineDec(t, "10"),
+		GrossAmount: engineDec(t, "10"), NetAmount: engineDec(t, "-10"), Currency: "PLN", SourceSlug: "MBANK",
+	}
+	result, err := CommitCanonicalRows(ctx, mgr, "mbank_trades", "mBank", "MBANK", []*CanonicalRow{row}, CommitOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(result.CreatedInstrumentTickers) != 1 || result.CreatedInstrumentTickers[0] != "PL0000000001" {
+		t.Errorf("created instrument tickers = %v, want ISIN fallback", result.CreatedInstrumentTickers)
+	}
+}

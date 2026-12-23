@@ -217,17 +217,18 @@ var (
 )
 
 const (
-	maxProfileIDLen     = 64
-	maxProfileNameLen   = 120
-	maxHeaderLen        = 128
-	maxSelectorListLen  = 16
-	maxHeaderListLen    = 64
-	maxActionMapEntries = 256
-	maxExchangeMapLen   = 256
-	maxSkipRuleLen      = 64
-	maxProfileJSONLen   = 256 << 10
-	maxDateLayouts      = 16
-	maxSignRuleListLen  = 32
+	maxProfileIDLen        = 64
+	maxProfileNameLen      = 120
+	maxHeaderLen           = 128
+	maxSelectorListLen     = 16
+	maxHeaderListLen       = 64
+	maxActionMapEntries    = 256
+	maxExchangeMapLen      = 256
+	maxSkipRuleLen         = 64
+	maxSkipPatternsPerRule = 64
+	maxProfileJSONLen      = 256 << 10
+	maxDateLayouts         = 16
+	maxSignRuleListLen     = 32
 )
 
 var micRe = regexp.MustCompile(`^[A-Z0-9]{4}$`)
@@ -308,6 +309,15 @@ func validateHeaderSpecList(specs []string) error {
 		if strings.TrimSpace(spec) == "" || len(spec) > maxHeaderLen*4 {
 			return fmt.Errorf("invalid empty or overly long header spec")
 		}
+		alts := headerAliasAlternatives(spec)
+		if len(alts) == 0 {
+			return fmt.Errorf("header spec must contain a non-empty alternative")
+		}
+		for _, alt := range alts {
+			if len(alt) > maxHeaderLen {
+				return fmt.Errorf("header alternative too long")
+			}
+		}
 	}
 	return nil
 }
@@ -315,6 +325,12 @@ func validateHeaderSpecList(specs []string) error {
 func validateSkipRowRule(rule SkipRowRule) error {
 	if len(rule.Exact)+len(rule.Prefixes)+len(rule.Contains) == 0 {
 		return fmt.Errorf("skip_rows rule must contain at least one pattern")
+	}
+	if len(rule.Exact)+len(rule.Prefixes)+len(rule.Contains) > maxSkipPatternsPerRule {
+		return fmt.Errorf("too many skip_rows patterns in one rule")
+	}
+	if err := validateSelectorList(rule.Column); err != nil {
+		return fmt.Errorf("skip_rows column: %w", err)
 	}
 	checkPatterns := func(patterns []string) error {
 		for _, p := range patterns {
@@ -455,7 +471,7 @@ func ValidateBrokerProfile(p BrokerProfile) error {
 			return fmt.Errorf("profile %q: invalid currency transform target %q", p.ID, tr.To)
 		}
 		d, err := decimal.NewFromString(strings.TrimSpace(tr.Divisor))
-		if err != nil || !d.IsPositive() || d.Abs().GreaterThan(decimal.NewFromInt(1000000)) {
+		if err != nil || d.LessThan(decimal.NewFromInt(1)) || d.GreaterThan(decimal.NewFromInt(1000000)) {
 			return fmt.Errorf("profile %q: invalid currency transform divisor %q", p.ID, tr.Divisor)
 		}
 	}

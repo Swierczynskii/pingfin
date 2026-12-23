@@ -92,7 +92,7 @@ func PreviewCanonicalRows(ctx context.Context, q sqlutil.Executor, profileID, pr
 			continue
 		}
 		if strings.TrimSpace(row.ExternalID) == "" || strings.TrimSpace(row.ImportHash) == "" {
-			sig := fmt.Sprintf("%d\x00%s\x00%s", row.FileOrdinal, strings.TrimSpace(row.SourceFile), canonicalPayload(row))
+			sig := fmt.Sprintf("%d\x00%s\x00%s\x00%s", row.FileOrdinal, strings.TrimSpace(row.SourceFile), canonicalAccountKey(row, opts), canonicalPayload(row))
 			occ := sigCounts[sig]
 			sigCounts[sig] = occ + 1
 			if strings.TrimSpace(row.ExternalID) == "" {
@@ -238,7 +238,7 @@ func CommitCanonicalRows(ctx context.Context, mgr *db.DBManager, profileID, prof
 		Warnings:                 []string{},
 	}
 	err := mgr.WithTx(ctx, func(tx *sql.Tx) error {
-		preview, err := PreviewCanonicalRows(ctx, tx, profileID, profileName, sourceSlug, rows, PreviewOptions(opts))
+		preview, err := PreviewCanonicalRows(ctx, tx, profileID, profileName, sourceSlug, rows, PreviewOptions{AccountID: opts.AccountID, TaxWrapper: opts.TaxWrapper})
 		if err != nil {
 			return err
 		}
@@ -287,10 +287,7 @@ func CommitCanonicalRows(ctx context.Context, mgr *db.DBManager, profileID, prof
 					createdInstrumentSet[*id] = true
 					result.CreatedInstruments++
 					result.CreatedInstrumentIDs = append(result.CreatedInstrumentIDs, *id)
-					ticker := strings.TrimSpace(row.Ticker)
-					if ticker == "" {
-						ticker = strings.TrimSpace(row.InstrumentName)
-					}
+					ticker := firstNonEmpty(strings.TrimSpace(row.Ticker), strings.TrimSpace(row.InstrumentName), strings.TrimSpace(row.ISIN))
 					result.CreatedInstrumentTickers = append(result.CreatedInstrumentTickers, ticker)
 				}
 			}
@@ -326,6 +323,11 @@ func CommitCanonicalRows(ctx context.Context, mgr *db.DBManager, profileID, prof
 				return fmt.Errorf("insert canonical transaction: %w", err)
 			}
 			result.Inserted++
+		}
+		if opts.CustomProfile != nil {
+			if err := saveCustomProfileTx(ctx, tx, *opts.CustomProfile); err != nil {
+				return err
+			}
 		}
 		return nil
 	})

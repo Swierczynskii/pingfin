@@ -85,14 +85,24 @@ func delimiterScore(lines []string, delim rune) int {
 
 func DetectCSVDelimiter(text string) rune {
 	var lines []string
-	for _, line := range strings.Split(text, "\n") {
-		if strings.TrimSpace(line) == "" {
-			continue
+	for start := 0; start <= len(text); {
+		end := strings.IndexByte(text[start:], '\n')
+		if end < 0 {
+			end = len(text)
+		} else {
+			end += start
 		}
-		lines = append(lines, line)
-		if len(lines) >= 15 {
+		line := text[start:end]
+		if strings.TrimSpace(line) != "" {
+			lines = append(lines, line)
+			if len(lines) >= 15 {
+				break
+			}
+		}
+		if end == len(text) {
 			break
 		}
+		start = end + 1
 	}
 	bestDelim := ';'
 	bestScore := 0

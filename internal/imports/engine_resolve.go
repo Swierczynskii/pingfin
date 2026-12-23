@@ -48,6 +48,8 @@ func InferMarketSymbols(ticker, exchangeMIC string) (yfinanceSymbol, stooqSymbol
 		return withSuffix(".SW", ".ch")
 	case "XSTO":
 		return withSuffix(".ST", ".se")
+	case "XWBO":
+		return withSuffix(".VI", ".at")
 	case "XCSE":
 		return withSuffix(".CO", ".dk")
 	case "XOSL":
@@ -320,10 +322,13 @@ func inferExchangeMIC(isin, currency string) string {
 			return "XOSL"
 		case "FI":
 			return "XHEL"
+		case "IE", "LU":
+			if strings.EqualFold(strings.TrimSpace(currency), "EUR") {
+				return "XETR"
+			}
+			return "XLON"
 		case "PT":
 			return "XLIS"
-		default:
-			return "XXXX"
 		}
 	}
 	switch strings.ToUpper(strings.TrimSpace(currency)) {

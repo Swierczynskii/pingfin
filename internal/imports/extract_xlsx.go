@@ -64,6 +64,8 @@ func ExtractXLSX(filename string, content []byte) (ExtractedFile, error) {
 		return ExtractedFile{}, fmt.Errorf("could not open file as a valid Excel .xlsx workbook")
 	}
 	var tables []ExtractedTable
+	totalRows := 0
+	totalCells := 0
 	sheetNames := wb.SheetNames()
 	if len(sheetNames) > MaxExtractSheets {
 		return ExtractedFile{}, fmt.Errorf("uploaded workbook exceeds maximum of %d sheets", MaxExtractSheets)
@@ -104,8 +106,13 @@ func ExtractXLSX(filename string, content []byte) (ExtractedFile, error) {
 			}
 			if !blank {
 				cellCount += len(row)
-				if cellCount > MaxExtractCells {
-					return ExtractedFile{}, fmt.Errorf("sheet %q exceeds maximum of %d cells", name, MaxExtractCells)
+				totalRows++
+				if totalRows > MaxExtractRows {
+					return ExtractedFile{}, fmt.Errorf("workbook exceeds maximum of %d rows", MaxExtractRows)
+				}
+				totalCells += len(row)
+				if cellCount > MaxExtractCells || totalCells > MaxExtractCells {
+					return ExtractedFile{}, fmt.Errorf("workbook exceeds maximum of %d cells", MaxExtractCells)
 				}
 				rows = append(rows, row)
 				rowNumbers = append(rowNumbers, r)

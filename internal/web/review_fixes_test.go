@@ -111,9 +111,15 @@ func TestReviewPresetHTMXPartialAndDeleteForm(t *testing.T) {
 	if !strings.Contains(savedBody, `hx-post="/import/profiles/custom_html_preset/delete"`) {
 		t.Errorf("preset partial missing htmx delete form: %.500s", savedBody)
 	}
+	if !strings.Contains(savedBody, "Import preset saved") {
+		t.Errorf("preset save partial missing success banner: %.500s", savedBody)
+	}
 	deleted := env.postForm("/import/profiles/custom_html_preset/delete", nil)
 	if deleted.Code != 200 {
 		t.Fatalf("delete status = %d body %.300s", deleted.Code, deleted.Body.String())
+	}
+	if !strings.Contains(deleted.Body.String(), "Import preset deleted") {
+		t.Errorf("preset delete partial missing banner: %.400s", deleted.Body.String())
 	}
 	if strings.Contains(deleted.Body.String(), "<!DOCTYPE html>") || strings.Contains(deleted.Body.String(), "HTML Preset") {
 		t.Errorf("delete should refresh partial list without preset: %.500s", deleted.Body.String())

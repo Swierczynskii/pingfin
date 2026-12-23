@@ -296,19 +296,17 @@ func (h *crudHandlers) handleUnifiedGenericCommit(w http.ResponseWriter, r *http
 		h.renderUnifiedGenericError(w, r, http.StatusBadRequest, "import.err_generic_mapping_title", err, input, target, mapping, savePreset)
 		return
 	}
-	result, err := imp.Commit(ctx, h.mgr, targetFiles, imports.CommitOptions{
+	commitOpts := imports.CommitOptions{
 		AccountID:  input.AccountID,
 		TaxWrapper: input.TaxWrapper,
-	})
+	}
+	if savePreset {
+		commitOpts.CustomProfile = &profile
+	}
+	result, err := imp.Commit(ctx, h.mgr, targetFiles, commitOpts)
 	if err != nil {
 		h.renderUnifiedGenericError(w, r, http.StatusUnprocessableEntity, "import.err_generic_commit_title", err, input, target, mapping, savePreset)
 		return
-	}
-	if savePreset {
-		if err := imports.SaveCustomProfile(ctx, h.mgr, profile); err != nil {
-			h.renderUnifiedGenericError(w, r, http.StatusInternalServerError, "import.err_preset_save_title", err, input, target, mapping, savePreset)
-			return
-		}
 	}
 	view := unifiedResultToView(result)
 	view.PriceSyncTriggered, view.PriceSyncSkippedRunning, view.PriceSyncError = h.triggerPostImportPriceSync(ctx, result.CreatedInstruments)

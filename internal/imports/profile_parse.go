@@ -328,7 +328,11 @@ func resolveProfileExchange(raw string, profile BrokerProfile) string {
 		}
 	}
 	if len(trimmed) == 4 {
-		return strings.ToUpper(trimmed)
+		upper := strings.ToUpper(trimmed)
+		if micRe.MatchString(upper) {
+			return upper
+		}
+		return strings.ToUpper(strings.TrimSpace(profile.DefaultExchangeMIC))
 	}
 	return strings.ToUpper(strings.TrimSpace(profile.DefaultExchangeMIC))
 }

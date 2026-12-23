@@ -52,8 +52,9 @@ type PreviewOptions struct {
 }
 
 type CommitOptions struct {
-	AccountID  *int64
-	TaxWrapper string
+	AccountID     *int64
+	TaxWrapper    string
+	CustomProfile *BrokerProfile
 }
 
 type UnifiedPreview struct {

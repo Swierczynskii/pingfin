@@ -330,6 +330,9 @@ func (h *crudHandlers) renderUnifiedErrorWithContext(w http.ResponseWriter, r *h
 	if status == http.StatusBadRequest {
 		status = http.StatusUnprocessableEntity
 	}
+	if IsHtmxRequest(r) && status >= http.StatusInternalServerError {
+		status = http.StatusUnprocessableEntity
+	}
 	banner := &Banner{Level: "error", Title: tr(titleKey), Message: message, Dismissible: true}
 	if data == nil {
 		data = h.unifiedContext(r.Context(), "", nil, "", "", nil, nil, nil)
@@ -351,18 +354,12 @@ func (h *crudHandlers) handleUnifiedPreview(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	if input.ProfileID == "generic_csv" {
-		var target *imports.ExtractedFile
-		for i := range input.Files {
-			if input.Files[i].Format == imports.FileFormatCSV {
-				target = &input.Files[i]
-				break
-			}
-		}
-		if target == nil {
-			h.renderUnifiedError(w, r, http.StatusBadRequest, "import.err_preview_title", importErr("Generic CSV mapping requires a CSV file."))
+		targetFiles, err := selectGenericTargetFiles(input.Files, genericFormValue(r, "target_file"))
+		if err != nil {
+			h.renderUnifiedError(w, r, http.StatusBadRequest, "import.err_preview_title", err)
 			return
 		}
-		view := unifiedUnrecognizedView(*target)
+		view := unifiedUnrecognizedView(targetFiles[0])
 		data := h.unifiedContext(ctx, "generic_csv", input.AccountID, input.TaxWrapper, input.FilesPayload, view, nil, nil)
 		h.s.RenderPageOrPartial(w, r, "import_unified", "import_unified_preview", data, http.StatusOK)
 		return
