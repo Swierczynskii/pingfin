@@ -274,7 +274,7 @@ func (h *bondsHandlers) overviewContext(ctx context.Context, asOf time.Time, err
 		latestCPI = &bondsCPIView{YearMonth: rec.YearMonth, YoyBps: rec.YoyBps, YoyFmt: bondsFormatBps(rec.YoyBps), Notes: rec.Notes}
 	}
 	data := map[string]any{
-		"Title":                  "PingFin - Treasury Bonds",
+		"Title":                  "PingFin | Treasury Bonds",
 		"ActiveNav":              "bonds",
 		"as_of":                  asOfStr,
 		"series_summaries":       seriesSummaries,
@@ -346,7 +346,7 @@ func (h *bondsHandlers) detailContext(ctx context.Context, lotID int64, asOf tim
 		projectedFmt = bondsFormatPln(*valuation.ProjectedMaturityNetValueMinor)
 	}
 	data := map[string]any{
-		"Title":                          fmt.Sprintf("PingFin - %s", lot.EmissionCode),
+		"Title":                          fmt.Sprintf("PingFin | %s", lot.EmissionCode),
 		"ActiveNav":                      "bonds",
 		"as_of":                          asOf.Format(timeutil.DateLayout),
 		"lot":                            *lot,

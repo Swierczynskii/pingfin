@@ -192,7 +192,7 @@ func invHandleOverview(s *Server, mgr *db.DBManager, w http.ResponseWriter, r *h
 	reportView := invReportViewFrom(report, filterQS, s.Translator(), lang)
 	reportView.QuoteFreshness = buildQuoteFreshnessView(report, f.asOf, s.nowTime(), report.LatestPriceDate, s.Translator(), lang, settings.LiveQuotesEnabled, r.URL.RequestURI(), "#investments-workspace")
 	data := map[string]any{
-		"Title":               "PingFin - Investments",
+		"Title":               "PingFin | Investments",
 		"ActiveNav":           "investments",
 		"Report":              reportView,
 		"MonthlyReturns":      invMonthlyReturnsViewFrom(entry.series),
@@ -242,7 +242,7 @@ func invHandlePositionDetail(s *Server, mgr *db.DBManager, w http.ResponseWriter
 	}
 	backQS := invBuildQueryString(f.currency, f.accountID, f.taxWrapper, f.groupBy, f.asOfRaw)
 	data := map[string]any{
-		"Title":        "PingFin - " + detailObj.Ticker,
+		"Title":        "PingFin | " + detailObj.Ticker,
 		"ActiveNav":    "investments",
 		"Detail":       invDetailViewFrom(detailObj),
 		"Fundamentals": fundamentals,

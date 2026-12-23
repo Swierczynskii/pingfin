@@ -197,7 +197,7 @@ func (h *bondsHandlers) crudContext(ctx context.Context, r *http.Request, asOf t
 	redPag := crudBuildPagination("/transactions/bonds", "redemption_page", "redemption_per_page", allFilters, redEffPage, redPerPage, redTotal)
 	redPag.ActiveFilterCount = 0
 	data := map[string]any{
-		"Title":                  "PingFin - Bonds",
+		"Title":                  "PingFin | Bonds",
 		"ActiveNav":              "transactions",
 		"active_section":         "bonds",
 		"use_htmx_tabs":          true,
