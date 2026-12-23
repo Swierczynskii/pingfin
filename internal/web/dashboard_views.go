@@ -203,8 +203,8 @@ func dashDashboardViewFrom(snap *portfolio.NetWorthSnapshot, tr *Translator, lan
 	ccy := string(snap.ReportingCurrency)
 	f := snap.Freshness
 	fresh := dashFreshnessView{
-		LatestMarketPriceDateStr: "—",
-		LatestFXRateDateStr:      "—",
+		LatestMarketPriceDateStr: "-",
+		LatestFXRateDateStr:      "-",
 		ETLStatus:                "",
 		MissingCPICount:          f.MissingCPILotsCount,
 		HasMissingCPI:            f.MissingCPILotsCount > 0,

@@ -16,7 +16,7 @@ func crudSpecs(h *crudHandlers) []*crudSpec {
 
 	return []*crudSpec{
 		{
-			section: "accounts", title: "PingFin — Accounts", singular: "Account", page: "crud_accounts", fields: accountFields,
+			section: "accounts", title: "PingFin | Accounts", singular: "Account", page: "crud_accounts", fields: accountFields,
 			loadData: func(ctx context.Context, vals map[string]string) (map[string]any, error) {
 				page, perPage := crudPageParams(vals, "page", "per_page")
 				filters := map[string]string{"search": vals["search"], "account_type": vals["account_type"]}
@@ -66,7 +66,7 @@ func crudSpecs(h *crudHandlers) []*crudSpec {
 			del: func(ctx context.Context, id int64) error { return db.DeleteAccount(ctx, h.mgr.Queries(), id) },
 		},
 		{
-			section: "instruments", title: "PingFin — Instruments", singular: "Instrument", page: "crud_instruments", fields: instrumentFields,
+			section: "instruments", title: "PingFin | Instruments", singular: "Instrument", page: "crud_instruments", fields: instrumentFields,
 			loadData: func(ctx context.Context, vals map[string]string) (map[string]any, error) {
 				page, perPage := crudPageParams(vals, "page", "per_page")
 				filters := map[string]string{"search": vals["search"], "asset_class": vals["asset_class"]}
@@ -106,7 +106,7 @@ func crudSpecs(h *crudHandlers) []*crudSpec {
 			del: func(ctx context.Context, id int64) error { return db.DeleteInstrument(ctx, h.mgr.Queries(), id) },
 		},
 		{
-			section: "transactions", title: "PingFin — Transactions", singular: "Transaction", page: "crud_transactions", fields: txFields,
+			section: "transactions", title: "PingFin | Transactions", singular: "Transaction", page: "crud_transactions", fields: txFields,
 			loadData: func(ctx context.Context, vals map[string]string) (map[string]any, error) {
 				page, perPage := crudPageParams(vals, "page", "per_page")
 				filters := map[string]string{"account_id": vals["account_id"], "tx_type": vals["tx_type"], "search": vals["search"], "date_from": vals["date_from"], "date_to": vals["date_to"]}
@@ -183,7 +183,7 @@ func crudSpecs(h *crudHandlers) []*crudSpec {
 			del: func(ctx context.Context, id int64) error { return db.DeleteTransaction(ctx, h.mgr.Queries(), id) },
 		},
 		{
-			section: "cash-balances", title: "PingFin — Cash Balances", singular: "Cash balance", page: "crud_cash_balances", fields: cbFields,
+			section: "cash-balances", title: "PingFin | Cash Balances", singular: "Cash balance", page: "crud_cash_balances", fields: cbFields,
 			loadData: func(ctx context.Context, vals map[string]string) (map[string]any, error) {
 				page, perPage := crudPageParams(vals, "page", "per_page")
 				filters := map[string]string{"account_id": vals["account_id"], "currency": vals["currency"], "date_from": vals["date_from"], "date_to": vals["date_to"]}
@@ -233,7 +233,7 @@ func crudSpecs(h *crudHandlers) []*crudSpec {
 			del: func(ctx context.Context, id int64) error { return db.DeleteCashBalance(ctx, h.mgr.Queries(), id) },
 		},
 		{
-			section: "manual-prices", title: "PingFin — Manual Prices", singular: "Manual price", page: "crud_manual_prices", fields: mpFields,
+			section: "manual-prices", title: "PingFin | Manual Prices", singular: "Manual price", page: "crud_manual_prices", fields: mpFields,
 			loadData: func(ctx context.Context, vals map[string]string) (map[string]any, error) {
 				page, perPage := crudPageParams(vals, "page", "per_page")
 				filters := map[string]string{"search": vals["search"], "date_from": vals["date_from"], "date_to": vals["date_to"]}

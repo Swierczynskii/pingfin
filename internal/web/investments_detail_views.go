@@ -146,7 +146,7 @@ func invDetailViewFrom(d *portfolio.PositionDetail) invDetailView {
 		})
 	}
 	for _, tx := range d.Transactions {
-		qty := "—"
+		qty := "-"
 		if !tx.Quantity.IsZero() {
 			qty = invFormatQty(tx.Quantity)
 		}
@@ -285,7 +285,7 @@ func invReturnCellClass(v *decimal.Decimal) string {
 func invReturnCellViewFrom(v *decimal.Decimal) invReturnCellView {
 	if v == nil {
 		return invReturnCellView{
-			Label: "—",
+			Label: "-",
 			Class: "heatmap-cell--empty",
 		}
 	}

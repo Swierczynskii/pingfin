@@ -130,7 +130,7 @@ func TestAllTemplatesParseEagerly(t *testing.T) {
 			t.Errorf("%s: root template %q not defined", key, entry.root)
 		}
 	}
-	for _, name := range []string{"dashboard", "investments", "bonds_index", "crud_accounts", "settings", "ops", "import_bossa", "import_xtb"} {
+	for _, name := range []string{"dashboard", "investments", "bonds_index", "crud_accounts", "settings", "ops", "import_unified"} {
 		for _, lang := range templateLangs {
 			entry, ok := ts.pages[templateKey(lang, name)]
 			if !ok {

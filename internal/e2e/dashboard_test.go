@@ -13,7 +13,7 @@ func TestDashboardRendersSeededNetWorth(t *testing.T) {
 
 	page := e.mustGet("/?as_of=" + asOf)
 	for _, want := range []string{
-		"PingFin — Overview",
+		"PingFin | Overview",
 		"Net Worth",
 		"Portfolio Allocation",
 		"Treasury Bonds",
@@ -78,7 +78,7 @@ func TestDashboardLanguageSwitch(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
 
-	e.assertContains(e.mustGet("/"), "PingFin — Overview")
+	e.assertContains(e.mustGet("/"), "PingFin | Overview")
 	e.assertContains(e.mustGet("/"), "Net Worth")
 
 	form := url.Values{
@@ -93,7 +93,7 @@ func TestDashboardLanguageSwitch(t *testing.T) {
 
 	form.Set("ui_language", "en")
 	e.mustPostForm("/settings/market-data", form)
-	e.assertContains(e.mustGet("/"), "PingFin — Overview")
+	e.assertContains(e.mustGet("/"), "PingFin | Overview")
 }
 
 func TestDashboardHistoryValidation(t *testing.T) {

@@ -1,0 +1,57 @@
+{
+  "id": "mbank_trades",
+  "name": "mBank (eMakler / mInwestor) - Transakcje",
+  "source_slug": "MBANK",
+  "broker_name": "BM mBanku",
+  "default_account_name": "mBank eMakler",
+  "default_currency": "PLN",
+  "format": "csv",
+  "detect": {
+    "required_headers": ["Czas transakcji", "Papier", "Giełda", "K/S", "Liczba", "Kurs", "Prowizja", "Wartość"],
+    "optional_headers": ["Waluta"]
+  },
+  "columns": {
+    "trade_date": ["Czas transakcji"],
+    "action": ["K/S"],
+    "ticker": ["Papier", "Walor", "Instrument"],
+    "instrument_name": ["Papier", "Walor", "Instrument"],
+    "exchange": ["Giełda"],
+    "quantity": ["Liczba"],
+    "unit_price": ["Kurs"],
+    "price_currency": ["Waluta#0", "Waluta"],
+    "fee": ["Prowizja"],
+    "fee_currency": ["Waluta#1", "Waluta"],
+    "currency": ["Waluta#2", "Waluta"],
+    "gross_amount": ["Wartość"]
+  },
+  "date_layouts": ["02.01.2006 15:04:05", "02.01.2006 15:04", "02.01.2006", "2006-01-02 15:04:05", "2006-01-02"],
+  "decimal_locale": "pl",
+  "action_map": {
+    "k": "BUY",
+    "kupno": "BUY",
+    "s": "SELL",
+    "sprzedaż": "SELL",
+    "sprzedaz": "SELL"
+  },
+  "exchange_map": {
+    "WWA-GPW": "XWAR",
+    "GPW": "XWAR",
+    "XWAR": "XWAR",
+    "GER-XETRA": "XETR",
+    "XETRA": "XETR",
+    "FRANKFURT": "XETR",
+    "GBR-LSE": "XLON",
+    "LSE": "XLON",
+    "USA-NASDAQ": "XNAS",
+    "NASDAQ": "XNAS",
+    "USA-NYSE": "XNYS",
+    "NYSE": "XNYS"
+  },
+  "currency_transforms": {
+    "GBX": {"to": "GBP", "divisor": "100"},
+    "GBp": {"to": "GBP", "divisor": "100"}
+  },
+  "skip_rows": [
+    {"prefixes": ["Suma", "Razem", "Podsumowanie"]}
+  ]
+}

@@ -1,0 +1,90 @@
+{{define "content"}}
+<header class="page-header">
+  <h1 class="page-title">{{t "import.unified_title"}}</h1>
+  <span class="page-meta">{{t "import.unified_subtitle"}}</span>
+</header>
+{{template "crud_tabs" .}}
+<section class="crud-panel" aria-labelledby="unified-upload-heading">
+  <div class="crud-panel-header">
+    <h2 id="unified-upload-heading" class="crud-panel-title">{{t "import.unified_upload_title"}}</h2>
+    <span class="section-note">{{t "import.unified_upload_note"}}</span>
+  </div>
+  <p class="import-desc">{{t "import.unified_upload_desc"}}</p>
+  <form method="post" action="/import/preview" enctype="multipart/form-data" hx-post="/import/preview" hx-encoding="multipart/form-data" hx-target="#unified-preview-region" hx-swap="innerHTML">
+    <div id="unified-dropzone" class="upload-bar unified-dropzone">
+      <div class="upload-bar-input-group">
+        <label class="form-label" for="unified-files">{{t "import.unified_files_label"}}</label>
+        <input id="unified-files" class="upload-file-input" name="files" type="file" multiple accept=".csv,.tsv,.txt,.xlsx" required>
+        <div class="section-note" id="unified-file-list" data-hint="{{t "import.unified_dropzone_hint"}}" aria-live="polite">{{t "import.unified_dropzone_hint"}}</div>
+      </div>
+    </div>
+    <div class="upload-bar">
+      <div class="upload-bar-input-group">
+        <label class="form-label" for="unified-account">{{t "import.unified_account_label"}}</label>
+        <select id="unified-account" name="account_id">
+          <option value="">{{t "import.unified_account_auto"}}</option>
+          {{range .accounts}}<option value="{{printf "%d" .ID}}"{{if eq (printf "%d" .ID) $.selected_account_id}} selected{{end}}>{{.Name}} ({{.TaxWrapper}})</option>{{end}}
+        </select>
+      </div>
+      <div class="upload-bar-input-group">
+        <label class="form-label" for="unified-tax-wrapper">{{t "import.unified_tax_wrapper_label"}}</label>
+        <select id="unified-tax-wrapper" name="tax_wrapper">
+          <option value=""{{if eq .tax_wrapper ""}} selected{{end}}>{{t "import.unified_tax_wrapper_auto"}}</option>
+          <option value="STANDARD"{{if eq .tax_wrapper "STANDARD"}} selected{{end}}>STANDARD</option>
+          <option value="IKE"{{if eq .tax_wrapper "IKE"}} selected{{end}}>IKE</option>
+          <option value="IKZE"{{if eq .tax_wrapper "IKZE"}} selected{{end}}>IKZE</option>
+          <option value="OKI"{{if eq .tax_wrapper "OKI"}} selected{{end}}>OKI</option>
+        </select>
+      </div>
+      <button type="submit" class="btn btn-primary">{{t "import.btn_preview"}}</button>
+    </div>
+  </form>
+  <div class="section-note import-banner-gap">{{t "import.unified_available_profiles"}}</div>
+  <div class="import-profile-list">
+    {{range .profiles}}<span class="badge">{{.DisplayName}}</span> {{end}}
+  </div>
+  {{template "unified_presets" .}}
+</section>
+<div id="unified-preview-region" aria-live="polite">
+  {{template "unified_preview" .}}
+</div>
+{{end}}
+{{define "head_extra"}}
+<style>
+  .unified-dropzone { border: 1px dashed #c9c4ba; border-radius: 8px; padding: 12px; transition: border-color .15s, background-color .15s; }
+  .unified-dropzone.is-dragover { border-color: #2f6f4f; background-color: rgba(47, 111, 79, .06); }
+  .import-profile-list { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+</style>
+{{end}}
+{{define "scripts"}}
+<script>
+  (function () {
+    var input = document.getElementById("unified-files");
+    var zone = document.getElementById("unified-dropzone");
+    var list = document.getElementById("unified-file-list");
+    if (!input || !zone || !list) { return; }
+    function update() {
+      if (!input.files || input.files.length === 0) {
+        list.textContent = list.getAttribute("data-hint") || "";
+        return;
+      }
+      var names = [];
+      for (var i = 0; i < input.files.length; i++) { names.push(input.files[i].name); }
+      list.textContent = names.join(", ");
+    }
+    input.addEventListener("change", update);
+    ["dragenter", "dragover"].forEach(function (evt) {
+      zone.addEventListener(evt, function (e) { e.preventDefault(); zone.classList.add("is-dragover"); });
+    });
+    ["dragleave", "drop"].forEach(function (evt) {
+      zone.addEventListener(evt, function (e) { e.preventDefault(); zone.classList.remove("is-dragover"); });
+    });
+    zone.addEventListener("drop", function (e) {
+      if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) {
+        input.files = e.dataTransfer.files;
+        update();
+      }
+    });
+  })();
+</script>
+{{end}}

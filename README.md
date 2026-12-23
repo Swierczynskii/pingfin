@@ -75,7 +75,9 @@ mise run check        # Run build + vet + lint + sqlc diff + race tests
 mise run build        # Build ./pingfin for the host platform (static, version injected via -ldflags)
 mise run build-all    # Cross-build linux (amd64/arm64), windows (amd64), and macOS (arm64) into dist/
 mise run build-linux-amd64 / build-linux-arm64 / build-windows-amd64 / build-darwin-arm64
-mise run bump -- patch   # Bump version in cmd/pingfin/main.go (--dry-run in any position)
+mise run bump -- patch           # Bump version in cmd/pingfin/main.go (--dry-run in any position)
+mise run bump -- --pre alpha     # Increment prerelease (e.g. 1.27.3-alpha.1 -> 1.27.3-alpha.2)
+mise run bump -- release         # Promote prerelease to stable (e.g. 1.27.3-alpha.2 -> 1.27.3)
 ```
 
 ### 4. CLI entrypoints

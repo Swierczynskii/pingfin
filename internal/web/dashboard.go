@@ -19,7 +19,7 @@ func RegisterDashboardRoutes(s *Server, mgr *db.DBManager) {
 		panic(fmt.Sprintf("register dashboard page: %v", err))
 	}
 
-	s.HandleFunc("GET /", func(w http.ResponseWriter, r *http.Request) {
+	s.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
 		dashHandleOverview(s, mgr, w, r)
 	})
 	s.HandleFunc("GET /dashboard/history.json", func(w http.ResponseWriter, r *http.Request) {

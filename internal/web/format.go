@@ -31,7 +31,7 @@ func appendGroupedThousands(dst []byte, digits string) []byte {
 
 func invFormatMoney(value *decimal.Decimal, currency string) string {
 	if value == nil {
-		return "—"
+		return "-"
 	}
 	q := money.RoundHalfUp(*value, 2)
 	if q.IsZero() {
@@ -63,7 +63,7 @@ func invFormatMoneyDec(v decimal.Decimal, currency string) string {
 
 func invFormatSignedMoney(value *decimal.Decimal, currency string) string {
 	if value == nil {
-		return "—"
+		return "-"
 	}
 	q := money.RoundHalfUp(*value, 2)
 	if q.GreaterThan(decimal.Zero) {
@@ -78,7 +78,7 @@ func invFormatSignedMoneyDec(v decimal.Decimal, currency string) string {
 
 func invMoneyOrDashDec(v decimal.Decimal, currency string) string {
 	if v.IsZero() {
-		return "—"
+		return "-"
 	}
 	return invFormatMoneyDec(v, currency)
 }
@@ -111,7 +111,7 @@ func formatSignedFixed(v decimal.Decimal, places int32, signed bool) string {
 
 func invFormatPct(value *decimal.Decimal, signed bool) string {
 	if value == nil {
-		return "—"
+		return "-"
 	}
 	return invFormatPctDec(*value, signed)
 }
@@ -122,7 +122,7 @@ func invFormatPctDec(v decimal.Decimal, signed bool) string {
 
 func invFormatRatePct(rate *decimal.Decimal, signed bool) string {
 	if rate == nil {
-		return "—"
+		return "-"
 	}
 	return invFormatPctDec(rate.Mul(money.Hundred), signed)
 }
@@ -145,7 +145,7 @@ func invDeltaClassDec(v decimal.Decimal) string { return invDeltaClass(&v) }
 
 func invDateStr(t *time.Time) string {
 	if t == nil {
-		return "—"
+		return "-"
 	}
 	return t.Format(timeutil.DateLayout)
 }
@@ -194,14 +194,14 @@ func bondsFormatBps(bps int64) string {
 
 func bondsFormatBpsPtr(bps *int64) string {
 	if bps == nil {
-		return "—"
+		return "-"
 	}
 	return bondsFormatBps(*bps)
 }
 
 func bondsFormatWeightPct(partMinor, totalMinor int64) string {
 	if totalMinor <= 0 {
-		return "—"
+		return "-"
 	}
 	pct := decimal.NewFromInt(partMinor).Mul(money.Hundred).Div(decimal.NewFromInt(totalMinor))
 	return strings.Replace(formatSignedFixed(pct, 2, false), ".", ",", 1) + "%"

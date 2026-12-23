@@ -156,7 +156,7 @@ func TestPositionDetailFundamentalsCard(t *testing.T) {
 	empty := e.mustGet("/investments/positions/1?as_of=" + asOf)
 	e.assertContains(empty, "Key Metrics &amp; Valuation")
 	e.assertContains(empty, "Trailing P/E")
-	e.assertContains(empty, "—")
+	e.assertContains(empty, "-")
 	e.assertNotContains(empty, "Fundamentals as of")
 
 	equity := sqlcdb.UpsertInstrumentFundamentalsParams{
@@ -239,7 +239,7 @@ func TestPositionDetailFundamentalsCard(t *testing.T) {
 	for _, want := range []string{
 		"Key Metrics &amp; Valuation",
 		"Technology",
-		"—",
+		"-",
 		"Fundamentals as of 2026-12-20",
 	} {
 		e.assertContains(partialPage, want)

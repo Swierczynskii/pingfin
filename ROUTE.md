@@ -4,7 +4,7 @@ Quick-reference map of packages, entrypoints, routes, storage, analytics, shared
 
 ## Entrypoints & CLI
 
-- `cmd/pingfin/main.go` — single binary entrypoint (`var version` is the SemVer source of truth):
+- `cmd/pingfin/main.go` — single binary entrypoint (`var version` is the SemVer and prerelease source of truth):
   - `pingfin -V|--version` — print version
   - `pingfin web [--host --port --db --live-quotes --quotes-interval --market-hours-only]` — opens SQLite via `db.OpenInitialized`, wires `web.Server` routes, starts `etl.StartLiveQuotesLoop`, serves HTTP on `127.0.0.1`
   - `pingfin etl [subcommand]` — delegates to `etl.RunETLArgs` (`all`, `nbp`, `cpi`, `prices`, `yfinance`, `stooq`, `quotes`, `fundamentals`)
@@ -21,7 +21,8 @@ Reuse these before adding new helpers or duplicating logic. All are cycle-safe l
 | `internal/timeutil` | `date.go`, `yearmonth.go` | `DateLayout` (`2006-01-02`), `TimestampUTCLayout`, UTC `Date`/`DateOnly`, `ParseISODate`/`ValidISODate`/`FormatISODate`, `UTCNowISO`, `TodayUTCDate`, `AddMonths`/`AddYears`, `DaysBetween`, `MinTime`/`MaxTime`, `BisectRight`, `SleepContext`, `YearMonth` calendar math |
 | `internal/sqlutil` | `sqlutil.go`, `pagination.go`, `sqlite_files.go` | `Executor` interface, `sql.Null*`/pointer converters, `RowsAffected`, `QuoteIdentifier`, `IsNoSuchTable`, `IsConstraintErr`, SQL pagination (`PageParams`, `NormalizePage`, `ClampPage`, `Opt*Arg`), SQLite sidecar cleanup & file copy |
 | `internal/filelock` | `filelock.go`, `filelock_unix.go`, `filelock_windows.go` | Non-blocking cross-platform file lock wrapper (`flock` on Unix, `LockFileEx` on Windows; `Lock`, `New`, `IsHeld`, `TryAcquire`, `Release`), shared `AlreadyRunningError` / `IsAlreadyRunning` (used by both `etl` and `ops`) |
-| `internal/xlsx` | `workbook.go`, `styles.go`, `sheet.go` | Stdlib `archive/zip` + `encoding/xml` OOXML `.xlsx` reader with XML size caps, date style detection (1900/1904), and formatted/raw cell grids |
+| `internal/xlsx` | `workbook.go`, `styles.go`, `sheet.go` | Stdlib `archive/zip` + `encoding/xml` OOXML `.xlsx` reader with XML size caps, row/column/cell allocation bounds (`ErrSheetBounds`), date style detection (1900/1904), and formatted/raw cell grids |
+| `internal/importspec` | `schema.go`, `validate.go` | Import profile schema types and validation shared by `imports` and `db` (profile ID/slug/header/selector/date-layout/currency-transform/skip-row/sign-rule validation) |
 
 Package-local shared files to reuse within their domains:
 - `internal/web/http_helpers.go` — `formValues`, form/path/as-of/currency parsers, `writeJSON*`, HTMX status banner responder, multipart upload reader
@@ -35,7 +36,7 @@ Package-local shared files to reuse within their domains:
   - `schema.sql` — declarative SQLite STRICT schema (embedded via `//go:embed`)
   - `schema.go` — `ApplySchema`, `ApplySchemaWithOptions`, `SchemaUserVersion`
   - `schema_sql.go` — SQL statement splitter and idempotent DDL helpers
-  - `schema_migrations.go` — targeted migrations (`etl_runs` CPI check) and `BackupVacuumInto`
+  - `schema_migrations.go` — targeted migrations (`etl_runs` CPI check, `transactions.source` v6 slug check with scoped FK checks and safe FK/handle restoration) and `BackupVacuumInto` (defaults beside the SQLite DB file)
 - Connection pool & lifecycle:
   - `manager.go` — `DBManager` (separate writer/reader WAL pools, `OpenInitialized`, `WithReadQueries`, `WithWriteTx`, write generation counter `NotifyWrite`)
 - Generated `sqlc` layer (configured in `sqlc.yaml`, verified by `sqlc diff`):
@@ -44,7 +45,7 @@ Package-local shared files to reuse within their domains:
 - Domain CRUD & settings:
   - `crud_common.go` — sentinels (`ErrNotFound`, `ErrConflict`, `ErrValidation`), enum slices, validators, pagination helper
   - `crud_accounts.go`, `crud_instruments.go`, `crud_transactions.go`, `crud_cash_balances.go`, `crud_prices.go`
-  - `settings_common.go`, `settings_market.go`, `settings_allocation.go` — `app_settings` typed readers/writers (UI language, market data providers, custom contribution limits, target allocation)
+  - `settings_common.go`, `settings_market.go`, `settings_allocation.go`, `settings_import_profiles.go` — `app_settings` typed readers/writers (UI language, market data providers, custom contribution limits, target allocation, custom import presets)
   - `live_quotes.go` — upsert/list helpers for `live_quotes`
 
 ## Analytics Engines
@@ -74,8 +75,13 @@ Package-local shared files to reuse within their domains:
 
 ### Broker Imports (`internal/imports/`)
 - `common.go` — shared dedup, hashing, currency, and transaction insertion
-- BOSSA CSV: `bossa_types.go`, `bossa_classify.go`, `bossa_csv.go`, `bossa_resolve.go`, `bossa_import.go`
-- XTB XLSX (uses `internal/xlsx`): `xtb_types.go`, `xtb_classify.go`, `xtb_parse.go`, `xtb_import.go`
+- Universal extractors: `extract_encoding.go` (UTF-8/UTF-8 BOM/UTF-16/Windows-1250/ISO-8859-2 decoding), `extract_csv.go` (`ExtractCSV`/delimiter detection/row-number tracking/limits), `extract_xlsx.go` (`ExtractXLSX`/`ExtractFile`/zip & bounds limits)
+- Canonical pipeline: `engine_types.go`, `engine_accounts.go` (account lookup/matching and create), `engine_resolve.go` (broker/instrument resolution + `yfinance_symbol`/`stooq_symbol` inference), `engine_commit.go` (`PreviewCanonicalRows`, `CommitCanonicalRows`)
+- Declarative profiles: `profile_types.go` (aliases/wrappers over `internal/importspec`), `profile_parse.go`, `profile_decimal.go`, `profile_row.go`, `profile_eval.go` (`DeclarativeImporter`), `profiles/` embedded JSON (`mbank_trades.json`, `mbank_cash.json`)
+- Registry & adapters: `registry.go` (`Importer`, `Registry`, `DefaultRegistry`, `SniffFile`, `BestMatch`, `PreviewFiles`, `CommitFiles`), `adapter_bossa.go`, `adapter_xtb.go`
+- Generic CSV mapper & custom presets: `generic_csv.go` (`GenericCSVMapping`, `BuildGenericCSVProfile`, `LoadCustomProfiles`, `SaveCustomProfile`, `DeleteCustomProfile`, `RegistryWithCustomProfiles`)
+- BOSSA CSV: `bossa_types.go`, `bossa_classify.go`, `bossa_csv.go`, `bossa_resolve.go`
+- XTB XLSX (uses `internal/xlsx`): `xtb_types.go`, `xtb_classify.go`, `xtb_parse.go`
 - Test helper package: `internal/imports/testxlsx/testxlsx.go`
 
 ### Operations (`internal/ops/`)
@@ -97,7 +103,7 @@ Package-local shared files to reuse within their domains:
 - Investments: `investments_routes.go`, `investments_api.go`, `investments_views.go`, `investments_detail_views.go`, `investments_fundamentals.go`
 - Bonds: `bonds_routes.go`, `bonds_views.go`, `bonds_crud.go`, `bonds_mutations.go`, `bonds_series.go`
 - Manual CRUD: `crud_specs.go`, `crud_handlers.go`, `crud_views.go`, `crud_parsers.go`, `crud_pagination.go`
-- Imports UI: `imports_ui.go`, `imports_bossa.go`, `imports_xtb.go`
+- Imports UI: `imports_ui.go`, `imports_unified.go`, `imports_unified_view.go`, `imports_generic.go`
 - Settings, Ops & ETL: `settings.go`, `ops_routes.go`, `etl.go`, `etl_proc_unix.go`, `etl_proc_windows.go`
 
 ### HTTP Routes
@@ -110,11 +116,11 @@ Package-local shared files to reuse within their domains:
 | Investments | `GET /investments`, `GET /investments/performance.json`, `GET /investments/benchmarks.json`, `GET /investments/positions/{instrument_id}`, `GET /investments/positions/{instrument_id}/chart.json` | `investments_routes.go`, `investments_api.go` |
 | Bonds | `GET /bonds`, `GET /bonds/{lot_id}`, `GET /bonds/portfolio-series.json`, `GET /bonds/{lot_id}/series.json`, `POST /bonds/purchases`, `POST /bonds/purchases/{lot_id}/edit`, `POST /bonds/purchases/{lot_id}/delete`, `DELETE /bonds/purchases/{lot_id}`, `POST /bonds/redemptions`, `POST /bonds/purchases/{lot_id}/redemptions`, `POST /bonds/redemptions/{redemption_id}/delete`, `DELETE /bonds/redemptions/{redemption_id}`, `POST /bonds/cpi`, `POST /bonds/cpi/{year_month}/delete`, `DELETE /bonds/cpi/{year_month}` | `bonds_routes.go`, `bonds_mutations.go`, `bonds_series.go` |
 | Manual CRUD | For each `<section>` in `{accounts, instruments, transactions, cash-balances, manual-prices}`: `GET /<section>`, `GET /<section>/{item_id}/edit`, `POST /<section>`, `PUT\|POST /<section>/{item_id}`, `DELETE /<section>/{item_id}`, `POST /<section>/{item_id}/delete`; plus `GET /transactions/bonds` | `crud_specs.go`, `crud_handlers.go` |
-| Imports | `GET /import`, `GET /import/bossa`, `POST /import/bossa/preview`, `POST /import/bossa/commit`, `GET /import/xtb`, `POST /import/xtb/preview`, `POST /import/xtb/commit` | `imports_ui.go`, `imports_bossa.go`, `imports_xtb.go` |
+| Imports | `GET /import`, `GET /import/bossa`, `GET /import/xtb` (redirect to `/import`), `POST /import/preview`, `POST /import/commit`, `POST /import/generic/preview`, `POST /import/generic/commit`, `POST /import/profiles`, `POST /import/profiles/{id}/delete` | `imports_ui.go`, `imports_unified.go`, `imports_unified_view.go`, `imports_generic.go` |
 | Settings & Ops | `GET /settings`, `POST /settings/market-data`, `GET /ops`, `GET /ops/backup`, `GET /ops/export.json`, `GET /ops/export.zip`, `POST /ops/restore` | `ops_routes.go`, `settings.go` |
 
 ### Templates, Static Assets & Locales
-- `internal/web/templates/` — `base.html`, `index.html`, `crud_page.html`, `ops.html`, `settings.html`, `bonds/` (`index.html`, `detail.html`, `partials/`), `investments/` (`index.html`, `position_detail.html`, `partials/`), `imports/` (`bossa.html`, `xtb.html`, `partials/`), `partials/` (shared banners, CRUD forms/tables, dashboard/rebalance/settings/ETL fragments)
+- `internal/web/templates/` — `base.html`, `index.html`, `crud_page.html`, `ops.html`, `settings.html`, `bonds/` (`index.html`, `detail.html`, `partials/`), `investments/` (`index.html`, `position_detail.html`, `partials/`), `imports/` (`unified.html`, `partials/`), `partials/` (shared banners, CRUD forms/tables, dashboard/rebalance/settings/ETL fragments)
 - `internal/web/static/` — `css/` (`tokens.css`, `app.css`, `dashboard.css`, `investments.css`, `bonds.css`), `js/` (`charts.js`, `crud.js`, `table-tools.js`), `img/` (`pingfin-mark.png`/`.webp`, `favicon.svg`, `favicon-16/32/48x48.png`, `favicon.ico`, `apple-touch-icon.png`), `fonts/` (IBM Plex Sans & Mono), `vendor/` (`htmx.min.js`, `lightweight-charts.standalone.production.js`)
 - `assets/` — `pingfin-logo.webp` (README wordmark, not embedded in the binary)
 - `internal/web/locales/` — `en.json`, `pl.json`, `locales.go`

@@ -1,12 +1,12 @@
 {{define "crud_tabs"}}
 <nav class="tab-bar" aria-label="{{t "crud.tabs_aria"}}">
   {{$hx := .use_htmx_tabs}}
+  <a class="tab-link" href="/import"{{if eq .active_section "import"}} aria-current="page"{{end}}>{{t "crud.tab_import"}}</a>
   <a class="tab-link" href="/transactions"{{if $hx}} hx-get="/transactions" hx-target="#crud-workspace" hx-swap="outerHTML" hx-push-url="true"{{end}}{{if eq .active_section "transactions"}} aria-current="page"{{end}}>{{t "crud.tab_transactions"}}</a>
   <a class="tab-link" href="/transactions/bonds"{{if $hx}} hx-get="/transactions/bonds" hx-target="#crud-workspace" hx-swap="outerHTML" hx-push-url="true"{{end}}{{if eq .active_section "bonds"}} aria-current="page"{{end}}>{{t "crud.tab_bonds"}}</a>
   <a class="tab-link" href="/accounts"{{if $hx}} hx-get="/accounts" hx-target="#crud-workspace" hx-swap="outerHTML" hx-push-url="true"{{end}}{{if eq .active_section "accounts"}} aria-current="page"{{end}}>{{t "crud.tab_accounts"}}</a>
   <a class="tab-link" href="/instruments"{{if $hx}} hx-get="/instruments" hx-target="#crud-workspace" hx-swap="outerHTML" hx-push-url="true"{{end}}{{if eq .active_section "instruments"}} aria-current="page"{{end}}>{{t "crud.tab_instruments"}}</a>
   <a class="tab-link" href="/cash-balances"{{if $hx}} hx-get="/cash-balances" hx-target="#crud-workspace" hx-swap="outerHTML" hx-push-url="true"{{end}}{{if eq .active_section "cash-balances"}} aria-current="page"{{end}}>{{t "crud.tab_cash_balances"}}</a>
   <a class="tab-link" href="/manual-prices"{{if $hx}} hx-get="/manual-prices" hx-target="#crud-workspace" hx-swap="outerHTML" hx-push-url="true"{{end}}{{if eq .active_section "manual-prices"}} aria-current="page"{{end}}>{{t "crud.tab_manual_prices"}}</a>
-  <a class="tab-link" href="/import"{{if eq .active_section "import"}} aria-current="page"{{end}}>{{t "crud.tab_import"}}</a>
 </nav>
 {{end}}

@@ -499,5 +499,149 @@ func TestApplySchemaLeavesRemovedWatchlistTableIntact(t *testing.T) {
 	}
 }
 
+func TestFreshTransactionsSourceAllowsUppercaseSlugs(t *testing.T) {
+	mgr, _ := newTestManager(t)
+	ctx := context.Background()
+	handle := mgr.DB()
+	if v := userVersionOf(t, handle); v != SchemaUserVersion {
+		t.Fatalf("user_version = %d, want %d", v, SchemaUserVersion)
+	}
+	var accID int64
+	if err := handle.QueryRowContext(ctx,
+		"INSERT INTO accounts (name, broker, account_type, currency) VALUES ('A', 'B', 'BROKERAGE', 'PLN') RETURNING id").Scan(&accID); err != nil {
+		t.Fatal(err)
+	}
+	for _, slug := range []string{"MANUAL", "BOSSA", "XTB", "MBANK", "GENERIC_CSV"} {
+		if _, err := handle.ExecContext(ctx,
+			"INSERT INTO transactions (account_id, tx_type, trade_date, currency, source) VALUES (?, 'DEPOSIT', '2026-01-02', 'PLN', ?)",
+			accID, slug); err != nil {
+			t.Fatalf("source %q insert: %v", slug, err)
+		}
+	}
+	for _, bad := range []string{"", "   ", "mbank", "MY SOURCE", "BOSSA!", "_BOSSA"} {
+		if _, err := handle.ExecContext(ctx,
+			"INSERT INTO transactions (account_id, tx_type, trade_date, currency, source) VALUES (?, 'DEPOSIT', '2026-01-02', 'PLN', ?)",
+			accID, bad); err == nil {
+			t.Fatalf("source %q insert should fail", bad)
+		}
+	}
+}
+
+func TestTransactionsSourceMigrationPreservesDataAndIndexes(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "legacy.db")
+	mgr, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = mgr.Close() }()
+	ctx := context.Background()
+	handle := mgr.DB()
+	legacySchema := strings.Replace(EmbeddedSchema(),
+		"CHECK (length(trim(source)) > 0 AND source = upper(source) AND source GLOB '[A-Z0-9]*' AND source NOT GLOB '*[^A-Z0-9_]*')",
+		"CHECK (source IN ('MANUAL', 'BOSSA', 'XTB'))", 1)
+	if legacySchema == EmbeddedSchema() {
+		t.Fatal("legacy schema replacement failed")
+	}
+	if _, err := ApplySchemaWithOptions(ctx, handle, legacySchema, ApplySchemaOptions{Backup: false}); err != nil {
+		t.Fatalf("create legacy schema: %v", err)
+	}
+	var accID, instID int64
+	if err := handle.QueryRowContext(ctx,
+		"INSERT INTO accounts (name, broker, account_type, currency) VALUES ('Legacy', 'B', 'BROKERAGE', 'PLN') RETURNING id").Scan(&accID); err != nil {
+		t.Fatal(err)
+	}
+	if err := handle.QueryRowContext(ctx,
+		"INSERT INTO instruments (exchange_mic, ticker, name, asset_class, currency) VALUES ('XWAR', 'CDR', 'CDR', 'EQUITY', 'PLN') RETURNING id").Scan(&instID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := handle.ExecContext(ctx, `
+		INSERT INTO transactions (account_id, instrument_id, tx_type, trade_date, currency, source, external_id, import_hash)
+		VALUES (?, ?, 'BUY', '2026-01-02', 'PLN', 'BOSSA', 'ext-1', 'hash-1')`, accID, instID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := handle.ExecContext(ctx,
+		"INSERT INTO transactions (account_id, tx_type, trade_date, currency, source) VALUES (?, 'DEPOSIT', '2026-01-02', 'PLN', 'MBANK')", accID); err == nil {
+		t.Fatal("expected MBANK insert to fail before migration")
+	}
+
+	report, err := ApplySchemaWithOptions(ctx, handle, EmbeddedSchema(), ApplySchemaOptions{Backup: false})
+	if err != nil {
+		t.Fatalf("ApplySchema: %v", err)
+	}
+	if !report.Applied {
+		t.Error("expected report.Applied=true after transactions migration")
+	}
+	ddl, err := tableDDL(ctx, handle, "transactions")
+	if err != nil || !TransactionsHasFlexibleSourceCheck(ddl) {
+		t.Fatalf("post-migration DDL lacks flexible source check: %q err=%v", ddl, err)
+	}
+	var source string
+	if err := handle.QueryRowContext(ctx, "SELECT source FROM transactions WHERE external_id='ext-1'").Scan(&source); err != nil {
+		t.Fatalf("preserved row: %v", err)
+	}
+	if source != "BOSSA" {
+		t.Errorf("preserved source = %q, want BOSSA", source)
+	}
+	for _, idx := range []string{
+		"uq_transactions_account_external_id",
+		"uq_transactions_account_import_hash",
+		"idx_transactions_account_date",
+		"idx_transactions_instrument_date",
+		"idx_transactions_trade_date",
+	} {
+		var n int
+		if err := handle.QueryRowContext(ctx, "SELECT COUNT(*) FROM sqlite_master WHERE type='index' AND tbl_name='transactions' AND name=?", idx).Scan(&n); err != nil || n != 1 {
+			t.Errorf("index %s preserved count=%d err=%v", idx, n, err)
+		}
+	}
+	var violations int
+	if err := handle.QueryRowContext(ctx, "SELECT COUNT(*) FROM pragma_foreign_key_check").Scan(&violations); err != nil {
+		t.Fatal(err)
+	}
+	if violations != 0 {
+		t.Errorf("foreign_key_check violations = %d", violations)
+	}
+	if _, err := handle.ExecContext(ctx,
+		"INSERT INTO transactions (account_id, tx_type, trade_date, currency, source) VALUES (?, 'DEPOSIT', '2026-01-02', 'PLN', 'MBANK')", accID); err != nil {
+		t.Fatalf("MBANK insert after migration: %v", err)
+	}
+	report, err = ApplySchema(ctx, handle)
+	if err != nil {
+		t.Fatalf("second apply after migration: %v", err)
+	}
+	if report.Applied {
+		t.Error("second apply should be a no-op")
+	}
+	if v := userVersionOf(t, handle); v != SchemaUserVersion {
+		t.Errorf("user_version = %d, want %d", v, SchemaUserVersion)
+	}
+}
+
+func TestTransactionsHasFlexibleSourceCheckVariants(t *testing.T) {
+	full := `CHECK (length(trim(source)) > 0 AND source = upper(source) AND source GLOB '[A-Z0-9]*' AND source NOT GLOB '*[^A-Z0-9_]*')`
+	if !TransactionsHasFlexibleSourceCheck(full) {
+		t.Error("plain slug-limited form should match")
+	}
+	quoted := `CHECK (length(trim("source")) > 0 AND "source" = UPPER("source") AND "source" GLOB '[A-Z0-9]*' AND "source" NOT GLOB '*[^A-Z0-9_]*')`
+	if !TransactionsHasFlexibleSourceCheck(quoted) {
+		t.Error("quoted uppercase slug-limited form should match")
+	}
+	if TransactionsHasFlexibleSourceCheck(`CHECK (length(trim(source)) > 0 AND source = upper(source))`) {
+		t.Error("old flexible form without slug restriction must not match")
+	}
+	if TransactionsHasFlexibleSourceCheck(`CHECK (source_other = upper(source_other))`) {
+		t.Error("identifier without boundary must not match")
+	}
+	if TransactionsHasFlexibleSourceCheck(`CHECK (source = upper(source) AND source GLOB '[A-Z0-9]*')`) {
+		t.Error("missing non-empty check must not match")
+	}
+	if TransactionsHasFlexibleSourceCheck(`CHECK (source IN ('MANUAL', 'BOSSA', 'XTB'))`) {
+		t.Error("legacy form must not match")
+	}
+	if TransactionsHasFlexibleSourceCheck("") {
+		t.Error("empty must not match")
+	}
+}
+
 var _ = sql.ErrNoRows
 var _ = os.Stat

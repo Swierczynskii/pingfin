@@ -189,7 +189,7 @@
   }
 
   function formatSignedPct(val) {
-    if (typeof val !== "number" || !Number.isFinite(val)) return "—";
+    if (typeof val !== "number" || !Number.isFinite(val)) return "-";
     const rounded = Math.round(val * 100) / 100;
     const normalized = Object.is(rounded, -0) ? 0 : rounded;
     const sign = normalized > 0 ? "+" : "";
@@ -204,7 +204,7 @@
   }
 
   function formatCurrencyValue(val, currency) {
-    if (typeof val !== "number" || !Number.isFinite(val)) return "—";
+    if (typeof val !== "number" || !Number.isFinite(val)) return "-";
     const rounded = Math.round(val * 100) / 100;
     const normalized = Object.is(rounded, -0) ? 0 : rounded;
     const sign = normalized < 0 ? "-" : "";
@@ -237,7 +237,7 @@
   }
 
   function formatSignedCurrency(val, currency) {
-    if (typeof val !== "number" || !Number.isFinite(val)) return "—";
+    if (typeof val !== "number" || !Number.isFinite(val)) return "-";
     const rounded = Math.round(val * 100) / 100;
     const normalized = Object.is(rounded, -0) ? 0 : rounded;
     const sign = normalized > 0 ? "+" : normalized < 0 ? "-" : "";

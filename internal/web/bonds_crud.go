@@ -156,7 +156,7 @@ func (h *bondsHandlers) crudContext(ctx context.Context, r *http.Request, asOf t
 		if err == nil {
 			redTotal, redEffPage = total, eff
 			for _, rr := range rowsPg {
-				payout := "—"
+				payout := "-"
 				if rr.PayoutNetMinor.Valid {
 					payout = bondsFormatPln(rr.PayoutNetMinor.Int64)
 				}
@@ -197,7 +197,7 @@ func (h *bondsHandlers) crudContext(ctx context.Context, r *http.Request, asOf t
 	redPag := crudBuildPagination("/transactions/bonds", "redemption_page", "redemption_per_page", allFilters, redEffPage, redPerPage, redTotal)
 	redPag.ActiveFilterCount = 0
 	data := map[string]any{
-		"Title":                  "PingFin — Bonds",
+		"Title":                  "PingFin | Bonds",
 		"ActiveNav":              "transactions",
 		"active_section":         "bonds",
 		"use_htmx_tabs":          true,

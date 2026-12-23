@@ -13,7 +13,7 @@ var embeddedSchema string
 
 func EmbeddedSchema() string { return embeddedSchema }
 
-const SchemaUserVersion = 5
+const SchemaUserVersion = 6
 
 func schemaUserVersion(ctx context.Context, handle *sql.DB) (int, error) {
 	var v int
@@ -118,6 +118,12 @@ func ApplySchemaWithOptions(ctx context.Context, handle *sql.DB, schemaText stri
 		} else if err != nil {
 			return ApplyReport{}, fmt.Errorf("inspect etl_runs: %w", err)
 		}
+		needsTransactionsMigration := false
+		if ddl, err := tableDDL(ctx, handle, "transactions"); err == nil && ddl != "" {
+			needsTransactionsMigration = !TransactionsHasFlexibleSourceCheck(ddl) && targetTransactionsCreateSQL(schemaText) != ""
+		} else if err != nil {
+			return ApplyReport{}, fmt.Errorf("inspect transactions: %w", err)
+		}
 
 		missing := missingStatements(ctx, handle, executable)
 		var obsolete []string
@@ -128,7 +134,7 @@ func ApplySchemaWithOptions(ctx context.Context, handle *sql.DB, schemaText stri
 			}
 		}
 
-		if needsMigration || len(missing) > 0 || len(obsolete) > 0 {
+		if needsMigration || needsTransactionsMigration || len(missing) > 0 || len(obsolete) > 0 {
 			if opts.Backup {
 				if bp, berr := backupVacuumIntoHandle(ctx, handle, "", opts.BackupDir); berr == nil {
 					report.BackupPath = bp
@@ -138,6 +144,16 @@ func ApplySchemaWithOptions(ctx context.Context, handle *sql.DB, schemaText stri
 			}
 			if needsMigration {
 				migStmts, err := migrateEtlRunsCPICheck(ctx, handle, schemaText)
+				if err != nil {
+					return ApplyReport{}, err
+				}
+				if len(migStmts) > 0 {
+					report.Statements = append(report.Statements, migStmts...)
+					report.Applied = true
+				}
+			}
+			if needsTransactionsMigration {
+				migStmts, err := migrateTransactionsSourceCheck(ctx, handle, schemaText)
 				if err != nil {
 					return ApplyReport{}, err
 				}

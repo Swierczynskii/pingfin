@@ -76,37 +76,6 @@ type XTBParsedWorkbook struct {
 	SkippedFooterRows int             `json:"skipped_footer_rows"`
 }
 
-type XTBImportPreview struct {
-	AccountNumber     string          `json:"account_number"`
-	AccountID         *int64          `json:"account_id"`
-	AccountName       string          `json:"account_name"`
-	WillCreateAccount bool            `json:"will_create_account"`
-	Currency          string          `json:"currency"`
-	TaxWrapper        string          `json:"tax_wrapper"`
-	Filename          string          `json:"filename"`
-	DateFrom          string          `json:"date_from,omitempty"`
-	DateTo            string          `json:"date_to,omitempty"`
-	Rows              []*XTBParsedRow `json:"rows"`
-	TotalCount        int             `json:"total_count"`
-	NewCount          int             `json:"new_count"`
-	DuplicateCount    int             `json:"duplicate_count"`
-	SkippedCount      int             `json:"skipped_count"`
-	Warnings          []string        `json:"warnings"`
-}
-
-type XTBImportResult struct {
-	AccountID          *int64   `json:"account_id"`
-	AccountName        string   `json:"account_name"`
-	AccountNumber      string   `json:"account_number"`
-	Currency           string   `json:"currency"`
-	Inserted           int      `json:"inserted"`
-	SkippedDuplicates  int      `json:"skipped_duplicates"`
-	SkippedWarnings    int      `json:"skipped_warnings"`
-	CreatedAccounts    int      `json:"created_accounts"`
-	CreatedInstruments int      `json:"created_instruments"`
-	Warnings           []string `json:"warnings"`
-}
-
 type xtbSheet struct {
 	sheet *xlsx.Sheet
 }
@@ -168,12 +137,16 @@ func xtbCheckZipLimits(content []byte) error {
 	if err != nil {
 		return xtbParseErr("Could not open file as a valid Excel .xlsx workbook.")
 	}
+	if len(zr.File) > 1024 {
+		return xtbParseErr("Uploaded XTB workbook contains too many archive entries.")
+	}
+	limit := uint64(MaxXTBUncompressedBytes)
 	var total uint64
 	for _, file := range zr.File {
-		total += file.UncompressedSize64
-		if total > uint64(MaxXTBUncompressedBytes) {
+		if file.UncompressedSize64 > limit-total {
 			return xtbParseErr("Uploaded XTB workbook decompressed size exceeds limit of %d bytes.", MaxXTBUncompressedBytes)
 		}
+		total += file.UncompressedSize64
 	}
 	return nil
 }
