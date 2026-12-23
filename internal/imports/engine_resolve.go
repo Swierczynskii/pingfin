@@ -101,34 +101,70 @@ func lookupAccountByName(ctx context.Context, q sqlutil.Executor, name, broker s
 	return &id, nil
 }
 
+func isMarkerWordByte(b byte) bool {
+	return (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9') || b == '_'
+}
+
+func notesContainMarker(notes, marker string) bool {
+	lowerNotes := strings.ToLower(notes)
+	lowerMarker := strings.ToLower(strings.TrimSpace(marker))
+	if lowerMarker == "" || len(lowerMarker) > len(lowerNotes) {
+		return false
+	}
+	start := 0
+	for start <= len(lowerNotes)-len(lowerMarker) {
+		idx := strings.Index(lowerNotes[start:], lowerMarker)
+		if idx < 0 {
+			return false
+		}
+		pos := start + idx
+		end := pos + len(lowerMarker)
+		beforeOK := pos == 0 || !isMarkerWordByte(lowerNotes[pos-1])
+		afterOK := end >= len(lowerNotes) || !isMarkerWordByte(lowerNotes[end])
+		if beforeOK && afterOK {
+			return true
+		}
+		start = pos + 1
+	}
+	return false
+}
+
 func lookupAccountByMarker(ctx context.Context, q sqlutil.Executor, marker, broker string, requireBroker bool) (*int64, error) {
 	marker = strings.TrimSpace(marker)
 	if marker == "" {
 		return nil, nil
 	}
-	var id int64
-	var err error
+	query := `
+		SELECT id, notes FROM accounts
+		WHERE notes IS NOT NULL AND instr(lower(notes), lower(?)) > 0`
+	args := []any{marker}
 	if requireBroker {
 		if broker == "" {
 			return nil, nil
 		}
-		err = q.QueryRowContext(ctx, `
-			SELECT id FROM accounts
-			WHERE instr(lower(notes), lower(?)) > 0 AND lower(broker) = lower(?)
-			ORDER BY id ASC LIMIT 1`, marker, broker).Scan(&id)
-	} else {
-		err = q.QueryRowContext(ctx, `
-			SELECT id FROM accounts
-			WHERE instr(lower(notes), lower(?)) > 0
-			ORDER BY id ASC LIMIT 1`, marker).Scan(&id)
+		query += ` AND lower(broker) = lower(?)`
+		args = append(args, broker)
 	}
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, nil
-	}
+	query += ` ORDER BY id ASC`
+	rows, err := q.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("lookup account by marker: %w", err)
 	}
-	return &id, nil
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var id int64
+		var notes sql.NullString
+		if err := rows.Scan(&id, &notes); err != nil {
+			return nil, fmt.Errorf("lookup account by marker: %w", err)
+		}
+		if notes.Valid && notesContainMarker(notes.String, marker) {
+			return &id, nil
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("lookup account by marker: %w", err)
+	}
+	return nil, nil
 }
 
 func resolveAccountHints(ctx context.Context, q sqlutil.Executor, accountID *int64, name, broker string, aliases []string, marker string) (*int64, error) {
@@ -144,6 +180,24 @@ func resolveAccountHints(ctx context.Context, q sqlutil.Executor, accountID *int
 		return &id, nil
 	}
 	broker = strings.TrimSpace(broker)
+	if trimmedMarker := strings.TrimSpace(marker); trimmedMarker != "" {
+		if broker != "" {
+			found, err := lookupAccountByMarker(ctx, q, trimmedMarker, broker, true)
+			if err != nil {
+				return nil, err
+			}
+			if found != nil {
+				return found, nil
+			}
+		}
+		found, err := lookupAccountByMarker(ctx, q, trimmedMarker, broker, false)
+		if err != nil {
+			return nil, err
+		}
+		if found != nil {
+			return found, nil
+		}
+	}
 	names := make([]string, 0, len(aliases)+1)
 	for _, alias := range aliases {
 		if trimmed := strings.TrimSpace(alias); trimmed != "" {
@@ -163,13 +217,6 @@ func resolveAccountHints(ctx context.Context, q sqlutil.Executor, accountID *int
 				return found, nil
 			}
 		}
-		found, err := lookupAccountByMarker(ctx, q, marker, broker, true)
-		if err != nil {
-			return nil, err
-		}
-		if found != nil {
-			return found, nil
-		}
 	}
 	for _, candidate := range names {
 		found, err := lookupAccountByName(ctx, q, candidate, broker, false)
@@ -180,7 +227,7 @@ func resolveAccountHints(ctx context.Context, q sqlutil.Executor, accountID *int
 			return found, nil
 		}
 	}
-	return lookupAccountByMarker(ctx, q, marker, broker, false)
+	return nil, nil
 }
 
 func ResolveAccountID(ctx context.Context, q sqlutil.Executor, accountID *int64, name, broker string) (*int64, error) {

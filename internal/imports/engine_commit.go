@@ -51,6 +51,11 @@ type canonicalDedupState struct {
 	hashes map[string]bool
 }
 
+type instrumentLabelEntry struct {
+	label string
+	mic   string
+}
+
 func canonicalAccountKey(row *CanonicalRow, opts PreviewOptions) string {
 	if opts.AccountID != nil {
 		return fmt.Sprintf("id:%d", *opts.AccountID)
@@ -102,7 +107,7 @@ func PreviewCanonicalRows(ctx context.Context, q sqlutil.Executor, profileID, pr
 	resolvedAccounts := map[string]*int64{}
 	dedupStates := map[string]*canonicalDedupState{}
 	accountNames := map[string]bool{}
-	instrumentLabels := map[string]bool{}
+	instrumentLabels := map[string]instrumentLabelEntry{}
 	preview := &UnifiedPreview{
 		ProfileID:       profileID,
 		ProfileName:     profileName,
@@ -127,7 +132,11 @@ func PreviewCanonicalRows(ctx context.Context, q sqlutil.Executor, profileID, pr
 			accID = id
 			resolvedAccounts[accountKey] = accID
 		}
-		state, ok := dedupStates[accountKey]
+		dedupKey := accountKey
+		if accID != nil {
+			dedupKey = fmt.Sprintf("id:%d", *accID)
+		}
+		state, ok := dedupStates[dedupKey]
 		if !ok {
 			state = &canonicalDedupState{extIDs: map[string]bool{}, hashes: map[string]bool{}}
 			if accID != nil {
@@ -138,7 +147,7 @@ func PreviewCanonicalRows(ctx context.Context, q sqlutil.Executor, profileID, pr
 				state.extIDs = ext
 				state.hashes = hashes
 			}
-			dedupStates[accountKey] = state
+			dedupStates[dedupKey] = state
 		}
 		extID := strings.TrimSpace(row.ExternalID)
 		hash := strings.TrimSpace(row.ImportHash)
@@ -158,7 +167,7 @@ func PreviewCanonicalRows(ctx context.Context, q sqlutil.Executor, profileID, pr
 			row.Status = RowStatusWarning
 			preview.Warnings++
 			preview.WarningMessages = append(preview.WarningMessages, fmt.Sprintf("Line %d: %s", row.RowNumber, row.Warning))
-		case isDup:
+		case row.Status == RowStatusDuplicate || isDup:
 			row.Status = RowStatusDuplicate
 			preview.Duplicates++
 		default:
@@ -188,14 +197,31 @@ func PreviewCanonicalRows(ctx context.Context, q sqlutil.Executor, profileID, pr
 				if instID == nil {
 					label := firstNonEmpty(strings.TrimSpace(row.Ticker), strings.TrimSpace(row.InstrumentName), strings.TrimSpace(row.ISIN))
 					if label != "" {
-						instrumentLabels[label] = true
+						mic := strings.ToUpper(strings.TrimSpace(row.ExchangeMIC))
+						key := mic + "\x00" + strings.ToUpper(label)
+						if _, exists := instrumentLabels[key]; !exists {
+							instrumentLabels[key] = instrumentLabelEntry{label: label, mic: mic}
+						}
 					}
 				}
 			}
 		}
 	}
 	preview.AccountsToCreate = sortedUnique(accountNames)
-	preview.InstrumentsToCreate = sortedUnique(instrumentLabels)
+	labelCounts := map[string]int{}
+	for _, entry := range instrumentLabels {
+		labelCounts[entry.label]++
+	}
+	labels := make([]string, 0, len(instrumentLabels))
+	for _, entry := range instrumentLabels {
+		label := entry.label
+		if labelCounts[entry.label] > 1 && entry.mic != "" {
+			label = fmt.Sprintf("%s (%s)", label, entry.mic)
+		}
+		labels = append(labels, label)
+	}
+	sort.Strings(labels)
+	preview.InstrumentsToCreate = labels
 	return preview, nil
 }
 
@@ -234,9 +260,13 @@ func CommitCanonicalRows(ctx context.Context, mgr *db.DBManager, profileID, prof
 				continue
 			}
 			taxWrapper := firstNonEmpty(opts.TaxWrapper, row.TaxWrapper, "STANDARD")
-			accountCurrency := firstNonEmpty(strings.TrimSpace(row.AccountCurrency), "PLN")
+			accountCurrency := firstNonEmpty(strings.TrimSpace(row.AccountCurrency), strings.TrimSpace(row.Currency), "PLN")
 			if _, ok := normalizeCurrency(accountCurrency); !ok {
 				return fmt.Errorf("row %d: invalid account currency %q", row.RowNumber, row.AccountCurrency)
+			}
+			txType := strings.ToUpper(strings.TrimSpace(row.TxType))
+			if txType == "" {
+				return fmt.Errorf("row %d: missing transaction type", row.RowNumber)
 			}
 			accountID, createdAccount, created, err := GetOrCreateAccountForRow(ctx, tx, opts.AccountID, row, taxWrapper, accountCurrency)
 			if err != nil {
@@ -247,7 +277,7 @@ func CommitCanonicalRows(ctx context.Context, mgr *db.DBManager, profileID, prof
 				result.CreatedAccountNames = append(result.CreatedAccountNames, createdAccount)
 			}
 			var instrumentID *int64
-			if isInstrumentTxType(row.TxType) {
+			if isInstrumentTxType(txType) {
 				id, createdInst, err := GetOrCreateInstrument(ctx, tx, row)
 				if err != nil {
 					return err
@@ -278,7 +308,7 @@ func CommitCanonicalRows(ctx context.Context, mgr *db.DBManager, profileID, prof
 			if err := insertImportedTx(ctx, tx, importedTx{
 				accountID:    accountID,
 				instrumentID: sqlutil.NullInt64(instrumentID),
-				txType:       strings.ToUpper(strings.TrimSpace(row.TxType)),
+				txType:       txType,
 				tradeDate:    strings.TrimSpace(row.TradeDate),
 				quantity:     row.Quantity,
 				unitPrice:    row.UnitPrice,

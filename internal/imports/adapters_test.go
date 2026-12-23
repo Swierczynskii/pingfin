@@ -145,7 +145,7 @@ func TestXTBAdapterMatchesLegacyCountsAndIdempotent(t *testing.T) {
 		len(preview.Rows) != 18 {
 		t.Fatalf("preview = %+v", preview)
 	}
-	if len(preview.AccountsToCreate) != 1 || preview.AccountsToCreate[0] != "XTB" || len(preview.InstrumentsToCreate) != 4 {
+	if len(preview.AccountsToCreate) != 1 || preview.AccountsToCreate[0] != "XTB IKZE 99900001" || len(preview.InstrumentsToCreate) != 4 {
 		t.Errorf("to-create lists = %v / %v", preview.AccountsToCreate, preview.InstrumentsToCreate)
 	}
 

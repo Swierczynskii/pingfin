@@ -57,6 +57,22 @@ func TestReviewGenericPresetSavedOnlyOnCommitAndEditFlow(t *testing.T) {
 		commitForm[k] = append([]string(nil), v...)
 	}
 	commitForm.Set("files_payload", commitPayload)
+	failForm := url.Values{}
+	for k, v := range commitForm {
+		failForm[k] = append([]string(nil), v...)
+	}
+	failForm.Set("account_id", "999999")
+	failed := env.postForm("/import/generic/commit", failForm)
+	if failed.Code == 200 {
+		t.Fatalf("commit with invalid account should fail, body %.400s", failed.Body.String())
+	}
+	loaded, err = imports.LoadCustomProfiles(context.Background(), env.mgr.Queries())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(loaded) != 0 {
+		t.Fatalf("failed commit must not persist presets: %+v", loaded)
+	}
 	commit := env.postForm("/import/generic/commit", commitForm)
 	if commit.Code != 200 || !strings.Contains(commit.Body.String(), "Imported 1 transaction(s)") {
 		t.Fatalf("generic commit status=%d body %.800s", commit.Code, commit.Body.String())
@@ -111,10 +127,22 @@ func TestReviewImportPageLocaleHTMXAndDropzone(t *testing.T) {
 	if strings.Contains(body, "import.") && (strings.Contains(body, "import.unified_tab") || strings.Contains(body, "import.bossa_tab")) {
 		t.Error("raw missing locale keys rendered in import nav")
 	}
-	importIdx := strings.Index(body, `href="/import"`)
-	txIdx := strings.Index(body, `href="/transactions"`)
+	tabStart := strings.Index(body, `<nav class="tab-bar"`)
+	if tabStart < 0 {
+		t.Fatal("import page missing tab bar")
+	}
+	tabEnd := strings.Index(body[tabStart:], `</nav>`)
+	if tabEnd < 0 {
+		t.Fatal("import page tab bar not closed")
+	}
+	tabs := body[tabStart : tabStart+tabEnd+len(`</nav>`)]
+	importIdx := strings.Index(tabs, `href="/import"`)
+	txIdx := strings.Index(tabs, `href="/transactions"`)
 	if importIdx < 0 || txIdx < 0 || importIdx > txIdx {
 		t.Error("Import tab should be first in transactions tabs")
+	}
+	if !strings.Contains(body, `href="/transactions"`) {
+		t.Error("primary navigation should link to /transactions")
 	}
 	if strings.Contains(body, `href="/import/bossa"`) || strings.Contains(body, `href="/import/xtb"`) {
 		t.Error("legacy import tabs should be removed")

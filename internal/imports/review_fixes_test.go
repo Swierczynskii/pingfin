@@ -425,8 +425,8 @@ func TestReviewXTBAdapterOverridesMultiFileAndSymbols(t *testing.T) {
 	if len(preview.InstrumentsToCreate) != 2 {
 		t.Errorf("instruments to create = %v, want 2 distinct MICs", preview.InstrumentsToCreate)
 	}
-	if len(preview.AccountsToCreate) != 1 || preview.AccountsToCreate[0] != "XTB" {
-		t.Errorf("accounts to create = %v, want [XTB]", preview.AccountsToCreate)
+	if len(preview.AccountsToCreate) != 1 || preview.AccountsToCreate[0] != "XTB IKE 99900001" {
+		t.Errorf("accounts to create = %v, want [XTB IKE 99900001]", preview.AccountsToCreate)
 	}
 	result, err := adapter.Commit(ctx, mgr, []ExtractedFile{file, file}, CommitOptions{TaxWrapper: "IKE"})
 	if err != nil {
@@ -634,5 +634,205 @@ func TestReviewISINOnlyInstrumentAndInvalidCurrency(t *testing.T) {
 	bad.AccountCurrency = "INVALID"
 	if _, err := CommitCanonicalRows(ctx, mgr, "mbank_trades", "mBank", "MBANK", []*CanonicalRow{&bad}, CommitOptions{}); err == nil {
 		t.Error("invalid account currency should fail")
+	}
+}
+
+func TestReviewXTBAccountsDistinctAndMarkerExact(t *testing.T) {
+	mgr := openBossaTestDB(t)
+	ctx := context.Background()
+	if _, err := mgr.DB().ExecContext(ctx, `
+		INSERT INTO accounts (name, broker, account_type, tax_wrapper, currency, notes)
+		VALUES ('Old XTB', 'XTB', 'BROKERAGE', 'STANDARD', 'USD', 'Auto-created from XTB import (account_number=999000010)')`); err != nil {
+		t.Fatal(err)
+	}
+	usd := "USD"
+	importOne := func(accountNumber, rowID string) *UnifiedCommitResult {
+		rows := [][]any{
+			{"Deposit", "", "", "", xtbDate(2026, 1, 5, 10, 0), 1000.0, rowID, "Deposit", "My Trades", ""},
+		}
+		content := xtbBuildSyntheticWorkbook(t, accountNumber, &usd, false, false, rows, false)
+		file, err := ExtractFile("USD_"+accountNumber+"_2026.xlsx", content)
+		if err != nil {
+			t.Fatal(err)
+		}
+		result, err := (XTBAdapter{}).Commit(ctx, mgr, []ExtractedFile{file}, CommitOptions{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return result
+	}
+	r1 := importOne("99900001", "930000001")
+	r2 := importOne("99900002", "930000002")
+	if r1.CreatedAccounts != 1 || r2.CreatedAccounts != 1 {
+		t.Fatalf("created accounts = %d/%d, want 1/1", r1.CreatedAccounts, r2.CreatedAccounts)
+	}
+	var count int
+	if err := mgr.DB().QueryRowContext(ctx, "SELECT COUNT(*) FROM accounts WHERE broker = 'XTB'").Scan(&count); err != nil {
+		t.Fatal(err)
+	}
+	if count != 3 {
+		t.Fatalf("XTB accounts = %d, want 3", count)
+	}
+	for _, name := range []string{"Old XTB", "XTB 99900001", "XTB 99900002"} {
+		var found int
+		if err := mgr.DB().QueryRowContext(ctx, "SELECT COUNT(*) FROM accounts WHERE name = ?", name).Scan(&found); err != nil {
+			t.Fatal(err)
+		}
+		if found != 1 {
+			t.Errorf("account %q count = %d, want 1", name, found)
+		}
+	}
+	var oldTx int
+	if err := mgr.DB().QueryRowContext(ctx, "SELECT COUNT(*) FROM transactions t JOIN accounts a ON a.id = t.account_id WHERE a.name = 'Old XTB'").Scan(&oldTx); err != nil {
+		t.Fatal(err)
+	}
+	if oldTx != 0 {
+		t.Errorf("old XTB account received %d transactions, want 0", oldTx)
+	}
+}
+
+func TestReviewCanonicalDedupKeyedByResolvedAccount(t *testing.T) {
+	mgr := engineOpenSeededDB(t)
+	ctx := context.Background()
+	res, err := mgr.DB().ExecContext(ctx, `
+		INSERT INTO accounts (name, broker, account_type, tax_wrapper, currency, notes)
+		VALUES ('Shared', 'Broker', 'BROKERAGE', 'STANDARD', 'PLN', '')`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	accountID, err := res.LastInsertId()
+	if err != nil {
+		t.Fatal(err)
+	}
+	mk := func(rowNumber int, marker, notes string) *CanonicalRow {
+		return &CanonicalRow{
+			RowNumber: rowNumber, TradeDate: "2026-01-05", TxType: "DEPOSIT", AccountName: "Shared",
+			BrokerName: "Broker", AccountMarker: marker, TaxWrapper: "STANDARD", AccountCurrency: "PLN",
+			GrossAmount: engineDec(t, "100"), NetAmount: engineDec(t, "100"), Currency: "PLN",
+			SourceSlug: "GENERIC_CSV", ExternalID: "dup-ext", Notes: notes,
+		}
+	}
+	rows := []*CanonicalRow{
+		mk(2, "marker_one", "first"),
+		mk(3, "marker_two", "second"),
+	}
+	preview, err := PreviewCanonicalRows(ctx, mgr.DB(), "generic", "Generic", "GENERIC_CSV", rows, PreviewOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if preview.New != 1 || preview.Duplicates != 1 {
+		t.Fatalf("preview new=%d duplicates=%d, want 1/1", preview.New, preview.Duplicates)
+	}
+	result, err := CommitCanonicalRows(ctx, mgr, "generic", "Generic", "GENERIC_CSV", rows, CommitOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Inserted != 1 || result.SkippedDuplicates != 1 {
+		t.Fatalf("commit result = %+v, want inserted=1 dup=1", result)
+	}
+	var txCount int
+	if err := mgr.DB().QueryRowContext(ctx, "SELECT COUNT(*) FROM transactions WHERE account_id = ?", accountID).Scan(&txCount); err != nil {
+		t.Fatal(err)
+	}
+	if txCount != 1 {
+		t.Errorf("transactions = %d, want 1", txCount)
+	}
+}
+
+func TestReviewProfileDecimalExponentWithGrouping(t *testing.T) {
+	for _, tc := range []struct {
+		raw, locale, want string
+	}{
+		{"1.000e3", "pl", "1000000"},
+		{"1,000e3", "en", "1000000"},
+		{"1,234.5e2", "en", "123450"},
+		{"1.234,5e2", "pl", "123450"},
+		{"-2,5E2", "pl", "-250"},
+	} {
+		got, err := parseProfileDecimal(tc.raw, tc.locale)
+		if err != nil {
+			t.Errorf("parse %q (%s): %v", tc.raw, tc.locale, err)
+			continue
+		}
+		if got.String() != tc.want {
+			t.Errorf("parse %q (%s) = %s, want %s", tc.raw, tc.locale, got.String(), tc.want)
+		}
+	}
+	for _, malformed := range []struct{ raw, locale string }{
+		{"1.0e3", "pl"},
+		{"1,0e3", "en"},
+	} {
+		if _, err := parseProfileDecimal(malformed.raw, malformed.locale); err == nil {
+			t.Errorf("parse %q (%s) should fail invalid grouping", malformed.raw, malformed.locale)
+		}
+	}
+}
+
+func TestReviewXTBPreviewCommitSurfaceParserWarnings(t *testing.T) {
+	mgr := openBossaTestDB(t)
+	ctx := context.Background()
+	usd := "USD"
+	rows := [][]any{
+		{"Mystery bonus", "", "", "", xtbDate(2026, 3, 2, 8, 0), 25.0, "940000001", "Unknown promo", "My Trades", ""},
+	}
+	content := xtbBuildSyntheticWorkbook(t, "99900003", &usd, false, false, rows, false)
+	file, err := ExtractFile("USD_99900003_2026.xlsx", content)
+	if err != nil {
+		t.Fatal(err)
+	}
+	preview, err := (XTBAdapter{}).Preview(ctx, mgr.DB(), []ExtractedFile{file}, PreviewOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(preview.WarningMessages) != 1 || !strings.Contains(preview.WarningMessages[0], "Mystery bonus") {
+		t.Errorf("preview warnings = %v, want Mystery bonus warning", preview.WarningMessages)
+	}
+	result, err := (XTBAdapter{}).Commit(ctx, mgr, []ExtractedFile{file}, CommitOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(result.Warnings) != 1 || !strings.Contains(result.Warnings[0], "Mystery bonus") {
+		t.Errorf("commit warnings = %v, want Mystery bonus warning", result.Warnings)
+	}
+}
+
+func TestReviewBossaDetectHeaderCaseMatchesParser(t *testing.T) {
+	csv := "data;Rachunek;Waluta;Tytuł operacji;Wartość\n2026-01-02;123;PLN;Deposit;10\n"
+	file := mustExtractCSV(t, "bossa.csv", []byte(csv))
+	if conf := (BossaAdapter{}).Detect(file); conf != 0 {
+		t.Errorf("BossaAdapter.Detect lowercase header = %d, want 0", conf)
+	}
+}
+
+func TestReviewCommitRejectsEmptyTxTypeAndPrestDuplicate(t *testing.T) {
+	mgr := engineOpenSeededDB(t)
+	ctx := context.Background()
+	base := &CanonicalRow{
+		RowNumber: 2, TradeDate: "2026-01-05", AccountName: "Acct", BrokerName: "Broker",
+		TaxWrapper: "STANDARD", AccountCurrency: "USD", GrossAmount: engineDec(t, "10"),
+		NetAmount: engineDec(t, "10"), Currency: "USD", SourceSlug: "GENERIC_CSV",
+	}
+	emptyTx := *base
+	emptyTx.TxType = ""
+	if _, err := CommitCanonicalRows(ctx, mgr, "generic", "Generic", "GENERIC_CSV", []*CanonicalRow{&emptyTx}, CommitOptions{}); err == nil {
+		t.Error("empty tx type should fail commit")
+	}
+	preDup := *base
+	preDup.TxType = "DEPOSIT"
+	preDup.Status = RowStatusDuplicate
+	preDup.ImportHash = "pre-dup-hash"
+	preview, err := PreviewCanonicalRows(ctx, mgr.DB(), "generic", "Generic", "GENERIC_CSV", []*CanonicalRow{&preDup}, PreviewOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if preview.New != 0 || preview.Duplicates != 1 {
+		t.Fatalf("preview new=%d duplicates=%d, want 0/1", preview.New, preview.Duplicates)
+	}
+	result, err := CommitCanonicalRows(ctx, mgr, "generic", "Generic", "GENERIC_CSV", []*CanonicalRow{&preDup}, CommitOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Inserted != 0 || result.SkippedDuplicates != 1 {
+		t.Errorf("commit result = %+v, want inserted=0 dup=1", result)
 	}
 }

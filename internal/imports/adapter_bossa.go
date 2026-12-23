@@ -30,7 +30,7 @@ func (BossaAdapter) Detect(file ExtractedFile) int {
 		return 0
 	}
 	for i, expected := range BossaExpectedHeader {
-		if !strings.EqualFold(strings.TrimSpace(header[i]), expected) {
+		if strings.TrimSpace(header[i]) != expected {
 			return 0
 		}
 	}

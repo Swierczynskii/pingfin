@@ -535,8 +535,8 @@ func TestXTBPreviewCommitAndIdempotentReimport(t *testing.T) {
 	if err != nil {
 		t.Fatalf("PreviewXTBImport: %v", err)
 	}
-	if len(preview1.AccountsToCreate) != 1 || preview1.AccountsToCreate[0] != "XTB" {
-		t.Errorf("preview1 accounts to create=%v, want [XTB]", preview1.AccountsToCreate)
+	if len(preview1.AccountsToCreate) != 1 || preview1.AccountsToCreate[0] != "XTB IKZE 99900001" {
+		t.Errorf("preview1 accounts to create=%v, want [XTB IKZE 99900001]", preview1.AccountsToCreate)
 	}
 	if preview1.Total != 4 || preview1.New != 3 || preview1.Duplicates != 0 || preview1.Skipped != 1 {
 		t.Errorf("preview1 counts total=%d new=%d dup=%d skipped=%d, want 4/3/0/1",
@@ -680,7 +680,7 @@ func TestXTBReimportIntoPythonPopulatedDBInsertsZero(t *testing.T) {
 	res, err := handle.ExecContext(ctx, `
 		INSERT INTO accounts (name, broker, account_type, tax_wrapper, currency, notes)
 		VALUES (?, 'XTB', 'BROKERAGE', 'STANDARD', ?, ?)`,
-		"XTB", golden.Currency, "")
+		"XTB "+golden.AccountNumber, golden.Currency, "")
 	if err != nil {
 		t.Fatalf("insert python account: %v", err)
 	}

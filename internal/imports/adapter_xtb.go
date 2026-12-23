@@ -3,7 +3,6 @@ package imports
 import (
 	"context"
 	"fmt"
-	"sort"
 	"strings"
 
 	"pingfin/internal/db"
@@ -61,6 +60,40 @@ func (XTBAdapter) Detect(file ExtractedFile) int {
 	return score
 }
 
+func xtbProposedAccountName(accountNumber, taxWrapper string) string {
+	number := strings.TrimSpace(accountNumber)
+	if number == "" {
+		return "XTB"
+	}
+	wrapper := strings.ToUpper(strings.TrimSpace(taxWrapper))
+	if wrapper == "" {
+		wrapper = "STANDARD"
+	}
+	if wrapper != "STANDARD" {
+		return fmt.Sprintf("XTB %s %s", wrapper, number)
+	}
+	return "XTB " + number
+}
+
+func xtbAccountAliases(accountNumber, taxWrapper string) []string {
+	number := strings.TrimSpace(accountNumber)
+	if number == "" {
+		return nil
+	}
+	switch strings.ToUpper(strings.TrimSpace(taxWrapper)) {
+	case "STANDARD":
+		return []string{"XTB " + number}
+	case "IKE":
+		return []string{"XTB IKE " + number}
+	case "IKZE":
+		return []string{"XTB IKZE " + number}
+	case "OKI":
+		return []string{"XTB OKI " + number}
+	default:
+		return []string{"XTB " + number, "XTB IKE " + number, "XTB IKZE " + number}
+	}
+}
+
 func xtbRowToCanonical(row *XTBParsedRow, filename, taxWrapper, accountCurrency, accountNumber string) *CanonicalRow {
 	txType := ""
 	if row.TxType != nil {
@@ -91,11 +124,7 @@ func xtbRowToCanonical(row *XTBParsedRow, filename, taxWrapper, accountCurrency,
 	marker := ""
 	accountNotes := ""
 	if accountNumber != "" {
-		aliases = []string{
-			"XTB " + accountNumber,
-			"XTB IKE " + accountNumber,
-			"XTB IKZE " + accountNumber,
-		}
+		aliases = xtbAccountAliases(accountNumber, taxWrapper)
 		marker = "account_number=" + accountNumber
 		accountNotes = fmt.Sprintf("Auto-created from XTB import (account_number=%s)", accountNumber)
 	}
@@ -104,7 +133,7 @@ func xtbRowToCanonical(row *XTBParsedRow, filename, taxWrapper, accountCurrency,
 		SourceFile:         filename,
 		TradeDate:          row.TradeDate,
 		TxType:             txType,
-		AccountName:        "XTB",
+		AccountName:        xtbProposedAccountName(accountNumber, taxWrapper),
 		AccountAliases:     aliases,
 		AccountMarker:      marker,
 		AccountNotes:       accountNotes,
@@ -156,38 +185,8 @@ func (XTBAdapter) Parse(file ExtractedFile) ([]*CanonicalRow, []string, error) {
 	return xtbCanonicalRows([]ExtractedFile{file}, "")
 }
 
-func xtbPreviewInstrumentLabels(ctx context.Context, q sqlutil.Executor, rows []*CanonicalRow) ([]string, error) {
-	seen := map[string]bool{}
-	var labels []string
-	for _, row := range rows {
-		if row == nil || row.Status != RowStatusNew || !isInstrumentTxType(row.TxType) {
-			continue
-		}
-		if strings.TrimSpace(row.Ticker) == "" || strings.TrimSpace(row.ExchangeMIC) == "" {
-			continue
-		}
-		existing, err := ResolveInstrumentID(ctx, q, row)
-		if err != nil {
-			return nil, err
-		}
-		if existing != nil {
-			continue
-		}
-		label := row.Ticker
-		if row.ExchangeMIC != "XXXX" {
-			label = fmt.Sprintf("%s (%s)", row.Ticker, row.ExchangeMIC)
-		}
-		if !seen[label] {
-			seen[label] = true
-			labels = append(labels, label)
-		}
-	}
-	sort.Strings(labels)
-	return labels, nil
-}
-
 func (XTBAdapter) Preview(ctx context.Context, q sqlutil.Executor, files []ExtractedFile, opts PreviewOptions) (*UnifiedPreview, error) {
-	rows, _, err := xtbCanonicalRows(files, opts.TaxWrapper)
+	rows, warnings, err := xtbCanonicalRows(files, opts.TaxWrapper)
 	if err != nil {
 		return nil, err
 	}
@@ -195,18 +194,19 @@ func (XTBAdapter) Preview(ctx context.Context, q sqlutil.Executor, files []Extra
 	if err != nil {
 		return nil, err
 	}
-	labels, err := xtbPreviewInstrumentLabels(ctx, q, preview.Rows)
-	if err != nil {
-		return nil, err
-	}
-	preview.InstrumentsToCreate = labels
+	preview.WarningMessages = append(preview.WarningMessages, warnings...)
 	return preview, nil
 }
 
 func (XTBAdapter) Commit(ctx context.Context, mgr *db.DBManager, files []ExtractedFile, opts CommitOptions) (*UnifiedCommitResult, error) {
-	rows, _, err := xtbCanonicalRows(files, opts.TaxWrapper)
+	rows, warnings, err := xtbCanonicalRows(files, opts.TaxWrapper)
 	if err != nil {
 		return nil, err
 	}
-	return CommitCanonicalRows(ctx, mgr, "xtb_xlsx", "XTB (Excel .xlsx)", "XTB", rows, opts)
+	result, err := CommitCanonicalRows(ctx, mgr, "xtb_xlsx", "XTB (Excel .xlsx)", "XTB", rows, opts)
+	if err != nil {
+		return nil, err
+	}
+	result.Warnings = append(result.Warnings, warnings...)
+	return result, nil
 }

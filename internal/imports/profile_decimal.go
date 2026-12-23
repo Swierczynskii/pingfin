@@ -70,81 +70,87 @@ func parseProfileDecimal(raw, locale string) (decimal.Decimal, error) {
 	if err := validateDecimalExponent(s); err != nil {
 		return decimal.Zero, fmt.Errorf("invalid decimal %q", raw)
 	}
-	if strings.Count(s, ".") > 1 && locale == "en" {
+	mantissa, exponentSuffix := s, ""
+	if idx := strings.IndexAny(s, "eE"); idx >= 0 {
+		mantissa = s[:idx]
+		exponentSuffix = s[idx:]
+	}
+	if mantissa == "" {
 		return decimal.Zero, fmt.Errorf("invalid decimal %q", raw)
 	}
 	var normalized string
 	switch locale {
 	case "pl":
-		if strings.Count(s, ",") > 1 {
+		if strings.Count(mantissa, ",") > 1 {
 			return decimal.Zero, fmt.Errorf("invalid decimal %q", raw)
 		}
-		if strings.Contains(s, ".") && strings.Contains(s, ",") && strings.LastIndex(s, ".") > strings.Index(s, ",") {
+		if strings.Contains(mantissa, ".") && strings.Contains(mantissa, ",") && strings.LastIndex(mantissa, ".") > strings.Index(mantissa, ",") {
 			return decimal.Zero, fmt.Errorf("invalid decimal %q", raw)
 		}
-		if strings.Contains(s, ".") {
-			intPart := s
-			if idx := strings.Index(s, ","); idx >= 0 {
-				intPart = s[:idx]
+		if strings.Contains(mantissa, ".") {
+			intPart := mantissa
+			if idx := strings.Index(mantissa, ","); idx >= 0 {
+				intPart = mantissa[:idx]
 			}
 			if !splitSignAndGrouping(intPart, ".") {
 				return decimal.Zero, fmt.Errorf("invalid decimal %q", raw)
 			}
-			s = strings.ReplaceAll(s, ".", "")
+			mantissa = strings.ReplaceAll(mantissa, ".", "")
 		}
-		normalized = strings.Replace(s, ",", ".", 1)
+		normalized = strings.Replace(mantissa, ",", ".", 1)
 	case "en":
-		if strings.Count(s, ".") > 1 {
+		if strings.Count(mantissa, ".") > 1 {
 			return decimal.Zero, fmt.Errorf("invalid decimal %q", raw)
 		}
-		if strings.Contains(s, ",") && strings.Contains(s, ".") && strings.LastIndex(s, ",") > strings.Index(s, ".") {
+		if strings.Contains(mantissa, ",") && strings.Contains(mantissa, ".") && strings.LastIndex(mantissa, ",") > strings.Index(mantissa, ".") {
 			return decimal.Zero, fmt.Errorf("invalid decimal %q", raw)
 		}
-		if strings.Contains(s, ",") {
-			intPart := s
-			if idx := strings.Index(s, "."); idx >= 0 {
-				intPart = s[:idx]
+		if strings.Contains(mantissa, ",") {
+			intPart := mantissa
+			if idx := strings.Index(mantissa, "."); idx >= 0 {
+				intPart = mantissa[:idx]
 			}
 			if !splitSignAndGrouping(intPart, ",") {
 				return decimal.Zero, fmt.Errorf("invalid decimal %q", raw)
 			}
-			s = strings.ReplaceAll(s, ",", "")
+			mantissa = strings.ReplaceAll(mantissa, ",", "")
 		}
-		normalized = s
+		normalized = mantissa
 	default:
-		lastComma := strings.LastIndex(s, ",")
-		lastDot := strings.LastIndex(s, ".")
+		lastComma := strings.LastIndex(mantissa, ",")
+		lastDot := strings.LastIndex(mantissa, ".")
 		switch {
 		case lastComma >= 0 && lastDot >= 0:
 			if lastComma > lastDot {
-				if strings.Count(s, ",") > 1 {
+				if strings.Count(mantissa, ",") > 1 {
 					return decimal.Zero, fmt.Errorf("invalid decimal %q", raw)
 				}
-				intPart := s[:lastComma]
+				intPart := mantissa[:lastComma]
 				if !splitSignAndGrouping(intPart, ".") {
 					return decimal.Zero, fmt.Errorf("invalid decimal %q", raw)
 				}
-				normalized = strings.ReplaceAll(s, ".", "")
+				normalized = strings.ReplaceAll(mantissa, ".", "")
 				normalized = strings.Replace(normalized, ",", ".", 1)
 			} else {
-				if strings.Count(s, ".") > 1 {
+				if strings.Count(mantissa, ".") > 1 {
 					return decimal.Zero, fmt.Errorf("invalid decimal %q", raw)
 				}
-				intPart := s[:lastDot]
+				intPart := mantissa[:lastDot]
 				if !splitSignAndGrouping(intPart, ",") {
 					return decimal.Zero, fmt.Errorf("invalid decimal %q", raw)
 				}
-				normalized = strings.ReplaceAll(s, ",", "")
+				normalized = strings.ReplaceAll(mantissa, ",", "")
 			}
 		case lastComma >= 0:
-			if strings.Count(s, ",") > 1 {
+			if strings.Count(mantissa, ",") > 1 {
 				return decimal.Zero, fmt.Errorf("invalid decimal %q", raw)
 			}
-			normalized = strings.Replace(s, ",", ".", 1)
+			normalized = strings.Replace(mantissa, ",", ".", 1)
 		default:
-			normalized = s
+			normalized = mantissa
 		}
 	}
+	normalized += exponentSuffix
 	d, err := decimal.NewFromString(normalized)
 	if err != nil {
 		return decimal.Zero, fmt.Errorf("invalid decimal %q", raw)
