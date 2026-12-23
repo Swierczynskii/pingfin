@@ -153,15 +153,15 @@ func dashBuildRebalanceView(snap *portfolio.NetWorthSnapshot, tr *Translator, la
 		if total.GreaterThan(decimal.Zero) {
 			currentPct = row.value.Div(total).Mul(money.Hundred)
 		}
-		targetPctStr := "—"
-		driftStr := "—"
+		targetPctStr := "-"
+		driftStr := "-"
 		if settings.Configured {
 			targetPctStr = invFormatPctDec(row.targetPct, false)
 			drift := currentPct.Sub(row.targetPct)
 			driftStr = dashFormatPP(drift) + " " + tr.Translate(lang, "dashboard.rebalance_pp")
 		}
-		suggestedStr := "—"
-		postPctStr := "—"
+		suggestedStr := "-"
+		postPctStr := "-"
 		if view.HasSuggested {
 			suggestedStr = invFormatMoneyDec(row.allocation, ccy)
 			if postTotal.GreaterThan(decimal.Zero) {

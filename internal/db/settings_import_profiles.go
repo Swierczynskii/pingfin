@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"pingfin/internal/db/sqlcdb"
+	"pingfin/internal/importspec"
 	"pingfin/internal/sqlutil"
 )
 
@@ -60,6 +61,20 @@ func validateCustomImportProfilesPayload(payload []byte) error {
 		if err := json.Unmarshal(obj["date_layouts"], &layouts); err != nil || len(layouts) == 0 {
 			return fmt.Errorf("custom import profile %d has invalid date_layouts", i)
 		}
+	}
+	var profiles []importspec.BrokerProfile
+	if err := json.Unmarshal(payload, &profiles); err != nil {
+		return fmt.Errorf("decode custom import profiles: %w", err)
+	}
+	seen := map[string]bool{}
+	for _, profile := range profiles {
+		if err := importspec.ValidateBrokerProfile(profile); err != nil {
+			return fmt.Errorf("invalid custom import profile %q: %w", profile.ID, err)
+		}
+		if seen[profile.ID] {
+			return fmt.Errorf("duplicate custom import profile id %q", profile.ID)
+		}
+		seen[profile.ID] = true
 	}
 	return nil
 }

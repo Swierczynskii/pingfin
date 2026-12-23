@@ -218,7 +218,7 @@ func unifiedGenericMappingFromProfile(mapping imports.GenericCSVMapping, profile
 
 func (h *crudHandlers) renderUnifiedGenericError(w http.ResponseWriter, r *http.Request, status int, titleKey string, err error, input *unifiedInput, target imports.ExtractedFile, mapping imports.GenericCSVMapping, savePreset bool) {
 	view := unifiedUnrecognizedView(target)
-	data := h.unifiedContext(r.Context(), "generic_csv", input.AccountID, input.TaxWrapper, input.FilesPayload, view, nil, nil)
+	data := h.unifiedContext(r, "generic_csv", input.AccountID, input.TaxWrapper, input.FilesPayload, view, nil, nil)
 	data["generic_mapping"] = unifiedGenericMappingFromMapping(mapping, savePreset)
 	if len(target.Tables) > 0 && len(target.Tables[0].Rows) > 0 {
 		rows := target.Tables[0].Rows
@@ -262,7 +262,7 @@ func (h *crudHandlers) handleUnifiedGenericPreview(w http.ResponseWriter, r *htt
 	}
 	view := unifiedPreviewToView(preview, 100)
 	view.SampleFilename = target.Filename
-	data := h.unifiedContext(ctx, profile.ID, input.AccountID, input.TaxWrapper, input.FilesPayload, view, nil, nil)
+	data := h.unifiedContext(r, profile.ID, input.AccountID, input.TaxWrapper, input.FilesPayload, view, nil, nil)
 	data["generic_mapping"] = unifiedGenericMappingFromProfile(mapping, profile, savePreset)
 	if len(target.Tables) > 0 && len(target.Tables[0].Rows) > 0 {
 		rows := target.Tables[0].Rows
@@ -311,8 +311,19 @@ func (h *crudHandlers) handleUnifiedGenericCommit(w http.ResponseWriter, r *http
 	view := unifiedResultToView(result)
 	view.PriceSyncTriggered, view.PriceSyncSkippedRunning, view.PriceSyncError = h.triggerPostImportPriceSync(ctx, result.CreatedInstruments)
 	banner := h.unifiedCommitBanner(ctx, result, view)
-	data := h.unifiedContext(ctx, profile.ID, input.AccountID, input.TaxWrapper, "", nil, view, banner)
+	data := h.unifiedContext(r, profile.ID, input.AccountID, input.TaxWrapper, "", nil, view, banner)
 	h.s.RenderPageOrPartial(w, r, "import_unified", "import_unified_preview", data, http.StatusOK)
+}
+
+func (h *crudHandlers) renderUnifiedPresetError(w http.ResponseWriter, r *http.Request, status int, titleKey string, err error) {
+	banner, status := h.unifiedErrorBanner(r, status, titleKey, err)
+	data := h.unifiedContext(r, "", nil, "", "", nil, nil, nil)
+	applyUnifiedBanner(data, banner, r)
+	if IsHtmxRequest(r) {
+		h.s.RenderPartial(w, r, "unified_presets", data, status)
+		return
+	}
+	h.s.RenderPageOrPartial(w, r, "import_unified", "import_unified_preview", data, status)
 }
 
 func (h *crudHandlers) handleGenericProfileSave(w http.ResponseWriter, r *http.Request) {
@@ -321,20 +332,20 @@ func (h *crudHandlers) handleGenericProfileSave(w http.ResponseWriter, r *http.R
 	tr := h.s.Translator().TranslateForLang(LangFromContext(ctx))
 	mapping := genericMappingFromRequest(r)
 	if mapping.PresetID == "" && mapping.PresetName == "" && mapping.BrokerName == "" {
-		h.renderUnifiedError(w, r, http.StatusBadRequest, "import.err_preset_save_title", importErr("Preset name is required."))
+		h.renderUnifiedPresetError(w, r, http.StatusBadRequest, "import.err_preset_save_title", importErr("Preset name is required."))
 		return
 	}
 	profile, err := imports.BuildGenericCSVProfile(mapping)
 	if err != nil {
-		h.renderUnifiedError(w, r, http.StatusBadRequest, "import.err_preset_save_title", err)
+		h.renderUnifiedPresetError(w, r, http.StatusBadRequest, "import.err_preset_save_title", err)
 		return
 	}
 	if err := imports.SaveCustomProfile(ctx, h.mgr, profile); err != nil {
-		h.renderUnifiedError(w, r, http.StatusInternalServerError, "import.err_preset_save_title", err)
+		h.renderUnifiedPresetError(w, r, http.StatusInternalServerError, "import.err_preset_save_title", err)
 		return
 	}
 	if IsHtmxRequest(r) {
-		data := h.unifiedContext(ctx, profile.ID, nil, "", "", nil, nil, &Banner{Level: "success", Title: tr("import.unified_preset_saved_title"), Message: profile.Name, Dismissible: true})
+		data := h.unifiedContext(r, profile.ID, nil, "", "", nil, nil, &Banner{Level: "success", Title: tr("import.unified_preset_saved_title"), Message: profile.Name, Dismissible: true})
 		h.s.RenderPartial(w, r, "unified_presets", data, http.StatusOK)
 		return
 	}
@@ -346,15 +357,15 @@ func (h *crudHandlers) handleGenericProfileDelete(w http.ResponseWriter, r *http
 	tr := h.s.Translator().TranslateForLang(LangFromContext(ctx))
 	profileID := strings.TrimSpace(r.PathValue("id"))
 	if profileID == "" {
-		h.renderUnifiedError(w, r, http.StatusBadRequest, "import.err_preset_delete_title", importErr("Preset ID is required."))
+		h.renderUnifiedPresetError(w, r, http.StatusBadRequest, "import.err_preset_delete_title", importErr("Preset ID is required."))
 		return
 	}
 	if err := imports.DeleteCustomProfile(ctx, h.mgr, profileID); err != nil {
-		h.renderUnifiedError(w, r, http.StatusInternalServerError, "import.err_preset_delete_title", err)
+		h.renderUnifiedPresetError(w, r, http.StatusInternalServerError, "import.err_preset_delete_title", err)
 		return
 	}
 	if IsHtmxRequest(r) {
-		data := h.unifiedContext(ctx, "", nil, "", "", nil, nil, &Banner{Level: "info", Title: tr("import.unified_preset_deleted_title"), Message: profileID, Dismissible: true})
+		data := h.unifiedContext(r, "", nil, "", "", nil, nil, &Banner{Level: "info", Title: tr("import.unified_preset_deleted_title"), Message: profileID, Dismissible: true})
 		h.s.RenderPartial(w, r, "unified_presets", data, http.StatusOK)
 		return
 	}

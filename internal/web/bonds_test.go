@@ -680,8 +680,8 @@ func TestBondsSeriesSummariesAggregation(t *testing.T) {
 	if edo.TransactionsURL != "/transactions/bonds?series=EDO&as_of=2026-04-15" {
 		t.Errorf("EDO URL = %q", edo.TransactionsURL)
 	}
-	if got := bondsFormatWeightPct(100, 0); got != "—" {
-		t.Errorf("weight with zero total = %q, want —", got)
+	if got := bondsFormatWeightPct(100, 0); got != "-" {
+		t.Errorf("weight with zero total = %q, want -", got)
 	}
 	if got := bondsFormatWeightPct(156_000, 156_000); got != "100,00%" {
 		t.Errorf("total weight = %q, want 100,00%%", got)

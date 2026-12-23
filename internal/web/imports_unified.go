@@ -316,33 +316,16 @@ func (h *crudHandlers) renderUnifiedError(w http.ResponseWriter, r *http.Request
 }
 
 func (h *crudHandlers) renderUnifiedErrorWithContext(w http.ResponseWriter, r *http.Request, status int, titleKey string, err error, data map[string]any) {
-	lang := LangFromContext(r.Context())
-	tr := h.s.Translator().TranslateForLang(lang)
-	message := err.Error()
-	if status >= http.StatusInternalServerError || looksLikeInternalError(message) {
-		message = tr("import.unified_internal_error")
-		if status >= http.StatusInternalServerError {
-			status = http.StatusInternalServerError
-		} else {
-			status = http.StatusUnprocessableEntity
-		}
-	}
-	if status == http.StatusBadRequest {
-		status = http.StatusUnprocessableEntity
-	}
-	if IsHtmxRequest(r) && status >= http.StatusInternalServerError {
-		status = http.StatusUnprocessableEntity
-	}
-	banner := &Banner{Level: "error", Title: tr(titleKey), Message: message, Dismissible: true}
+	banner, status := h.unifiedErrorBanner(r, status, titleKey, err)
 	if data == nil {
-		data = h.unifiedContext(r.Context(), "", nil, "", "", nil, nil, nil)
+		data = h.unifiedContext(r, "", nil, "", "", nil, nil, nil)
 	}
-	setBanner(data, banner, "banner")
+	applyUnifiedBanner(data, banner, r)
 	h.s.RenderPageOrPartial(w, r, "import_unified", "import_unified_preview", data, status)
 }
 
 func (h *crudHandlers) handleUnifiedPage(w http.ResponseWriter, r *http.Request) {
-	data := h.unifiedContext(r.Context(), "", nil, "", "", nil, nil, nil)
+	data := h.unifiedContext(r, "", nil, "", "", nil, nil, nil)
 	h.s.RenderPartial(w, r, "import_unified", data, http.StatusOK)
 }
 
@@ -360,7 +343,7 @@ func (h *crudHandlers) handleUnifiedPreview(w http.ResponseWriter, r *http.Reque
 			return
 		}
 		view := unifiedUnrecognizedView(targetFiles[0])
-		data := h.unifiedContext(ctx, "generic_csv", input.AccountID, input.TaxWrapper, input.FilesPayload, view, nil, nil)
+		data := h.unifiedContext(r, "generic_csv", input.AccountID, input.TaxWrapper, input.FilesPayload, view, nil, nil)
 		h.s.RenderPageOrPartial(w, r, "import_unified", "import_unified_preview", data, http.StatusOK)
 		return
 	}
@@ -374,7 +357,7 @@ func (h *crudHandlers) handleUnifiedPreview(w http.ResponseWriter, r *http.Reque
 		var unrecognized *unrecognizedCSVError
 		if errors.As(err, &unrecognized) {
 			view := unifiedUnrecognizedView(unrecognized.File)
-			data := h.unifiedContext(ctx, input.ProfileID, input.AccountID, input.TaxWrapper, input.FilesPayload, view, nil, nil)
+			data := h.unifiedContext(r, input.ProfileID, input.AccountID, input.TaxWrapper, input.FilesPayload, view, nil, nil)
 			h.s.RenderPageOrPartial(w, r, "import_unified", "import_unified_preview", data, http.StatusOK)
 			return
 		}
@@ -409,7 +392,7 @@ func (h *crudHandlers) handleUnifiedPreview(w http.ResponseWriter, r *http.Reque
 		}
 	}
 	view := unifiedPreviewToView(preview, confidence)
-	data := h.unifiedContext(ctx, selectedProfile, input.AccountID, input.TaxWrapper, input.FilesPayload, view, nil, nil)
+	data := h.unifiedContext(r, selectedProfile, input.AccountID, input.TaxWrapper, input.FilesPayload, view, nil, nil)
 	h.s.RenderPageOrPartial(w, r, "import_unified", "import_unified_preview", data, http.StatusOK)
 }
 
@@ -475,6 +458,6 @@ func (h *crudHandlers) handleUnifiedCommit(w http.ResponseWriter, r *http.Reques
 	view := unifiedResultToView(result)
 	view.PriceSyncTriggered, view.PriceSyncSkippedRunning, view.PriceSyncError = h.triggerPostImportPriceSync(ctx, result.CreatedInstruments)
 	banner := h.unifiedCommitBanner(ctx, result, view)
-	data := h.unifiedContext(ctx, input.ProfileID, input.AccountID, input.TaxWrapper, "", nil, view, banner)
+	data := h.unifiedContext(r, input.ProfileID, input.AccountID, input.TaxWrapper, "", nil, view, banner)
 	h.s.RenderPageOrPartial(w, r, "import_unified", "import_unified_preview", data, http.StatusOK)
 }

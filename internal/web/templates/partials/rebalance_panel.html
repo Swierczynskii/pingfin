@@ -62,13 +62,13 @@
                   value="{{.TargetPctInput}}"
                   aria-label="{{.Label}} {{t "dashboard.rebalance_col_target_pct"}}"
                 ><span class="rebalance-pct-unit">%</span>
-                <span class="rebalance-saved-target mono">{{if eq .TargetPctStr "—"}}—{{else}}{{.TargetPctStr}}{{end}}</span>
+                <span class="rebalance-saved-target mono">{{if eq .TargetPctStr "-"}}-{{else}}{{.TargetPctStr}}{{end}}</span>
               </td>
               <td class="num" data-rebalance-drift="{{.CategoryLower}}">{{.DriftStr}}</td>
               <td class="num privacy-mask" data-rebalance-value="{{.CategoryLower}}">{{.CurrentValueStr}}</td>
               <td class="num">
                 <span class="privacy-mask" data-rebalance-suggested="{{.CategoryLower}}">{{.SuggestedStr}}</span>
-                {{if eq .PostPctStr "—"}}{{else}}<span class="text-subtle mono rebalance-post-pct">{{.PostPctStr}}</span>{{end}}
+                {{if eq .PostPctStr "-"}}{{else}}<span class="text-subtle mono rebalance-post-pct">{{.PostPctStr}}</span>{{end}}
               </td>
             </tr>
             {{end}}
@@ -78,7 +78,7 @@
               <td colspan="4">{{t "dashboard.rebalance_total_value"}}</td>
               <td class="num privacy-mask">{{$rb.TotalValueStr}}</td>
               <td class="num">
-                {{if $rb.HasSuggested}}<span class="privacy-mask" data-rebalance-total-suggested>{{$rb.TotalSuggestedStr}}</span>{{else}}—{{end}}
+                {{if $rb.HasSuggested}}<span class="privacy-mask" data-rebalance-total-suggested>{{$rb.TotalSuggestedStr}}</span>{{else}}-{{end}}
               </td>
             </tr>
           </tfoot>

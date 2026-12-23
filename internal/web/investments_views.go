@@ -134,7 +134,7 @@ func invPositionRowViewFrom(p portfolio.PositionRow, ccy string, filterQS string
 	} else if p.PriceSource == portfolio.PriceSourceCost {
 		badge = "badge-warning"
 	}
-	unitPrice := "—"
+	unitPrice := "-"
 	unitPriceSort := ""
 	if p.UnitPrice != nil {
 		unitPrice = invFormatMoney(p.UnitPrice, ccy)

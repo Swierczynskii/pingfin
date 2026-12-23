@@ -54,21 +54,21 @@ func invIsFundAssetClass(assetClass string) bool {
 
 func invFormatNullableRatioE4(value sql.NullInt64) string {
 	if !value.Valid {
-		return "—"
+		return "-"
 	}
 	return money.ScaledIntToDecimal(value.Int64, money.ScaleBps).StringFixed(2)
 }
 
 func invFormatNullableBps(value sql.NullInt64) string {
 	if !value.Valid {
-		return "—"
+		return "-"
 	}
 	return invFormatPctDec(money.ScaledIntToDecimal(value.Int64, money.ScaleMinor), false)
 }
 
 func invFormatNullableMarketCap(value sql.NullInt64, currency sql.NullString, fallback string) string {
 	if !value.Valid {
-		return "—"
+		return "-"
 	}
 	ccy := fallback
 	if currency.Valid && strings.TrimSpace(currency.String) != "" {
@@ -79,14 +79,14 @@ func invFormatNullableMarketCap(value sql.NullInt64, currency sql.NullString, fa
 
 func invFormatNullablePriceMicros(value sql.NullInt64, currency string) string {
 	if !value.Valid {
-		return "—"
+		return "-"
 	}
 	return invFormatMoneyDec(money.ScaledIntToDecimal(value.Int64, money.ScaleMicros), currency)
 }
 
 func invFormatNullableText(value sql.NullString) string {
 	if !value.Valid || strings.TrimSpace(value.String) == "" {
-		return "—"
+		return "-"
 	}
 	return strings.TrimSpace(value.String)
 }

@@ -369,7 +369,7 @@ func xtbClassifyOperation(rawType string, amountDec decimal.Decimal, comment, ra
 		}
 	}
 
-	warn := fmt.Sprintf("Row %d: unrecognized XTB operation type '%s' — skipped.", rowNumber, rawType)
+	warn := fmt.Sprintf("Row %d: unrecognized XTB operation type '%s' - skipped.", rowNumber, rawType)
 	return xtbClassification{
 		txType: nil, quantity: zeroQty, price: zeroPrice,
 		grossAmount: zeroMoney, fee: zeroMoney, tax: zeroMoney,

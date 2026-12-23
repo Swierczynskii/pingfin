@@ -1,6 +1,6 @@
 {
   "id": "mbank_trades",
-  "name": "mBank (eMakler / mInwestor) — Transakcje",
+  "name": "mBank (eMakler / mInwestor) - Transakcje",
   "source_slug": "MBANK",
   "broker_name": "BM mBanku",
   "default_account_name": "mBank eMakler",
@@ -18,10 +18,10 @@
     "exchange": ["Giełda"],
     "quantity": ["Liczba"],
     "unit_price": ["Kurs"],
-    "price_currency": ["Waluta#0"],
+    "price_currency": ["Waluta#0", "Waluta"],
     "fee": ["Prowizja"],
-    "fee_currency": ["Waluta#1"],
-    "currency": ["Waluta#2"],
+    "fee_currency": ["Waluta#1", "Waluta"],
+    "currency": ["Waluta#2", "Waluta"],
     "gross_amount": ["Wartość"]
   },
   "date_layouts": ["02.01.2006 15:04:05", "02.01.2006 15:04", "02.01.2006", "2006-01-02 15:04:05", "2006-01-02"],

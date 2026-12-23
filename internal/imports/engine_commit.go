@@ -32,6 +32,9 @@ func canonicalPayload(row *CanonicalRow) string {
 		canonicalFxRate(row.FxRate),
 		strings.TrimSpace(row.Notes),
 	}
+	if extID := strings.TrimSpace(row.ExternalID); extID != "" {
+		parts = append(parts, extID)
+	}
 	return strings.Join(parts, "|")
 }
 
@@ -76,6 +79,52 @@ func sortedUnique(values map[string]bool) []string {
 	return out
 }
 
+func unresolvedAccountIdentityKey(row *CanonicalRow, pending map[string]string) string {
+	broker := strings.TrimSpace(row.BrokerName)
+	name := strings.TrimSpace(row.AccountName)
+	if name == "" {
+		name = firstNonEmpty(broker, "Imported Account")
+	}
+	if broker == "" {
+		broker = "Imported"
+	}
+	lowerBroker := strings.ToLower(broker)
+	keys := []string{"name:" + lowerBroker + ":" + strings.ToLower(name)}
+	for _, alias := range row.AccountAliases {
+		if trimmed := strings.TrimSpace(alias); trimmed != "" {
+			keys = append(keys, "name:"+lowerBroker+":"+strings.ToLower(trimmed))
+		}
+	}
+	if marker := strings.TrimSpace(row.AccountMarker); marker != "" {
+		keys = append(keys, "marker:"+lowerBroker+":"+strings.ToLower(marker))
+	}
+	candidate := ""
+	for _, key := range keys {
+		existing, ok := pending[key]
+		if !ok || existing == "" {
+			continue
+		}
+		if candidate == "" {
+			candidate = existing
+			continue
+		}
+		if candidate != existing {
+			for k, v := range pending {
+				if v == existing {
+					pending[k] = candidate
+				}
+			}
+		}
+	}
+	if candidate == "" {
+		candidate = keys[0]
+	}
+	for _, key := range keys {
+		pending[key] = candidate
+	}
+	return candidate
+}
+
 func PreviewCanonicalRows(ctx context.Context, q sqlutil.Executor, profileID, profileName, sourceSlug string, rows []*CanonicalRow, opts PreviewOptions) (*UnifiedPreview, error) {
 	if sourceSlug == "" {
 		sourceSlug = "GENERIC_CSV"
@@ -106,6 +155,7 @@ func PreviewCanonicalRows(ctx context.Context, q sqlutil.Executor, profileID, pr
 
 	resolvedAccounts := map[string]*int64{}
 	dedupStates := map[string]*canonicalDedupState{}
+	pendingAccountKeys := map[string]string{}
 	accountNames := map[string]bool{}
 	instrumentLabels := map[string]instrumentLabelEntry{}
 	preview := &UnifiedPreview{
@@ -122,6 +172,11 @@ func PreviewCanonicalRows(ctx context.Context, q sqlutil.Executor, profileID, pr
 			continue
 		}
 		preview.Total++
+		if row.Status != RowStatusSkipped && strings.TrimSpace(row.Warning) == "" {
+			if isin := strings.TrimSpace(row.ISIN); isin != "" && len(isin) != 12 {
+				row.Warning = fmt.Sprintf("invalid ISIN %q", isin)
+			}
+		}
 		accountKey := canonicalAccountKey(row, opts)
 		accID, ok := resolvedAccounts[accountKey]
 		if !ok {
@@ -135,6 +190,8 @@ func PreviewCanonicalRows(ctx context.Context, q sqlutil.Executor, profileID, pr
 		dedupKey := accountKey
 		if accID != nil {
 			dedupKey = fmt.Sprintf("id:%d", *accID)
+		} else {
+			dedupKey = unresolvedAccountIdentityKey(row, pendingAccountKeys)
 		}
 		state, ok := dedupStates[dedupKey]
 		if !ok {

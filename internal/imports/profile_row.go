@@ -44,21 +44,31 @@ func parseProfileRow(profile BrokerProfile, filename string, rowNumber int, row 
 	}
 	canonical.ISIN = profileCell(row, cols.isin)
 	canonical.ExchangeMIC = resolveProfileExchange(profileCell(row, cols.exchange), profile)
-	if ac := strings.ToUpper(profileCell(row, cols.assetClass)); ac != "" {
+	if acRaw := profileCell(row, cols.assetClass); acRaw != "" {
+		ac := strings.ToUpper(acRaw)
 		switch ac {
 		case "EQUITY", "ETF", "BOND_ETF", "REIT", "COMMODITY", "OTHER":
 			canonical.AssetClass = ac
+		default:
+			addWarn("invalid asset class %q", acRaw)
 		}
 	}
 	canonical.AccountName = firstNonEmpty(profileCell(row, cols.account), profile.DefaultAccountName, profile.Name)
-	tw := strings.ToUpper(profileCell(row, cols.taxWrapper))
-	switch tw {
-	case "STANDARD", "IKE", "IKZE", "OKI":
-		canonical.TaxWrapper = tw
+	twRaw := profileCell(row, cols.taxWrapper)
+	if twRaw != "" {
+		tw := strings.ToUpper(twRaw)
+		switch tw {
+		case "STANDARD", "IKE", "IKZE", "OKI":
+			canonical.TaxWrapper = tw
+		default:
+			addWarn("invalid tax wrapper %q", twRaw)
+		}
 	}
 	accCcyRaw := firstNonEmpty(profileCell(row, cols.accountCurrency), profile.DefaultCurrency)
 	if ccy, ok := normalizeCurrency(accCcyRaw); ok {
 		canonical.AccountCurrency = ccy
+	} else if accCcyRaw != "" {
+		addWarn("invalid account currency %q", accCcyRaw)
 	}
 	canonical.Notes = profileCell(row, cols.notes)
 	canonical.ExternalID = profileCell(row, cols.externalID)
@@ -98,52 +108,48 @@ func parseProfileRow(profile BrokerProfile, filename string, rowNumber int, row 
 
 	rawCurrency := firstNonEmpty(profileCell(row, cols.currency), profile.DefaultCurrency, "PLN")
 	outputCurrency := rawCurrency
-	primaryTransform, hasPrimaryTransform := lookupCurrencyTransform(profile.CurrencyTransforms, rawCurrency)
-	if hasPrimaryTransform {
-		outputCurrency = primaryTransform.To
-		if divisor, err := decimal.NewFromString(strings.TrimSpace(primaryTransform.Divisor)); err == nil && divisor.GreaterThanOrEqual(decimal.NewFromInt(1)) {
-			price = applyDivided(price, divisor)
-			grossRaw = applyDivided(grossRaw, divisor)
-			feeRaw = applyDivided(feeRaw, divisor)
-			taxRaw = applyDivided(taxRaw, divisor)
-			netRaw = applyDivided(netRaw, divisor)
-		} else {
-			addWarn("invalid currency transform divisor for %s", rawCurrency)
-		}
-	} else {
-		rawCcyNorm, rawCcyOK := normalizeCurrency(rawCurrency)
-		applySubTransform := func(ccyRaw, label string) (*decimal.Decimal, bool) {
-			tr, ok := lookupCurrencyTransform(profile.CurrencyTransforms, ccyRaw)
-			if !ok {
-				return nil, false
-			}
-			divisor, err := decimal.NewFromString(strings.TrimSpace(tr.Divisor))
-			if err != nil || divisor.LessThan(decimal.NewFromInt(1)) {
-				addWarn("invalid currency transform divisor for %s", ccyRaw)
-				return nil, false
-			}
-			toNorm, toOK := normalizeCurrency(tr.To)
-			if !toOK || !rawCcyOK || toNorm != rawCcyNorm {
-				addWarn("%s currency %s converts to %s but row currency is %s", label, ccyRaw, tr.To, rawCurrency)
-				return nil, false
-			}
-			return &divisor, true
-		}
-		priceCcyRaw := firstNonEmpty(profileCell(row, cols.priceCurrency), rawCurrency)
-		if divisor, ok := applySubTransform(priceCcyRaw, "price"); ok {
-			price = applyDivided(price, *divisor)
-		}
-		feeCcyRaw := firstNonEmpty(profileCell(row, cols.feeCurrency), rawCurrency)
-		if divisor, ok := applySubTransform(feeCcyRaw, "fee"); ok {
-			feeRaw = applyDivided(feeRaw, *divisor)
-			taxRaw = applyDivided(taxRaw, *divisor)
-		}
+	rowTransform, hasRowTransform := lookupCurrencyTransform(profile.CurrencyTransforms, rawCurrency)
+	if hasRowTransform {
+		outputCurrency = rowTransform.To
 	}
-	if normalized, ok := normalizeCurrency(outputCurrency); ok {
-		canonical.Currency = normalized
+	outputNorm, outputOK := normalizeCurrency(outputCurrency)
+	if outputOK {
+		canonical.Currency = outputNorm
 	} else {
 		addWarn("invalid currency %q", rawCurrency)
 		canonical.Currency = "PLN"
+	}
+	transformDivisor := func(tr CurrencyTransform, label string) *decimal.Decimal {
+		divisor, err := decimal.NewFromString(strings.TrimSpace(tr.Divisor))
+		if err != nil || divisor.LessThan(decimal.NewFromInt(1)) {
+			addWarn("invalid currency transform divisor for %s", label)
+			return nil
+		}
+		toNorm, toOK := normalizeCurrency(tr.To)
+		if !toOK || !outputOK || toNorm != outputNorm {
+			addWarn("%s currency converts to %s but row currency is %s", label, tr.To, rawCurrency)
+			return nil
+		}
+		return &divisor
+	}
+	if hasRowTransform {
+		if divisor := transformDivisor(rowTransform, "row"); divisor != nil {
+			grossRaw = applyDivided(grossRaw, *divisor)
+			taxRaw = applyDivided(taxRaw, *divisor)
+			netRaw = applyDivided(netRaw, *divisor)
+		}
+	}
+	priceCcyRaw := firstNonEmpty(profileCell(row, cols.priceCurrency), rawCurrency)
+	if tr, ok := lookupCurrencyTransform(profile.CurrencyTransforms, priceCcyRaw); ok {
+		if divisor := transformDivisor(tr, "price"); divisor != nil {
+			price = applyDivided(price, *divisor)
+		}
+	}
+	feeCcyRaw := firstNonEmpty(profileCell(row, cols.feeCurrency), rawCurrency)
+	if tr, ok := lookupCurrencyTransform(profile.CurrencyTransforms, feeCcyRaw); ok {
+		if divisor := transformDivisor(tr, "fee"); divisor != nil {
+			feeRaw = applyDivided(feeRaw, *divisor)
+		}
 	}
 
 	if qtyOK {
@@ -156,8 +162,10 @@ func parseProfileRow(profile BrokerProfile, filename string, rowNumber int, row 
 	fee := feeRaw.Abs()
 	tax := taxRaw.Abs()
 	tx := canonical.TxType
+	signedGross := grossRaw
 	if gross.IsZero() && !canonical.Quantity.IsZero() && !canonical.UnitPrice.IsZero() {
 		gross = canonical.Quantity.Mul(canonical.UnitPrice).Abs()
+		signedGross = gross
 	}
 	if tx == "FEE" && fee.IsZero() {
 		fee = firstNonZeroAbs(netRaw, gross, tax)
@@ -194,14 +202,14 @@ func parseProfileRow(profile BrokerProfile, filename string, rowNumber int, row 
 		case "DEPOSIT", "INTEREST", "FX_IN":
 			net = gross.Sub(fee).Sub(tax)
 		default:
-			base := gross.Add(fee).Add(tax)
+			signedBase := signedGross.Add(feeRaw).Add(taxRaw)
 			switch sign {
 			case 1:
-				net = base.Abs()
+				net = signedBase.Abs()
 			case -1:
-				net = base.Abs().Neg()
+				net = signedBase.Abs().Neg()
 			default:
-				net = base
+				net = signedBase
 			}
 		}
 	}

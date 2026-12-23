@@ -212,11 +212,17 @@ func lookupCurrencyTransform(transforms map[string]CurrencyTransform, raw string
 		return CurrencyTransform{}, false
 	}
 	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return CurrencyTransform{}, false
+	}
 	if tr, ok := transforms[trimmed]; ok {
 		return tr, true
 	}
 	for key, tr := range transforms {
-		if strings.TrimSpace(key) == trimmed {
+		if key != strings.ToUpper(key) {
+			continue
+		}
+		if strings.EqualFold(strings.TrimSpace(key), trimmed) {
 			return tr, true
 		}
 	}

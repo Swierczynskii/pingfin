@@ -202,7 +202,7 @@
           href="{{ .Href }}"
           class="treemap-tile {{ .SizeClass }}"
           style="{{ .Style }}"
-          title="{{ .Label }} ({{ .TitleDetail }}) — {{ .ValueStr }} ({{ .WeightStr }})"
+          title="{{ .Label }} ({{ .TitleDetail }}) - {{ .ValueStr }} ({{ .WeightStr }})"
           aria-label="{{ .Label }}, {{ .TitleDetail }}, {{ .ValueStr }}, {{ .WeightStr }}"
         >
           <div class="treemap-tile-top">
@@ -250,7 +250,7 @@
                   class="donut-slice-path"
                   style="{{ .Style }}"
                 >
-                  <title>{{ .Label }} ({{ .TitleDetail }}) — {{ .ValueStr }} ({{ .WeightStr }})</title>
+                  <title>{{ .Label }} ({{ .TitleDetail }}) - {{ .ValueStr }} ({{ .WeightStr }})</title>
                 </path>
               </a>
               {{ end }}
@@ -278,7 +278,7 @@
             data-slice-label="{{ .Label }}"
             data-slice-weight="{{ .WeightStr }}"
             data-slice-value="{{ .ValueStr }}"
-            title="{{ .Label }} ({{ t .CategoryKey }}) — {{ .ValueStr }} ({{ .WeightStr }})"
+            title="{{ .Label }} ({{ t .CategoryKey }}) - {{ .ValueStr }} ({{ .WeightStr }})"
           >
             <span class="donut-legend-main">
               <span class="swatch" style="{{ .Style }}" aria-hidden="true"></span>
@@ -514,7 +514,7 @@
         >
         {{ end }}
           <path d="{{ .PathD }}" class="donut-slice-path" style="{{ .SliceStyle }}">
-            <title>{{ .Label }} — {{ .ValueStr }} ({{ .WeightStr }})</title>
+            <title>{{ .Label }} - {{ .ValueStr }} ({{ .WeightStr }})</title>
           </path>
         {{ if .Href }}</a>{{ else }}</g>{{ end }}
         {{ end }}
@@ -542,7 +542,7 @@
       data-slice-label="{{ .Label }}"
       data-slice-weight="{{ .WeightStr }}"
       data-slice-value="{{ .ValueStr }}"
-      title="{{ .Label }} — {{ .ValueStr }} ({{ .WeightStr }})"
+      title="{{ .Label }} - {{ .ValueStr }} ({{ .WeightStr }})"
     >
     {{ else }}
     <span
@@ -551,7 +551,7 @@
       data-slice-label="{{ .Label }}"
       data-slice-weight="{{ .WeightStr }}"
       data-slice-value="{{ .ValueStr }}"
-      title="{{ .Label }} — {{ .ValueStr }} ({{ .WeightStr }})"
+      title="{{ .Label }} - {{ .ValueStr }} ({{ .WeightStr }})"
     >
     {{ end }}
       <span class="donut-legend-main">

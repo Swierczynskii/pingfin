@@ -1,6 +1,6 @@
 {
   "id": "mbank_cash",
-  "name": "mBank (eMakler / mInwestor) — Historia finansowa",
+  "name": "mBank (eMakler / mInwestor) - Historia finansowa",
   "source_slug": "MBANK",
   "broker_name": "BM mBanku",
   "default_account_name": "mBank eMakler",

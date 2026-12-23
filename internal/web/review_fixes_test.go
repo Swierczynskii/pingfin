@@ -121,6 +121,25 @@ func TestReviewPresetHTMXPartialAndDeleteForm(t *testing.T) {
 	if !strings.Contains(deleted.Body.String(), "Import preset deleted") {
 		t.Errorf("preset delete partial missing banner: %.400s", deleted.Body.String())
 	}
+	bad := env.postForm("/import/profiles", url.Values{"date_col": {"Date"}, "preset_name": {"Bad Preset"}})
+	if bad.Code == 200 {
+		t.Fatalf("invalid preset save should fail, body %.300s", bad.Body.String())
+	}
+	if !strings.Contains(bad.Body.String(), `id="unified-preset-region"`) || strings.Contains(bad.Body.String(), `id="unified-preview-region"`) {
+		t.Errorf("preset error should render preset partial: %.500s", bad.Body.String())
+	}
+	fullBody := url.Values{"date_col": {"Date"}, "preset_name": {"Bad Preset"}}.Encode()
+	full := doRequest(env.handler, http.MethodPost, "/import/profiles", map[string]string{
+		"Content-Type":   "application/x-www-form-urlencoded",
+		"Origin":         "http://127.0.0.1:3000",
+		"Sec-Fetch-Site": "same-origin",
+	}, strings.NewReader(fullBody))
+	if full.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("full-page preset error status = %d body %.300s", full.Code, full.Body.String())
+	}
+	if got := strings.Count(full.Body.String(), "Could not save import preset"); got != 1 {
+		t.Errorf("full-page error banner title count = %d, want 1", got)
+	}
 	if strings.Contains(deleted.Body.String(), "<!DOCTYPE html>") || strings.Contains(deleted.Body.String(), "HTML Preset") {
 		t.Errorf("delete should refresh partial list without preset: %.500s", deleted.Body.String())
 	}

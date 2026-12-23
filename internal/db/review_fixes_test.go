@@ -96,10 +96,29 @@ func TestReviewCustomProfilesJSONValidation(t *testing.T) {
 		`[null]`,
 		`["x"]`,
 		`[{"id":"x","name":"n","source_slug":"S","broker_name":"b","format":"csv","detect":{},"columns":{},"date_layouts":[]}]`,
+		`[{"id":"dup","name":"n","source_slug":"S","broker_name":"b","format":"csv","default_tx_type":"DEPOSIT","detect":{"required_headers":["Date"]},"columns":{"trade_date":["Date"]},"date_layouts":["2006-01-02"]},{"id":"dup","name":"n2","source_slug":"S","broker_name":"b","format":"csv","default_tx_type":"DEPOSIT","detect":{"required_headers":["Date"]},"columns":{"trade_date":["Date"]},"date_layouts":["2006-01-02"]}]`,
+		`[{"id":"Bad-ID","name":"n","source_slug":"S","broker_name":"b","format":"csv","default_tx_type":"DEPOSIT","detect":{"required_headers":["Date"]},"columns":{"trade_date":["Date"]},"date_layouts":["2006-01-02"]}]`,
 	}
 	for _, payload := range bad {
 		if err := SaveCustomImportProfilesJSON(ctx, mgr, []byte(payload)); err == nil {
 			t.Errorf("invalid payload accepted: %s", payload)
 		}
+	}
+}
+
+func TestReviewWriteDSNUsesImmediateTransactions(t *testing.T) {
+	dsn, err := BuildDSN("/tmp/review-write.db", false, DefaultBusyTimeoutMS)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(dsn, "_txlock=immediate") {
+		t.Errorf("write DSN missing immediate tx lock: %s", dsn)
+	}
+	readDSN, err := BuildDSN("/tmp/review-read.db", true, DefaultBusyTimeoutMS)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(readDSN, "_txlock=immediate") {
+		t.Errorf("read-only DSN should not set immediate tx lock: %s", readDSN)
 	}
 }

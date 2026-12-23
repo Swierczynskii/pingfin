@@ -992,3 +992,256 @@ func TestReviewMICInferenceAndISINTickerFallback(t *testing.T) {
 		t.Errorf("created instrument tickers = %v, want ISIN fallback", result.CreatedInstrumentTickers)
 	}
 }
+
+func TestReviewAccountBrokerConflictDoesNotMerge(t *testing.T) {
+	mgr := engineOpenSeededDB(t)
+	ctx := context.Background()
+	res, err := mgr.DB().ExecContext(ctx, `
+		INSERT INTO accounts (name, broker, account_type, tax_wrapper, currency, notes)
+		VALUES ('Broker Shared', 'Broker A', 'BROKERAGE', 'STANDARD', 'PLN', '')`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	existingID, _ := res.LastInsertId()
+	row := &CanonicalRow{
+		RowNumber: 2, TradeDate: "2026-01-05", TxType: "DEPOSIT", AccountName: "Broker Shared",
+		BrokerName: "Broker B", TaxWrapper: "STANDARD", AccountCurrency: "PLN",
+		GrossAmount: engineDec(t, "100"), NetAmount: engineDec(t, "100"), Currency: "PLN", SourceSlug: "GENERIC_CSV",
+	}
+	if _, err := PreviewCanonicalRows(ctx, mgr.DB(), "generic", "Generic", "GENERIC_CSV", []*CanonicalRow{row}, PreviewOptions{}); err == nil {
+		t.Fatal("cross-broker account name conflict should fail preview")
+	}
+	if _, err := CommitCanonicalRows(ctx, mgr, "generic", "Generic", "GENERIC_CSV", []*CanonicalRow{row}, CommitOptions{}); err == nil {
+		t.Fatal("cross-broker account name conflict should fail commit")
+	}
+	var txCount int
+	if err := mgr.DB().QueryRowContext(ctx, "SELECT COUNT(*) FROM transactions WHERE account_id = ?", existingID).Scan(&txCount); err != nil {
+		t.Fatal(err)
+	}
+	if txCount != 0 {
+		t.Errorf("existing account received %d transactions, want 0", txCount)
+	}
+}
+
+func TestReviewUnresolvedAccountDedupMergesHints(t *testing.T) {
+	mgr := engineOpenSeededDB(t)
+	ctx := context.Background()
+	mk := func(rowNumber int, marker, notes string) *CanonicalRow {
+		return &CanonicalRow{
+			RowNumber: rowNumber, TradeDate: "2026-01-05", TxType: "DEPOSIT", AccountName: "Pending Shared",
+			BrokerName: "Broker", AccountMarker: marker, TaxWrapper: "STANDARD", AccountCurrency: "PLN",
+			GrossAmount: engineDec(t, "100"), NetAmount: engineDec(t, "100"), Currency: "PLN",
+			SourceSlug: "GENERIC_CSV", ExternalID: "same-unresolved-ext", Notes: notes,
+		}
+	}
+	rows := []*CanonicalRow{mk(2, "marker_one", "first"), mk(3, "marker_two", "second")}
+	preview, err := PreviewCanonicalRows(ctx, mgr.DB(), "generic", "Generic", "GENERIC_CSV", rows, PreviewOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if preview.New != 1 || preview.Duplicates != 1 {
+		t.Fatalf("unresolved preview new=%d dup=%d, want 1/1", preview.New, preview.Duplicates)
+	}
+	result, err := CommitCanonicalRows(ctx, mgr, "generic", "Generic", "GENERIC_CSV", rows, CommitOptions{})
+	if err != nil {
+		t.Fatalf("commit: %v", err)
+	}
+	if result.Inserted != 1 || result.SkippedDuplicates != 1 {
+		t.Fatalf("unresolved commit = %+v, want inserted=1 dup=1", result)
+	}
+}
+
+func TestReviewInvalidISINWarnsInsteadOfRollback(t *testing.T) {
+	mgr := engineOpenSeededDB(t)
+	ctx := context.Background()
+	deposit := &CanonicalRow{
+		RowNumber: 2, TradeDate: "2026-01-05", TxType: "DEPOSIT", AccountName: "ISIN Account",
+		BrokerName: "Broker", TaxWrapper: "STANDARD", AccountCurrency: "PLN",
+		GrossAmount: engineDec(t, "100"), NetAmount: engineDec(t, "100"), Currency: "PLN",
+		SourceSlug: "GENERIC_CSV", ExternalID: "isin-valid-row",
+	}
+	buy := &CanonicalRow{
+		RowNumber: 3, TradeDate: "2026-01-06", TxType: "BUY", AccountName: "ISIN Account",
+		BrokerName: "Broker", TaxWrapper: "STANDARD", AccountCurrency: "PLN",
+		ISIN: "BADISIN", Ticker: "ABC", Quantity: engineDec(t, "1"), UnitPrice: engineDec(t, "10"),
+		GrossAmount: engineDec(t, "10"), NetAmount: engineDec(t, "-10"), Currency: "PLN",
+		SourceSlug: "GENERIC_CSV", ExternalID: "isin-invalid-row",
+	}
+	preview, err := PreviewCanonicalRows(ctx, mgr.DB(), "generic", "Generic", "GENERIC_CSV", []*CanonicalRow{deposit, buy}, PreviewOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if buy.Status != RowStatusWarning || !strings.Contains(buy.Warning, "invalid ISIN") || preview.New != 1 || preview.Warnings != 1 {
+		t.Fatalf("invalid ISIN preview: status=%q warning=%q new=%d warnings=%d", buy.Status, buy.Warning, preview.New, preview.Warnings)
+	}
+	result, err := CommitCanonicalRows(ctx, mgr, "generic", "Generic", "GENERIC_CSV", []*CanonicalRow{deposit, buy}, CommitOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Inserted != 1 || result.SkippedWarnings != 1 {
+		t.Errorf("invalid ISIN commit = %+v, want inserted=1 skippedWarnings=1", result)
+	}
+}
+
+func TestReviewUnicodeAccountNameMatching(t *testing.T) {
+	mgr := engineOpenSeededDB(t)
+	ctx := context.Background()
+	res, err := mgr.DB().ExecContext(ctx, `
+		INSERT INTO accounts (name, broker, account_type, tax_wrapper, currency, notes)
+		VALUES ('Łukasz', 'Broker', 'BROKERAGE', 'STANDARD', 'PLN', '')`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	existingID, _ := res.LastInsertId()
+	row := &CanonicalRow{
+		RowNumber: 2, TradeDate: "2026-01-05", TxType: "DEPOSIT", AccountName: "łukasz",
+		BrokerName: "Broker", TaxWrapper: "STANDARD", AccountCurrency: "PLN",
+		GrossAmount: engineDec(t, "100"), NetAmount: engineDec(t, "100"), Currency: "PLN",
+		SourceSlug: "GENERIC_CSV", ExternalID: "unicode-acct",
+	}
+	preview, err := PreviewCanonicalRows(ctx, mgr.DB(), "generic", "Generic", "GENERIC_CSV", []*CanonicalRow{row}, PreviewOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(preview.AccountsToCreate) != 0 {
+		t.Fatalf("unicode account should match existing, to create=%v", preview.AccountsToCreate)
+	}
+	result, err := CommitCanonicalRows(ctx, mgr, "generic", "Generic", "GENERIC_CSV", []*CanonicalRow{row}, CommitOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.CreatedAccounts != 0 || result.Inserted != 1 {
+		t.Fatalf("unicode account commit = %+v", result)
+	}
+	var txCount int
+	if err := mgr.DB().QueryRowContext(ctx, "SELECT COUNT(*) FROM transactions WHERE account_id = ?", existingID).Scan(&txCount); err != nil {
+		t.Fatal(err)
+	}
+	if txCount != 1 {
+		t.Errorf("unicode account transactions = %d, want 1", txCount)
+	}
+}
+
+func TestReviewCanonicalHashDistinguishesExternalIDs(t *testing.T) {
+	mk := func(extID, notes string) *CanonicalRow {
+		return &CanonicalRow{
+			RowNumber: 2, SourceFile: "a.csv", FileOrdinal: 1, TradeDate: "2026-01-05", TxType: "DEPOSIT",
+			AccountName: "Acct", BrokerName: "Broker", TaxWrapper: "STANDARD", AccountCurrency: "PLN",
+			GrossAmount: engineDec(t, "100"), NetAmount: engineDec(t, "100"), Currency: "PLN",
+			SourceSlug: "GENERIC_CSV", ExternalID: extID, Notes: notes,
+		}
+	}
+	mgr := engineOpenSeededDB(t)
+	a := mk("ext-one", "one")
+	b := mk("ext-two", "two")
+	preview, err := PreviewCanonicalRows(context.Background(), mgr.DB(), "generic", "Generic", "GENERIC_CSV", []*CanonicalRow{a, b}, PreviewOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if preview.New != 2 || a.ImportHash == "" || a.ImportHash == b.ImportHash {
+		t.Errorf("distinct external IDs hashed identically: new=%d hashes=%q/%q", preview.New, a.ImportHash, b.ImportHash)
+	}
+}
+
+func TestReviewProfileCurrencyTransformsPerAmountAndSigns(t *testing.T) {
+	profile := syntheticProfile(t)
+	profile.ActionMap["adjust"] = "ADJUSTMENT"
+	imp, err := NewDeclarativeImporter(profile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	csv := "Data;WALOR;Giełda;Typ;Liczba;Kurs;Waluta;Prowizja;Waluta;Podatek;Waluta;Wartość;Nazwa Instrumentu;Opis\n" +
+		"02.01.2026;CDR;;kupno;10;12,00;GBP;5,00;GBP;0,00;GBX;120,00;CD Projekt;mixed\n" +
+		"02.01.2026;CDR;;kupno;10;12,00;gbx;5,00;gbx;0,00;gbx;120,00;CD Projekt;lower\n" +
+		"02.01.2026;CDR;;adjust;0;0;PLN;0;PLN;0;PLN;-25,00;CD Projekt;neg\n" +
+		"02.01.2026;CDR;;adjust;0;0;PLN;0;PLN;0;PLN;25,00;CD Projekt;pos\n"
+	rows, _, err := imp.Parse(extractSyntheticFile(t, csv))
+	if err != nil || len(rows) != 4 {
+		t.Fatalf("rows=%d err=%v", len(rows), err)
+	}
+	mixed := rows[0]
+	if mixed.Currency != "GBP" || mixed.UnitPrice.String() != "12" || mixed.GrossAmount.String() != "1.2" ||
+		mixed.Fee.String() != "5" || mixed.NetAmount.String() != "-6.2" || mixed.Warning != "" {
+		t.Errorf("mixed currency row = %+v", mixed)
+	}
+	lower := rows[1]
+	if lower.Currency != "GBP" || lower.UnitPrice.String() != "0.12" || lower.GrossAmount.String() != "1.2" ||
+		lower.Fee.String() != "0.05" || lower.NetAmount.String() != "-1.25" || lower.Warning != "" {
+		t.Errorf("lowercase transform row = %+v", lower)
+	}
+	if rows[2].NetAmount.String() != "-25" || rows[3].NetAmount.String() != "25" {
+		t.Errorf("adjustment signs = %s/%s, want -25/25", rows[2].NetAmount.String(), rows[3].NetAmount.String())
+	}
+}
+
+func TestReviewProfileInvalidOptionalFieldsWarn(t *testing.T) {
+	profile := syntheticProfile(t)
+	profile.Columns.AssetClass = []string{"Klasa"}
+	profile.Columns.TaxWrapper = []string{"Wrapper"}
+	profile.Columns.AccountCurrency = []string{"AccCcy"}
+	imp, err := NewDeclarativeImporter(profile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	csv := "Data;WALOR;Typ;Liczba;Kurs;Waluta;Wartość;Klasa;Wrapper;AccCcy\n" +
+		"02.01.2026;CDR;kupno;1;10,00;PLN;10,00;BADCLASS;BADWRAP;BADCCY\n"
+	rows, _, err := imp.Parse(extractSyntheticFile(t, csv))
+	if err != nil || len(rows) != 1 {
+		t.Fatalf("rows=%d err=%v", len(rows), err)
+	}
+	row := rows[0]
+	if row.Status != RowStatusWarning {
+		t.Fatalf("status = %q warning=%q, want warning", row.Status, row.Warning)
+	}
+	for _, want := range []string{"invalid asset class", "invalid tax wrapper", "invalid account currency"} {
+		if !strings.Contains(row.Warning, want) {
+			t.Errorf("warning %q missing %q", row.Warning, want)
+		}
+	}
+}
+
+func TestReviewMBankTradeCurrencyFallbackSelectors(t *testing.T) {
+	defs, err := LoadEmbeddedProfiles()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var profile BrokerProfile
+	for _, def := range defs {
+		if def.ID == "mbank_trades" {
+			profile = def
+		}
+	}
+	if profile.ID == "" {
+		t.Fatal("mbank_trades profile missing")
+	}
+	header := []string{"Czas transakcji", "Papier", "Giełda", "K/S", "Liczba", "Kurs", "Prowizja", "Wartość", "Waluta"}
+	cols := resolveProfileColumns(buildHeaderIndex(header), profile.Columns)
+	if cols.currency < 0 || cols.priceCurrency < 0 || cols.feeCurrency < 0 {
+		t.Fatalf("fallback currency columns = %d/%d/%d", cols.priceCurrency, cols.feeCurrency, cols.currency)
+	}
+	header3 := append(append([]string(nil), header[:8]...), "Waluta", "Waluta")
+	header3 = append(header3, "Waluta")
+	cols3 := resolveProfileColumns(buildHeaderIndex(header3), profile.Columns)
+	if cols3.priceCurrency != 8 || cols3.feeCurrency != 9 || cols3.currency != 10 {
+		t.Errorf("three-currency columns = %d/%d/%d, want 8/9/10", cols3.priceCurrency, cols3.feeCurrency, cols3.currency)
+	}
+}
+
+func TestReviewSignRulesValidation(t *testing.T) {
+	base := syntheticProfile(t)
+	badTx := base
+	badTx.SignRules = SignRuleSpec{InflowTxTypes: []string{"NOT_A_TYPE"}}
+	if err := ValidateBrokerProfile(badTx); err == nil {
+		t.Error("invalid sign_rules tx type should fail validation")
+	}
+	overlap := base
+	overlap.SignRules = SignRuleSpec{InflowTxTypes: []string{"BUY"}, OutflowTxTypes: []string{"BUY"}}
+	if err := ValidateBrokerProfile(overlap); err == nil {
+		t.Error("overlapping sign_rules should fail validation")
+	}
+	dup := base
+	dup.SignRules = SignRuleSpec{InflowTxTypes: []string{"BUY", "buy"}}
+	if err := ValidateBrokerProfile(dup); err == nil {
+		t.Error("duplicate sign_rules should fail validation")
+	}
+}

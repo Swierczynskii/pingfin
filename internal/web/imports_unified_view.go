@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"net/http"
 	"sort"
 	"strconv"
 	"strings"
@@ -178,7 +179,41 @@ func unifiedAccountIDString(accountID *int64) string {
 	return strconv.FormatInt(*accountID, 10)
 }
 
-func (h *crudHandlers) unifiedContext(ctx context.Context, selectedProfile string, accountID *int64, taxWrapper, filesPayload string, preview *unifiedPreviewView, result *unifiedResultView, banner *Banner) map[string]any {
+func applyUnifiedBanner(data map[string]any, banner *Banner, r *http.Request) {
+	if banner == nil {
+		return
+	}
+	data["Banner"] = *banner
+	if IsHtmxRequest(r) {
+		data["banner"] = *banner
+		return
+	}
+	delete(data, "banner")
+}
+
+func (h *crudHandlers) unifiedErrorBanner(r *http.Request, status int, titleKey string, err error) (*Banner, int) {
+	lang := LangFromContext(r.Context())
+	tr := h.s.Translator().TranslateForLang(lang)
+	message := err.Error()
+	if status >= http.StatusInternalServerError || looksLikeInternalError(message) {
+		message = tr("import.unified_internal_error")
+		if status >= http.StatusInternalServerError {
+			status = http.StatusInternalServerError
+		} else {
+			status = http.StatusUnprocessableEntity
+		}
+	}
+	if status == http.StatusBadRequest {
+		status = http.StatusUnprocessableEntity
+	}
+	if IsHtmxRequest(r) && status >= http.StatusInternalServerError {
+		status = http.StatusUnprocessableEntity
+	}
+	return &Banner{Level: "error", Title: tr(titleKey), Message: message, Dismissible: true}, status
+}
+
+func (h *crudHandlers) unifiedContext(r *http.Request, selectedProfile string, accountID *int64, taxWrapper, filesPayload string, preview *unifiedPreviewView, result *unifiedResultView, banner *Banner) map[string]any {
+	ctx := r.Context()
 	var accounts []db.Account
 	if h.mgr != nil {
 		if loaded, err := db.ListAccounts(ctx, h.mgr.ReadQueries(), false); err == nil {
@@ -202,7 +237,7 @@ func (h *crudHandlers) unifiedContext(ctx context.Context, selectedProfile strin
 		}
 	}
 	data := map[string]any{
-		"Title":               "PingFin — Import",
+		"Title":               "PingFin - Import",
 		"ActiveNav":           "transactions",
 		"active_section":      "import",
 		"use_htmx_tabs":       false,
@@ -229,7 +264,7 @@ func (h *crudHandlers) unifiedContext(ctx context.Context, selectedProfile strin
 	if preview != nil && len(preview.SampleHeaders) > 0 {
 		data["generic_columns"] = genericColumnOptions(preview.SampleHeaders)
 	}
-	setBanner(data, banner, "banner")
+	applyUnifiedBanner(data, banner, r)
 	return data
 }
 
