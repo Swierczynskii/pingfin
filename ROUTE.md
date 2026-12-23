@@ -4,7 +4,7 @@ Quick-reference map of packages, entrypoints, routes, storage, analytics, shared
 
 ## Entrypoints & CLI
 
-- `cmd/pingfin/main.go` — single binary entrypoint (`var version` is the SemVer source of truth):
+- `cmd/pingfin/main.go` — single binary entrypoint (`var version` is the SemVer and prerelease source of truth):
   - `pingfin -V|--version` — print version
   - `pingfin web [--host --port --db --live-quotes --quotes-interval --market-hours-only]` — opens SQLite via `db.OpenInitialized`, wires `web.Server` routes, starts `etl.StartLiveQuotesLoop`, serves HTTP on `127.0.0.1`
   - `pingfin etl [subcommand]` — delegates to `etl.RunETLArgs` (`all`, `nbp`, `cpi`, `prices`, `yfinance`, `stooq`, `quotes`, `fundamentals`)

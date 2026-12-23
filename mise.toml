@@ -156,5 +156,5 @@ description = "Benchmark harness: cold start, p50/p95/p99, idle/peak RSS, idle/l
 run = "go run ./tools/bench"
 
 [tasks.bump]
-description = "Bump SemVer in cmd/pingfin/main.go (mise run bump -- patch|minor|major [--dry-run]; --dry-run may precede the part)"
+description = "Bump SemVer in cmd/pingfin/main.go (mise run bump -- patch|minor|major|release [--pre alpha|beta|rc] [--dry-run])"
 run = "bash scripts/bump_version.sh"
