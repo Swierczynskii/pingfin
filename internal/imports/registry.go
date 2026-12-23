@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io/fs"
 	"sort"
+	"sync"
 
 	"pingfin/internal/db"
 	"pingfin/internal/imports/profiles"
@@ -59,17 +60,6 @@ func (r *Registry) ImporterByID(id string) Importer {
 	return r.byID[id]
 }
 
-func (r *Registry) WithExtraImporters(extra []Importer) *Registry {
-	next := NewRegistry()
-	for _, imp := range r.importers {
-		next.Register(imp)
-	}
-	for _, imp := range extra {
-		next.Register(imp)
-	}
-	return next
-}
-
 func (r *Registry) WithExtraImportersChecked(extra []Importer) (*Registry, error) {
 	next := NewRegistry()
 	for _, imp := range r.importers {
@@ -88,19 +78,7 @@ func (r *Registry) WithExtraImportersChecked(extra []Importer) (*Registry, error
 }
 
 func IsBuiltinProfileID(id string) bool {
-	if id == "bossa_csv" || id == "xtb_xlsx" {
-		return true
-	}
-	defs, err := LoadEmbeddedProfiles()
-	if err != nil {
-		return false
-	}
-	for _, def := range defs {
-		if def.ID == id {
-			return true
-		}
-	}
-	return false
+	return DefaultRegistry().ImporterByID(id) != nil
 }
 
 func (r *Registry) SniffFile(file ExtractedFile) []DetectionMatch {
@@ -183,22 +161,30 @@ func ProfilesToImporters(defs []BrokerProfile) ([]Importer, error) {
 	return out, nil
 }
 
+var (
+	defaultRegistryOnce sync.Once
+	defaultRegistry     *Registry
+)
+
 func DefaultRegistry() *Registry {
-	reg := NewRegistry()
-	defs, err := LoadEmbeddedProfiles()
-	if err != nil {
-		panic(fmt.Sprintf("load embedded import profiles: %v", err))
-	}
-	for _, def := range defs {
-		imp, err := NewDeclarativeImporter(def)
+	defaultRegistryOnce.Do(func() {
+		reg := NewRegistry()
+		defs, err := LoadEmbeddedProfiles()
 		if err != nil {
-			panic(fmt.Sprintf("build embedded importer %s: %v", def.ID, err))
+			panic(fmt.Sprintf("load embedded import profiles: %v", err))
 		}
-		reg.Register(imp)
-	}
-	reg.Register(BossaAdapter{})
-	reg.Register(XTBAdapter{})
-	return reg
+		for _, def := range defs {
+			imp, err := NewDeclarativeImporter(def)
+			if err != nil {
+				panic(fmt.Sprintf("build embedded importer %s: %v", def.ID, err))
+			}
+			reg.Register(imp)
+		}
+		reg.Register(BossaAdapter{})
+		reg.Register(XTBAdapter{})
+		defaultRegistry = reg
+	})
+	return defaultRegistry
 }
 
 func PreviewFiles(ctx context.Context, q sqlutil.Executor, imp Importer, files []ExtractedFile, opts PreviewOptions) (*UnifiedPreview, error) {

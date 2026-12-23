@@ -186,11 +186,6 @@ func (h *crudHandlers) unifiedContext(ctx context.Context, selectedProfile strin
 		}
 	}
 	reg := imports.DefaultRegistry()
-	if h.mgr != nil {
-		if withCustom, err := imports.RegistryWithCustomProfiles(ctx, h.mgr.ReadQueries()); err == nil {
-			reg = withCustom
-		}
-	}
 	var customProfiles []unifiedProfileOption
 	if h.mgr != nil {
 		if loaded, err := imports.LoadCustomProfiles(ctx, h.mgr.ReadQueries()); err == nil {
@@ -198,6 +193,11 @@ func (h *crudHandlers) unifiedContext(ctx context.Context, selectedProfile strin
 				customProfiles = append(customProfiles, unifiedProfileOption{
 					ID: profile.ID, DisplayName: profile.Name, SourceSlug: profile.SourceSlug,
 				})
+			}
+			if extra, err := imports.ProfilesToImporters(loaded); err == nil {
+				if withCustom, err := reg.WithExtraImportersChecked(extra); err == nil {
+					reg = withCustom
+				}
 			}
 		}
 	}

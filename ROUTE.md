@@ -79,8 +79,8 @@ Package-local shared files to reuse within their domains:
 - Declarative profiles: `profile_schema.go`, `profile_parse.go`, `profile_decimal.go`, `profile_row.go`, `profile_eval.go` (`DeclarativeImporter`), `profiles/` embedded JSON (`mbank_trades.json`, `mbank_cash.json`)
 - Registry & adapters: `registry.go` (`Importer`, `Registry`, `DefaultRegistry`, `SniffFile`, `BestMatch`, `PreviewFiles`, `CommitFiles`), `adapter_bossa.go`, `adapter_xtb.go`
 - Generic CSV mapper & custom presets: `generic_csv.go` (`GenericCSVMapping`, `BuildGenericCSVProfile`, `LoadCustomProfiles`, `SaveCustomProfile`, `DeleteCustomProfile`, `RegistryWithCustomProfiles`)
-- BOSSA CSV: `bossa_types.go`, `bossa_classify.go`, `bossa_csv.go`, `bossa_resolve.go`, `bossa_import.go`
-- XTB XLSX (uses `internal/xlsx`): `xtb_types.go`, `xtb_classify.go`, `xtb_parse.go`, `xtb_import.go`
+- BOSSA CSV: `bossa_types.go`, `bossa_classify.go`, `bossa_csv.go`, `bossa_resolve.go`
+- XTB XLSX (uses `internal/xlsx`): `xtb_types.go`, `xtb_classify.go`, `xtb_parse.go`
 - Test helper package: `internal/imports/testxlsx/testxlsx.go`
 
 ### Operations (`internal/ops/`)

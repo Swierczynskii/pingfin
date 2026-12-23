@@ -72,7 +72,7 @@ func TestDefaultRegistryDetectsBossaAndXTB(t *testing.T) {
 	}
 }
 
-func TestBossaAdapterMatchesLegacyCountsAndIdempotent(t *testing.T) {
+func TestBossaAdapterCountsAndIdempotent(t *testing.T) {
 	ctx := context.Background()
 	reg := DefaultRegistry()
 	imp, _, ok := reg.BestMatch(mustExtractCSV(t, "bossa.csv", buildFullSyntheticBossaCSV(false, false)))
@@ -87,20 +87,13 @@ func TestBossaAdapterMatchesLegacyCountsAndIdempotent(t *testing.T) {
 	files := []ExtractedFile{file}
 
 	mgr := openBossaTestDB(t)
-	legacyPreview, err := PreviewBossaImport(ctx, mgr.DB(), payload)
-	if err != nil {
-		t.Fatal(err)
-	}
 	preview, err := imp.Preview(ctx, mgr.DB(), files, PreviewOptions{})
 	if err != nil {
 		t.Fatalf("adapter preview: %v", err)
 	}
-	if preview.Total != legacyPreview.Total || preview.New != legacyPreview.New ||
-		preview.Duplicates != legacyPreview.Duplicates || preview.Warnings != legacyPreview.Warnings ||
-		len(preview.Rows) != len(legacyPreview.Rows) ||
-		len(preview.AccountsToCreate) != len(legacyPreview.AccountsToCreate) ||
-		len(preview.InstrumentsToCreate) != len(legacyPreview.InstrumentsToCreate) {
-		t.Errorf("preview mismatch adapter=%+v legacy=%+v", preview, legacyPreview)
+	if preview.Total != 20 || preview.New != 20 || preview.Duplicates != 0 || preview.Warnings != 0 ||
+		len(preview.Rows) != 20 || len(preview.AccountsToCreate) != 3 || len(preview.InstrumentsToCreate) != 3 {
+		t.Fatalf("preview = %+v", preview)
 	}
 	if preview.ProfileID != "bossa_csv" || preview.SourceSlug != "BOSSA" {
 		t.Errorf("preview identity = %q/%q", preview.ProfileID, preview.SourceSlug)
@@ -109,15 +102,6 @@ func TestBossaAdapterMatchesLegacyCountsAndIdempotent(t *testing.T) {
 	result, err := imp.Commit(ctx, mgr, files, CommitOptions{})
 	if err != nil {
 		t.Fatalf("adapter commit: %v", err)
-	}
-	mgr2 := openBossaTestDB(t)
-	legacyResult, err := CommitBossaImport(ctx, mgr2.DB(), payload)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if result.Inserted != legacyResult.Inserted || result.SkippedDuplicates != legacyResult.SkippedDuplicates ||
-		result.CreatedAccounts != legacyResult.CreatedAccounts || result.CreatedInstruments != legacyResult.CreatedInstruments {
-		t.Errorf("commit mismatch adapter=%+v legacy=%+v", result, legacyResult)
 	}
 	if len(result.CreatedInstrumentIDs) != result.CreatedInstruments || len(result.CreatedInstrumentTickers) != result.CreatedInstruments {
 		t.Errorf("created instruments tracking = %+v", result)
@@ -129,7 +113,7 @@ func TestBossaAdapterMatchesLegacyCountsAndIdempotent(t *testing.T) {
 	if err != nil {
 		t.Fatalf("adapter re-commit: %v", err)
 	}
-	if result2.Inserted != 0 || result2.SkippedDuplicates != len(legacyPreview.Rows) ||
+	if result2.Inserted != 0 || result2.SkippedDuplicates != len(preview.Rows) ||
 		result2.CreatedAccounts != 0 || result2.CreatedInstruments != 0 ||
 		len(result2.CreatedInstrumentIDs) != 0 {
 		t.Errorf("re-commit = %+v", result2)
@@ -153,20 +137,15 @@ func TestXTBAdapterMatchesLegacyCountsAndIdempotent(t *testing.T) {
 	}
 
 	mgr := openBossaTestDB(t)
-	legacyPreview, err := PreviewXTBImport(ctx, mgr.DB(), content, filename)
-	if err != nil {
-		t.Fatal(err)
-	}
 	preview, err := imp.Preview(ctx, mgr.DB(), files, PreviewOptions{})
 	if err != nil {
 		t.Fatalf("adapter preview: %v", err)
 	}
-	if preview.Total != legacyPreview.TotalCount || preview.New != legacyPreview.NewCount ||
-		preview.Duplicates != legacyPreview.DuplicateCount || preview.Skipped != legacyPreview.SkippedCount ||
-		len(preview.Rows) != len(legacyPreview.Rows) {
-		t.Errorf("preview mismatch adapter=%+v legacy=%+v", preview, legacyPreview)
+	if preview.Total != 18 || preview.New != 18 || preview.Duplicates != 0 || preview.Skipped != 0 ||
+		len(preview.Rows) != 18 {
+		t.Fatalf("preview = %+v", preview)
 	}
-	if len(preview.AccountsToCreate) != 1 || len(preview.InstrumentsToCreate) != 4 {
+	if len(preview.AccountsToCreate) != 1 || preview.AccountsToCreate[0] != "XTB" || len(preview.InstrumentsToCreate) != 4 {
 		t.Errorf("to-create lists = %v / %v", preview.AccountsToCreate, preview.InstrumentsToCreate)
 	}
 
@@ -174,27 +153,18 @@ func TestXTBAdapterMatchesLegacyCountsAndIdempotent(t *testing.T) {
 	if err != nil {
 		t.Fatalf("adapter commit: %v", err)
 	}
-	mgr2 := openBossaTestDB(t)
-	legacyResult, err := CommitXTBImport(ctx, mgr2.DB(), content, filename)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if result.Inserted != legacyResult.Inserted || result.SkippedDuplicates != legacyResult.SkippedDuplicates ||
-		result.SkippedWarnings != legacyResult.SkippedWarnings || result.CreatedAccounts != legacyResult.CreatedAccounts ||
-		result.CreatedInstruments != legacyResult.CreatedInstruments {
-		t.Errorf("commit mismatch adapter=%+v legacy=%+v", result, legacyResult)
-	}
 	if len(result.CreatedInstrumentIDs) != result.CreatedInstruments || len(result.CreatedInstrumentTickers) != result.CreatedInstruments {
 		t.Errorf("created instruments tracking = %+v", result)
 	}
-	if result.Inserted != legacyPreview.NewCount || result.CreatedAccounts != 1 || result.CreatedInstruments != 4 {
+	if result.Inserted != 18 || result.SkippedDuplicates != 0 || result.SkippedWarnings != 0 ||
+		result.CreatedAccounts != 1 || result.CreatedInstruments != 4 {
 		t.Errorf("result = %+v", result)
 	}
 	result2, err := imp.Commit(ctx, mgr, files, CommitOptions{})
 	if err != nil {
 		t.Fatalf("adapter re-commit: %v", err)
 	}
-	if result2.Inserted != 0 || result2.SkippedDuplicates != legacyPreview.NewCount ||
+	if result2.Inserted != 0 || result2.SkippedDuplicates != len(preview.Rows) ||
 		result2.CreatedAccounts != 0 || result2.CreatedInstruments != 0 ||
 		len(result2.CreatedInstrumentIDs) != 0 {
 		t.Errorf("re-commit = %+v", result2)

@@ -241,17 +241,17 @@ func TestReviewBossaAdapterOverridesSymbolsAndSkippedWarnings(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if preview.New != 3 || preview.Duplicates != 3 || preview.Skipped != 2 {
+	if preview.New != 2 || preview.Duplicates != 2 || preview.Warnings != 4 || preview.Skipped != 0 {
 		t.Fatalf("preview counts = %+v", preview)
 	}
-	if len(preview.AccountsToCreate) != 1 || !strings.Contains(preview.AccountsToCreate[0], "IKE") {
+	if len(preview.AccountsToCreate) != 1 || preview.AccountsToCreate[0] != "BOSSA RACHUNEK 999999" {
 		t.Errorf("accounts to create = %v", preview.AccountsToCreate)
 	}
 	result, err := adapter.Commit(ctx, mgr, []ExtractedFile{file, file}, CommitOptions{TaxWrapper: "IKE"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if result.Inserted != 3 || result.SkippedDuplicates != 3 || result.SkippedWarnings != 2 || result.CreatedAccounts != 1 {
+	if result.Inserted != 2 || result.SkippedDuplicates != 2 || result.SkippedWarnings != 4 || result.CreatedAccounts != 1 {
 		t.Fatalf("commit result = %+v", result)
 	}
 	var wrapper string

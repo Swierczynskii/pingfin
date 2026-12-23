@@ -1,12 +1,14 @@
 package imports
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/shopspring/decimal"
 
@@ -90,11 +92,22 @@ func TestDetectBossaTaxWrapper(t *testing.T) {
 	}
 }
 
+func parseBossaCSVForTest(content []byte) ([]*BossaParsedRow, error) {
+	if len(bytes.TrimSpace(content)) == 0 {
+		return nil, bossaErrf("BOSSA CSV payload is empty.")
+	}
+	textBytes := bytes.TrimPrefix(content, []byte{0xEF, 0xBB, 0xBF})
+	if !utf8.Valid(textBytes) {
+		return nil, bossaErrf("BOSSA CSV must be valid UTF-8 text.")
+	}
+	return parseBossaCSVText(string(textBytes))
+}
+
 func TestParseBossaCSVHandlesAllOperationTypes(t *testing.T) {
 	for _, tc := range []struct {
 		crlf, trailing bool
 	}{{false, false}, {false, true}, {true, false}, {true, true}} {
-		rows, err := ParseBossaCSV(buildFullSyntheticBossaCSV(tc.crlf, tc.trailing))
+		rows, err := parseBossaCSVForTest(buildFullSyntheticBossaCSV(tc.crlf, tc.trailing))
 		if err != nil {
 			t.Fatalf("crlf=%v trailing=%v: %v", tc.crlf, tc.trailing, err)
 		}
@@ -173,7 +186,7 @@ func TestParseBossaCSVRejectsMalformed(t *testing.T) {
 		{"wrong cols", []byte("Data;Rachunek;Waluta;Tytuł operacji;Wartość\n01.01.2025;IKE 1;PLN;10,00"), "columns"},
 	}
 	for _, tc := range cases {
-		_, err := ParseBossaCSV(tc.payload)
+		_, err := parseBossaCSVForTest(tc.payload)
 		if err == nil || !strings.Contains(err.Error(), tc.wantSub) {
 			t.Errorf("%s: err=%v want containing %q", tc.name, err, tc.wantSub)
 		}
@@ -185,7 +198,7 @@ func TestParseBossaUnrecognizedWarningAndUnpairedFX(t *testing.T) {
 		"02.01.2025;OKI 999999;PLN;Przelew do DM BOŚ;1000,00\n" +
 		"03.01.2025;OKI 999999;PLN;Nieznana operacja testowa;-15,00\n" +
 		"04.01.2025;OKI 999999;EUR;Wymiana waluty PLN/EUR 4.2500;500,00\n")
-	rows, err := ParseBossaCSV(payload)
+	rows, err := parseBossaCSVForTest(payload)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -265,7 +278,7 @@ func TestBossaGoldenMaster(t *testing.T) {
 	if err := json.Unmarshal(data, &golden); err != nil {
 		t.Fatal(err)
 	}
-	rows, err := ParseBossaCSV(bossaGoldenPayload())
+	rows, err := parseBossaCSVForTest(bossaGoldenPayload())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -337,12 +350,28 @@ func countBossaRows(t *testing.T, mgr *pingdb.DBManager, table string) int {
 	return n
 }
 
+func bossaTestPreview(ctx context.Context, mgr *pingdb.DBManager, payload []byte) (*UnifiedPreview, error) {
+	file, err := ExtractCSV("bossa.csv", payload)
+	if err != nil {
+		return nil, err
+	}
+	return (BossaAdapter{}).Preview(ctx, mgr.DB(), []ExtractedFile{file}, PreviewOptions{})
+}
+
+func bossaTestCommit(ctx context.Context, mgr *pingdb.DBManager, payload []byte) (*UnifiedCommitResult, error) {
+	file, err := ExtractCSV("bossa.csv", payload)
+	if err != nil {
+		return nil, err
+	}
+	return (BossaAdapter{}).Commit(ctx, mgr, []ExtractedFile{file}, CommitOptions{})
+}
+
 func TestBossaPreviewCommitIdempotent(t *testing.T) {
 	mgr := openBossaTestDB(t)
 	ctx := context.Background()
 	payload := buildFullSyntheticBossaCSV(false, false)
 
-	preview, err := PreviewBossaImport(ctx, mgr.DB(), payload)
+	preview, err := bossaTestPreview(ctx, mgr, payload)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -356,7 +385,7 @@ func TestBossaPreviewCommitIdempotent(t *testing.T) {
 		t.Fatal("preview must be read-only")
 	}
 
-	result, err := CommitBossaImport(ctx, mgr.DB(), payload)
+	result, err := bossaTestCommit(ctx, mgr, payload)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -403,14 +432,14 @@ func TestBossaPreviewCommitIdempotent(t *testing.T) {
 		t.Fatalf("IUIT currencies=%d want 2", iuitCurrencies)
 	}
 
-	preview2, err := PreviewBossaImport(ctx, mgr.DB(), payload)
+	preview2, err := bossaTestPreview(ctx, mgr, payload)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if preview2.New != 0 || preview2.Duplicates != 20 || len(preview2.AccountsToCreate) != 0 || len(preview2.InstrumentsToCreate) != 0 {
 		t.Fatalf("preview2=%+v", preview2)
 	}
-	result2, err := CommitBossaImport(ctx, mgr.DB(), payload)
+	result2, err := bossaTestCommit(ctx, mgr, payload)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -431,7 +460,7 @@ func TestBossaUCITSMicInference(t *testing.T) {
 		"15.02.2025;IKZE 222222;USD;Rozliczenie transakcji kupna: iShares S&P 500 Tech UCITS ETF (IE00B3WJKG14) IUIT 10.000000 x 35.000000 USD nr Z20000000012;-350,00",
 		"16.02.2025;IKZE 222222;EUR;Rozliczenie transakcji kupna: iShares Core MSCI World UCITS ETF (IE00B4L5Y983) EUNL 2.000000 x 100.000000 EUR nr Z20000000013;-200,00",
 	}, "\n") + "\n")
-	if _, err := CommitBossaImport(ctx, mgr.DB(), payload); err != nil {
+	if _, err := bossaTestCommit(ctx, mgr, payload); err != nil {
 		t.Fatal(err)
 	}
 	mics := map[string]string{}
@@ -470,7 +499,7 @@ func TestBossaCommitIntoPythonFixtureDBCopy(t *testing.T) {
 	ctx := context.Background()
 	before := countBossaRows(t, mgr, "transactions")
 
-	res, err := CommitBossaImport(ctx, mgr.DB(), bossaGoldenPayload())
+	res, err := bossaTestCommit(ctx, mgr, bossaGoldenPayload())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -480,7 +509,7 @@ func TestBossaCommitIntoPythonFixtureDBCopy(t *testing.T) {
 	if res.CreatedInstruments != 0 {
 		t.Fatalf("created instruments=%d want 0", res.CreatedInstruments)
 	}
-	res2, err := CommitBossaImport(ctx, mgr.DB(), bossaGoldenPayload())
+	res2, err := bossaTestCommit(ctx, mgr, bossaGoldenPayload())
 	if err != nil {
 		t.Fatal(err)
 	}

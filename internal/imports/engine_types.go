@@ -10,35 +10,37 @@ const (
 )
 
 type CanonicalRow struct {
-	RowNumber       int
-	SourceFile      string
-	FileOrdinal     int
-	TradeDate       string
-	TxType          string
-	AccountName     string
-	BrokerName      string
-	TaxWrapper      string
-	AccountCurrency string
-	InstrumentName  string
-	Ticker          string
-	ISIN            string
-	ExchangeMIC     string
-	AssetClass      string
-	Quantity        decimal.Decimal
-	UnitPrice       decimal.Decimal
-	GrossAmount     decimal.Decimal
-	Fee             decimal.Decimal
-	Tax             decimal.Decimal
-	NetAmount       decimal.Decimal
-	Currency        string
-	FxRate          *decimal.Decimal
-	SourceSlug      string
-	ExternalID      string
-	ImportHash      string
-	OccurrenceIndex int
-	Notes           string
-	Status          string
-	Warning         string
+	RowNumber          int
+	SourceFile         string
+	FileOrdinal        int
+	TradeDate          string
+	TxType             string
+	AccountName        string
+	BrokerName         string
+	TaxWrapper         string
+	AccountCurrency    string
+	InstrumentName     string
+	Ticker             string
+	ISIN               string
+	ExchangeMIC        string
+	AssetClass         string
+	InstrumentCurrency string
+	YfinanceSymbol     string
+	Quantity           decimal.Decimal
+	UnitPrice          decimal.Decimal
+	GrossAmount        decimal.Decimal
+	Fee                decimal.Decimal
+	Tax                decimal.Decimal
+	NetAmount          decimal.Decimal
+	Currency           string
+	FxRate             *decimal.Decimal
+	SourceSlug         string
+	ExternalID         string
+	ImportHash         string
+	OccurrenceIndex    int
+	Notes              string
+	Status             string
+	Warning            string
 }
 
 type PreviewOptions struct {

@@ -229,6 +229,7 @@ func ResolveInstrumentID(ctx context.Context, q sqlutil.Executor, row *Canonical
 	ticker := strings.TrimSpace(row.Ticker)
 	name := strings.TrimSpace(row.InstrumentName)
 	mic := strings.ToUpper(strings.TrimSpace(row.ExchangeMIC))
+	instrumentCurrency := firstNonEmpty(strings.TrimSpace(row.InstrumentCurrency), row.Currency)
 	if isin != "" {
 		var id int64
 		err := q.QueryRowContext(ctx, "SELECT id FROM instruments WHERE upper(isin) = upper(?) ORDER BY id ASC LIMIT 1", isin).Scan(&id)
@@ -280,7 +281,7 @@ func ResolveInstrumentID(ctx context.Context, q sqlutil.Executor, row *Canonical
 			SELECT id FROM instruments
 			WHERE %s
 			ORDER BY CASE WHEN upper(currency) = upper(?) THEN 0 ELSE 1 END, id ASC
-			LIMIT 1`, query.clause), query.value, row.Currency).Scan(&id)
+			LIMIT 1`, query.clause), query.value, instrumentCurrency).Scan(&id)
 		if err == nil {
 			return &id, nil
 		}
@@ -322,9 +323,9 @@ func GetOrCreateInstrument(ctx context.Context, q sqlutil.Executor, row *Canonic
 	if assetClass == "" {
 		assetClass = inferAssetClass(name)
 	}
-	ccy, ok := normalizeCurrency(row.Currency)
+	ccy, ok := normalizeCurrency(firstNonEmpty(row.InstrumentCurrency, row.Currency))
 	if !ok {
-		return nil, false, fmt.Errorf("invalid instrument currency %q", row.Currency)
+		return nil, false, fmt.Errorf("invalid instrument currency %q", firstNonEmpty(row.InstrumentCurrency, row.Currency))
 	}
 	var conflictID int64
 	err = q.QueryRowContext(ctx, "SELECT id FROM instruments WHERE exchange_mic = ? AND upper(ticker) = upper(?) LIMIT 1", mic, ticker).Scan(&conflictID)
@@ -339,6 +340,10 @@ func GetOrCreateInstrument(ctx context.Context, q sqlutil.Executor, row *Canonic
 		isinArg = sql.NullString{String: isin, Valid: true}
 	}
 	yf, stooq := InferMarketSymbols(ticker, mic)
+	if strings.TrimSpace(row.YfinanceSymbol) != "" {
+		v := strings.TrimSpace(row.YfinanceSymbol)
+		yf = &v
+	}
 	res, err := q.ExecContext(ctx, `
 		INSERT INTO instruments (
 			isin, exchange_mic, ticker, name, asset_class, currency, yfinance_symbol, stooq_symbol

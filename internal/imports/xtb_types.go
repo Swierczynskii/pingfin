@@ -76,37 +76,6 @@ type XTBParsedWorkbook struct {
 	SkippedFooterRows int             `json:"skipped_footer_rows"`
 }
 
-type XTBImportPreview struct {
-	AccountNumber     string          `json:"account_number"`
-	AccountID         *int64          `json:"account_id"`
-	AccountName       string          `json:"account_name"`
-	WillCreateAccount bool            `json:"will_create_account"`
-	Currency          string          `json:"currency"`
-	TaxWrapper        string          `json:"tax_wrapper"`
-	Filename          string          `json:"filename"`
-	DateFrom          string          `json:"date_from,omitempty"`
-	DateTo            string          `json:"date_to,omitempty"`
-	Rows              []*XTBParsedRow `json:"rows"`
-	TotalCount        int             `json:"total_count"`
-	NewCount          int             `json:"new_count"`
-	DuplicateCount    int             `json:"duplicate_count"`
-	SkippedCount      int             `json:"skipped_count"`
-	Warnings          []string        `json:"warnings"`
-}
-
-type XTBImportResult struct {
-	AccountID          *int64   `json:"account_id"`
-	AccountName        string   `json:"account_name"`
-	AccountNumber      string   `json:"account_number"`
-	Currency           string   `json:"currency"`
-	Inserted           int      `json:"inserted"`
-	SkippedDuplicates  int      `json:"skipped_duplicates"`
-	SkippedWarnings    int      `json:"skipped_warnings"`
-	CreatedAccounts    int      `json:"created_accounts"`
-	CreatedInstruments int      `json:"created_instruments"`
-	Warnings           []string `json:"warnings"`
-}
-
 type xtbSheet struct {
 	sheet *xlsx.Sheet
 }

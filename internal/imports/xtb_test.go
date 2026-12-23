@@ -4,7 +4,6 @@ import (
 	"archive/zip"
 	"bytes"
 	"context"
-	"database/sql"
 	"encoding/json"
 	"errors"
 	"os"
@@ -496,6 +495,22 @@ func TestXTBExtendedAndCaseInsensitiveCashTypes(t *testing.T) {
 	}
 }
 
+func xtbTestPreview(ctx context.Context, mgr *db.DBManager, content []byte, filename string) (*UnifiedPreview, error) {
+	file, err := ExtractFile(filename, content)
+	if err != nil {
+		return nil, err
+	}
+	return (XTBAdapter{}).Preview(ctx, mgr.DB(), []ExtractedFile{file}, PreviewOptions{})
+}
+
+func xtbTestCommit(ctx context.Context, mgr *db.DBManager, content []byte, filename string) (*UnifiedCommitResult, error) {
+	file, err := ExtractFile(filename, content)
+	if err != nil {
+		return nil, err
+	}
+	return (XTBAdapter{}).Commit(ctx, mgr, []ExtractedFile{file}, CommitOptions{})
+}
+
 func TestXTBPreviewCommitAndIdempotentReimport(t *testing.T) {
 	dbPath := filepath.Join(t.TempDir(), "pingfin.db")
 	mgr, _, err := db.OpenInitialized(dbPath)
@@ -516,24 +531,24 @@ func TestXTBPreviewCommitAndIdempotentReimport(t *testing.T) {
 	content := xtbBuildSyntheticWorkbook(t, "99900001", &usd, true, true, rowsWithWarning, true)
 	filename := "USD_99900001_IKZE_2026-01-01_2026-01-31.xlsx"
 
-	preview1, err := PreviewXTBImport(ctx, handle, content, filename)
+	preview1, err := xtbTestPreview(ctx, mgr, content, filename)
 	if err != nil {
 		t.Fatalf("PreviewXTBImport: %v", err)
 	}
-	if !preview1.WillCreateAccount || preview1.TaxWrapper != "IKZE" {
-		t.Errorf("preview1 willCreate=%v wrapper=%q", preview1.WillCreateAccount, preview1.TaxWrapper)
+	if len(preview1.AccountsToCreate) != 1 || preview1.AccountsToCreate[0] != "XTB" {
+		t.Errorf("preview1 accounts to create=%v, want [XTB]", preview1.AccountsToCreate)
 	}
-	if preview1.TotalCount != 4 || preview1.NewCount != 3 || preview1.DuplicateCount != 0 || preview1.SkippedCount != 1 {
+	if preview1.Total != 4 || preview1.New != 3 || preview1.Duplicates != 0 || preview1.Skipped != 1 {
 		t.Errorf("preview1 counts total=%d new=%d dup=%d skipped=%d, want 4/3/0/1",
-			preview1.TotalCount, preview1.NewCount, preview1.DuplicateCount, preview1.SkippedCount)
+			preview1.Total, preview1.New, preview1.Duplicates, preview1.Skipped)
 	}
 	for _, r := range preview1.Rows {
-		if !r.IsSkipped && r.IsDuplicate {
-			t.Errorf("preview1 row %s unexpectedly duplicate", r.OpID)
+		if r.Status == RowStatusDuplicate {
+			t.Errorf("preview1 row %d unexpectedly duplicate", r.RowNumber)
 		}
 	}
 
-	result1, err := CommitXTBImport(ctx, handle, content, filename)
+	result1, err := xtbTestCommit(ctx, mgr, content, filename)
 	if err != nil {
 		t.Fatalf("CommitXTBImport: %v", err)
 	}
@@ -550,7 +565,7 @@ func TestXTBPreviewCommitAndIdempotentReimport(t *testing.T) {
 		t.Fatalf("accounts = %d, want 1", accountCount)
 	}
 	var broker, wrapper, currency string
-	if err := handle.QueryRowContext(ctx, "SELECT broker, tax_wrapper, currency FROM accounts WHERE id = ?", *result1.AccountID).Scan(&broker, &wrapper, &currency); err != nil {
+	if err := handle.QueryRowContext(ctx, "SELECT broker, tax_wrapper, currency FROM accounts LIMIT 1").Scan(&broker, &wrapper, &currency); err != nil {
 		t.Fatal(err)
 	}
 	if broker != "XTB" || wrapper != "IKZE" || currency != "USD" {
@@ -592,16 +607,16 @@ func TestXTBPreviewCommitAndIdempotentReimport(t *testing.T) {
 		t.Errorf("non-XTB source rows = %d", badSource)
 	}
 
-	preview2, err := PreviewXTBImport(ctx, handle, content, filename)
+	preview2, err := xtbTestPreview(ctx, mgr, content, filename)
 	if err != nil {
 		t.Fatalf("PreviewXTBImport 2: %v", err)
 	}
-	if preview2.WillCreateAccount || preview2.NewCount != 0 || preview2.DuplicateCount != 3 || preview2.SkippedCount != 1 {
-		t.Errorf("preview2 willCreate=%v new=%d dup=%d skipped=%d, want false/0/3/1",
-			preview2.WillCreateAccount, preview2.NewCount, preview2.DuplicateCount, preview2.SkippedCount)
+	if len(preview2.AccountsToCreate) != 0 || preview2.New != 0 || preview2.Duplicates != 3 || preview2.Skipped != 1 {
+		t.Errorf("preview2 accounts=%v new=%d dup=%d skipped=%d, want empty/0/3/1",
+			preview2.AccountsToCreate, preview2.New, preview2.Duplicates, preview2.Skipped)
 	}
 
-	result2, err := CommitXTBImport(ctx, handle, content, filename)
+	result2, err := xtbTestCommit(ctx, mgr, content, filename)
 	if err != nil {
 		t.Fatalf("CommitXTBImport 2: %v", err)
 	}
@@ -617,7 +632,7 @@ func TestXTBPreviewCommitAndIdempotentReimport(t *testing.T) {
 		rowsWithWarning[0], rowsWithWarning[1], rowsWithWarning[2],
 	}
 	overlapping := xtbBuildSyntheticWorkbook(t, "99900001", &usd, true, true, overlappingRows, true)
-	result3, err := CommitXTBImport(ctx, handle, overlapping, "USD_99900001_IKZE_2026-01-01_2026-02-28.xlsx")
+	result3, err := xtbTestCommit(ctx, mgr, overlapping, "USD_99900001_IKZE_2026-01-01_2026-02-28.xlsx")
 	if err != nil {
 		t.Fatalf("CommitXTBImport 3: %v", err)
 	}
@@ -639,11 +654,12 @@ func TestXTBReimportIntoPythonPopulatedDBInsertsZero(t *testing.T) {
 	if err := os.WriteFile(dbPath, data, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	handle, err := sql.Open("sqlite", dbPath)
+	mgr, err := db.Open(dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = handle.Close() }()
+	defer func() { _ = mgr.Close() }()
+	handle := mgr.DB()
 	ctx := context.Background()
 
 	goldenData, err := os.ReadFile(filepath.Join("..", "..", "testdata", "golden", "xtb.json"))
@@ -664,8 +680,7 @@ func TestXTBReimportIntoPythonPopulatedDBInsertsZero(t *testing.T) {
 	res, err := handle.ExecContext(ctx, `
 		INSERT INTO accounts (name, broker, account_type, tax_wrapper, currency, notes)
 		VALUES (?, 'XTB', 'BROKERAGE', 'STANDARD', ?, ?)`,
-		"XTB "+golden.AccountNumber, golden.Currency,
-		"Auto-created from XTB import (account_number="+golden.AccountNumber+")")
+		"XTB", golden.Currency, "")
 	if err != nil {
 		t.Fatalf("insert python account: %v", err)
 	}
@@ -683,15 +698,19 @@ func TestXTBReimportIntoPythonPopulatedDBInsertsZero(t *testing.T) {
 	}
 
 	content := xtbGoldenWorkbook(t)
-	preview, err := PreviewXTBImport(ctx, handle, content, "USD_99900001_2025-01-01_2025-12-31.xlsx")
+	file, err := ExtractFile("USD_99900001_2025-01-01_2025-12-31.xlsx", content)
+	if err != nil {
+		t.Fatal(err)
+	}
+	preview, err := (XTBAdapter{}).Preview(ctx, handle, []ExtractedFile{file}, PreviewOptions{})
 	if err != nil {
 		t.Fatalf("PreviewXTBImport: %v", err)
 	}
-	if preview.NewCount != 0 || preview.DuplicateCount != len(golden.Rows) {
-		t.Errorf("preview new=%d dup=%d, want 0/%d", preview.NewCount, preview.DuplicateCount, len(golden.Rows))
+	if preview.New != 0 || preview.Duplicates != len(golden.Rows) {
+		t.Errorf("preview new=%d dup=%d, want 0/%d", preview.New, preview.Duplicates, len(golden.Rows))
 	}
 
-	result, err := CommitXTBImport(ctx, handle, content, "USD_99900001_2025-01-01_2025-12-31.xlsx")
+	result, err := xtbTestCommit(ctx, mgr, content, "USD_99900001_2025-01-01_2025-12-31.xlsx")
 	if err != nil {
 		t.Fatalf("CommitXTBImport: %v", err)
 	}

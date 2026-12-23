@@ -1,7 +1,6 @@
 package imports
 
 import (
-	"bytes"
 	"encoding/csv"
 	"errors"
 	"io"
@@ -9,7 +8,6 @@ import (
 	"slices"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/shopspring/decimal"
 
@@ -59,17 +57,6 @@ func bossaParseDotDecimal(raw, fieldName string, maxDecimals int, rowNumber int)
 		return decimal.Zero, bossaErrf("Row %d: %s '%s' exceeds %d decimal places.", rowNumber, fieldName, raw, maxDecimals)
 	}
 	return dec, nil
-}
-
-func ParseBossaCSV(content []byte) ([]*BossaParsedRow, error) {
-	if len(bytes.TrimSpace(content)) == 0 {
-		return nil, bossaErrf("BOSSA CSV payload is empty.")
-	}
-	textBytes := bytes.TrimPrefix(content, []byte{0xEF, 0xBB, 0xBF})
-	if !utf8.Valid(textBytes) {
-		return nil, bossaErrf("BOSSA CSV must be valid UTF-8 text.")
-	}
-	return parseBossaCSVText(string(textBytes))
 }
 
 func parseBossaCSVText(text string) ([]*BossaParsedRow, error) {

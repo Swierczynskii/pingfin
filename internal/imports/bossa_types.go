@@ -55,27 +55,6 @@ type BossaParsedRow struct {
 	Warning         *string          `json:"warning"`
 }
 
-type BossaImportPreview struct {
-	Rows                []*BossaParsedRow `json:"rows"`
-	Total               int               `json:"total"`
-	New                 int               `json:"new"`
-	Duplicates          int               `json:"duplicates"`
-	Warnings            int               `json:"warnings"`
-	WarningMessages     []string          `json:"warning_messages"`
-	AccountsToCreate    []string          `json:"accounts_to_create"`
-	InstrumentsToCreate []string          `json:"instruments_to_create"`
-}
-
-type BossaImportResult struct {
-	Inserted                 int      `json:"inserted"`
-	SkippedDuplicates        int      `json:"skipped_duplicates"`
-	Warnings                 int      `json:"warnings"`
-	CreatedAccounts          int      `json:"created_accounts"`
-	CreatedInstruments       int      `json:"created_instruments"`
-	CreatedAccountNames      []string `json:"created_account_names"`
-	CreatedInstrumentTickers []string `json:"created_instrument_tickers"`
-}
-
 func bossaDecPtr(d decimal.Decimal) *decimal.Decimal { return &d }
 
 func bossaStrVal(p *string) string {
