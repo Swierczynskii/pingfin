@@ -110,13 +110,16 @@ func ensureETLSchema(ctx context.Context, mgr *db.DBManager) error {
 	err := mgr.DB().QueryRowContext(ctx,
 		"SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'etl_runs'").Scan(&ddl)
 	if err == nil && ddl.Valid && ddl.String != "" && db.EtlRunsHasCPICheck(ddl.String) {
-		var tablesCount int
+		var schemaObjects int
 		if qerr := mgr.DB().QueryRowContext(ctx,
-			"SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name IN ('live_quotes', 'benchmark_prices')").Scan(&tablesCount); qerr == nil && tablesCount == 2 {
-			return nil
+			"SELECT COUNT(*) FROM sqlite_master WHERE (type = 'table' AND name IN ('live_quotes', 'benchmark_prices')) OR (type = 'index' AND name = 'idx_benchmark_prices_date')").Scan(&schemaObjects); qerr == nil && schemaObjects == 3 {
+			var version int
+			if verr := mgr.DB().QueryRowContext(ctx, "PRAGMA user_version").Scan(&version); verr == nil && version == db.SchemaUserVersion {
+				return nil
+			}
 		}
 	}
-	_, err = db.ApplySchemaWithOptions(ctx, mgr.DB(), db.EmbeddedSchema(), db.ApplySchemaOptions{Backup: false})
+	_, err = db.ApplySchemaWithOptions(ctx, mgr.DB(), db.EmbeddedSchema(), db.ApplySchemaOptions{Backup: false, Force: true})
 	return err
 }
 

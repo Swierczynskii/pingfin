@@ -40,6 +40,7 @@ type ApplyReport struct {
 type ApplySchemaOptions struct {
 	Backup    bool
 	BackupDir string
+	Force     bool
 }
 
 func hasAnyTable(ctx context.Context, handle *sql.DB) (bool, error) {
@@ -63,7 +64,7 @@ func ApplySchema(ctx context.Context, handle *sql.DB) (ApplyReport, error) {
 }
 
 func ApplySchemaWithOptions(ctx context.Context, handle *sql.DB, schemaText string, opts ApplySchemaOptions) (ApplyReport, error) {
-	if schemaText == embeddedSchema {
+	if schemaText == embeddedSchema && !opts.Force {
 		v, err := schemaUserVersion(ctx, handle)
 		if err != nil {
 			return ApplyReport{}, fmt.Errorf("inspect schema: %w", err)

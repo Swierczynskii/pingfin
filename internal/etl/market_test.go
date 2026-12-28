@@ -870,3 +870,40 @@ func TestEnsureETLSchemaAddsBenchmarkPricesOnUpgrade(t *testing.T) {
 		t.Fatalf("user_version = %d want %d", version, db.SchemaUserVersion)
 	}
 }
+
+func TestEnsureETLSchemaRepairsMissingBenchmarkIndex(t *testing.T) {
+	mgr, _ := newTestManager(t)
+	ctx := context.Background()
+	if _, err := mgr.DB().ExecContext(ctx, "DROP INDEX idx_benchmark_prices_date"); err != nil {
+		t.Fatal(err)
+	}
+	if err := ensureETLSchema(ctx, mgr); err != nil {
+		t.Fatalf("ensureETLSchema: %v", err)
+	}
+	var n int
+	if err := mgr.DB().QueryRowContext(ctx,
+		"SELECT COUNT(*) FROM sqlite_master WHERE type = 'index' AND name = 'idx_benchmark_prices_date'").Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	if n != 1 {
+		t.Fatalf("idx_benchmark_prices_date count = %d want 1", n)
+	}
+}
+
+func TestEnsureETLSchemaRepairsStaleUserVersion(t *testing.T) {
+	mgr, _ := newTestManager(t)
+	ctx := context.Background()
+	if _, err := mgr.DB().ExecContext(ctx, "PRAGMA user_version = 6"); err != nil {
+		t.Fatal(err)
+	}
+	if err := ensureETLSchema(ctx, mgr); err != nil {
+		t.Fatalf("ensureETLSchema: %v", err)
+	}
+	var version int
+	if err := mgr.DB().QueryRowContext(ctx, "PRAGMA user_version").Scan(&version); err != nil {
+		t.Fatal(err)
+	}
+	if version != db.SchemaUserVersion {
+		t.Fatalf("user_version = %d want %d", version, db.SchemaUserVersion)
+	}
+}
