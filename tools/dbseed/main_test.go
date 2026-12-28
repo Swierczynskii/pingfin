@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"pingfin/internal/db"
 )
 
 func TestRunCreatesSeededDatabase(t *testing.T) {
@@ -21,6 +23,18 @@ func TestRunCreatesSeededDatabase(t *testing.T) {
 	}
 	if !strings.Contains(out.String(), path) {
 		t.Errorf("stdout = %q, want mention of %s", out.String(), path)
+	}
+	mgr, _, err := db.OpenInitialized(path)
+	if err != nil {
+		t.Fatalf("open seeded db: %v", err)
+	}
+	defer func() { _ = mgr.Close() }()
+	var cryptoCount int
+	if err := mgr.DB().QueryRow(`SELECT COUNT(*) FROM instruments WHERE asset_class = 'CRYPTO'`).Scan(&cryptoCount); err != nil {
+		t.Fatalf("count crypto instruments: %v", err)
+	}
+	if cryptoCount != 2 {
+		t.Errorf("crypto instruments = %d, want 2", cryptoCount)
 	}
 }
 
