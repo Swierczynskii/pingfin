@@ -150,6 +150,48 @@ func upsertSplits(ctx context.Context, db marketDB, instrumentID int64, splits [
 	return int64(len(splits)), nil
 }
 
+func persistBenchmarkPrices(ctx context.Context, db *sql.DB, benchmarkKey string, prices []PriceBar, fetchedAt string) (int64, error) {
+	if len(prices) == 0 {
+		return 0, nil
+	}
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	stmt, err := tx.PrepareContext(ctx, `
+		INSERT INTO benchmark_prices (
+			benchmark_key, price_date, close_micros, currency, source, fetched_at
+		) VALUES (?, ?, ?, ?, ?, ?)
+		ON CONFLICT (benchmark_key, price_date) DO UPDATE SET
+			close_micros = excluded.close_micros,
+			currency = excluded.currency,
+			source = excluded.source,
+			fetched_at = excluded.fetched_at`)
+	if err != nil {
+		return 0, err
+	}
+	defer func() { _ = stmt.Close() }()
+	var written int64
+	for _, bar := range prices {
+		ccy := strings.ToUpper(strings.TrimSpace(bar.Currency))
+		if bar.CloseMicros <= 0 || len(ccy) != 3 {
+			continue
+		}
+		if _, err := stmt.ExecContext(ctx, benchmarkKey, bar.PriceDate, bar.CloseMicros, ccy, string(bar.Source), fetchedAt); err != nil {
+			return 0, err
+		}
+		written++
+	}
+	if err := stmt.Close(); err != nil {
+		return 0, err
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, err
+	}
+	return written, nil
+}
+
 func persistInstrumentMarketData(ctx context.Context, db *sql.DB, instrumentID int64, result *ProviderFetchResult, fetchedAt string, persistedYFSymbol *string) (pricesWritten, divWritten, splitsWritten int64, err error) {
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {

@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"pingfin/internal/benchmarks"
 	"pingfin/internal/db"
 )
 
@@ -352,7 +353,7 @@ func TestIncrementalSyncUpsertsAndCursor(t *testing.T) {
 		summary1.SplitsWritten != 1 || summary1.RowsWritten != 4 {
 		t.Fatalf("summary1 = %+v", summary1)
 	}
-	if len(first.calls) != 1 || first.calls[0] != [3]string{"AAPL", "", "2026-12-04"} {
+	if len(first.calls) == 0 || first.calls[0] != [3]string{"AAPL", "", "2026-12-04"} {
 		t.Fatalf("calls1 = %v", first.calls)
 	}
 	second := &fakeYFFetcher{responses: map[string]any{
@@ -370,7 +371,7 @@ func TestIncrementalSyncUpsertsAndCursor(t *testing.T) {
 	if summary2.InstrumentsSynced != 1 || summary2.PricesWritten != 1 {
 		t.Fatalf("summary2 = %+v", summary2)
 	}
-	if len(second.calls) != 1 || second.calls[0] != [3]string{"AAPL", "2026-12-03", "2026-12-04"} {
+	if len(second.calls) == 0 || second.calls[0] != [3]string{"AAPL", "2026-12-03", "2026-12-04"} {
 		t.Fatalf("calls2 = %v", second.calls)
 	}
 	var closes []int64
@@ -399,6 +400,63 @@ func TestIncrementalSyncUpsertsAndCursor(t *testing.T) {
 	}
 	if divMicros != 250_000 || splitE6 != 4_000_000 {
 		t.Errorf("div=%d split=%d", divMicros, splitE6)
+	}
+}
+
+func TestSyncMarketDataFetchesBenchmarksWithoutInstruments(t *testing.T) {
+	mgr, _ := newTestManager(t)
+	defs := benchmarks.All()
+	responses := make(map[string]any, len(defs))
+	for _, def := range defs {
+		responses[def.YFinanceSymbol] = RawYFinanceHistory{
+			Currency: def.Currency,
+			Prices:   []RawPriceRow{{Date: "2026-12-03", Close: 100}},
+		}
+	}
+	first := &fakeYFFetcher{responses: responses}
+	summary, err := SyncMarketData(context.Background(), mgr.DB(), mgr.Queries(), MarketSyncOptions{
+		AsOfDate: "2026-12-04", YFinanceFetcher: first, Log: func(string, ...any) {},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if summary.InstrumentsTotal != 0 || summary.BenchmarksTotal != len(defs) ||
+		summary.BenchmarksSynced != len(defs) || summary.BenchmarksFailed != 0 ||
+		summary.BenchmarkPricesWritten != int64(len(defs)) || summary.RowsWritten != int64(len(defs)) {
+		t.Fatalf("summary = %+v", summary)
+	}
+	if len(summary.BenchmarkOutcomes) != len(defs) {
+		t.Fatalf("benchmark outcomes = %d want %d", len(summary.BenchmarkOutcomes), len(defs))
+	}
+	var closeMicros int64
+	var currency, source string
+	if err := mgr.DB().QueryRowContext(context.Background(),
+		"SELECT close_micros, currency, source FROM benchmark_prices WHERE benchmark_key = 'wig20' AND price_date = '2026-12-03'",
+	).Scan(&closeMicros, &currency, &source); err != nil {
+		t.Fatalf("read benchmark price: %v", err)
+	}
+	if closeMicros != 100_000_000 || currency != "PLN" || source != "YFINANCE" {
+		t.Fatalf("benchmark row = %d %s %s", closeMicros, currency, source)
+	}
+	second := &fakeYFFetcher{responses: responses}
+	summary2, err := SyncMarketData(context.Background(), mgr.DB(), mgr.Queries(), MarketSyncOptions{
+		AsOfDate: "2026-12-04", YFinanceFetcher: second, Log: func(string, ...any) {},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if summary2.BenchmarksUpToDate != len(defs) || summary2.RowsWritten != 0 {
+		t.Fatalf("summary2 = %+v", summary2)
+	}
+	foundCursor := false
+	for _, call := range second.calls {
+		if call == [3]string{"WIG20.WA", "2026-12-04", "2026-12-04"} {
+			foundCursor = true
+			break
+		}
+	}
+	if !foundCursor {
+		t.Fatalf("benchmark incremental cursor missing: %v", second.calls)
 	}
 }
 
@@ -672,5 +730,36 @@ func TestCLIPricesStooqOnly(t *testing.T) {
 	prices, _ := summary["PRICES"].(map[string]any)
 	if prices == nil || prices["rows_written"] != float64(1) || prices["instruments_synced"] != float64(1) {
 		t.Errorf("summary PRICES = %v", summary)
+	}
+}
+
+func TestEnsureETLSchemaAddsBenchmarkPricesOnUpgrade(t *testing.T) {
+	mgr, _ := newTestManager(t)
+	ctx := context.Background()
+	if _, err := mgr.DB().ExecContext(ctx, "DROP TABLE benchmark_prices"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := mgr.DB().ExecContext(ctx, "PRAGMA user_version = 6"); err != nil {
+		t.Fatal(err)
+	}
+	if err := ensureETLSchema(ctx, mgr); err != nil {
+		t.Fatalf("ensureETLSchema: %v", err)
+	}
+	for _, name := range []string{"benchmark_prices", "idx_benchmark_prices_date"} {
+		var n int
+		if err := mgr.DB().QueryRowContext(ctx,
+			"SELECT COUNT(*) FROM sqlite_master WHERE name = ?", name).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		if n != 1 {
+			t.Fatalf("schema object %q missing after ensureETLSchema (n=%d)", name, n)
+		}
+	}
+	var version int
+	if err := mgr.DB().QueryRowContext(ctx, "PRAGMA user_version").Scan(&version); err != nil {
+		t.Fatal(err)
+	}
+	if version != db.SchemaUserVersion {
+		t.Fatalf("user_version = %d want %d", version, db.SchemaUserVersion)
 	}
 }

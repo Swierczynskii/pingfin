@@ -230,7 +230,11 @@ func TestCLIFundamentalsStepIsWiredAndNonFatal(t *testing.T) {
 		"    echo '[{\"symbol\":\"AAPL\",\"pe_trailing\":28.5,\"sector\":\"Technology\"}]'\n" +
 		"    ;;\n" +
 		"  *)\n" +
-		"    echo '{\"prices\":[{\"date\":\"2026-12-19\",\"open\":100,\"high\":101,\"low\":99,\"close\":100.5,\"volume\":1000}],\"dividends\":[],\"splits\":[],\"currency\":\"USD\"}'\n" +
+		"    if [ \"$1\" = \"AAPL\" ]; then\n" +
+		"      echo '{\"prices\":[{\"date\":\"2026-12-19\",\"open\":100,\"high\":101,\"low\":99,\"close\":100.5,\"volume\":1000}],\"dividends\":[],\"splits\":[],\"currency\":\"USD\"}'\n" +
+		"    else\n" +
+		"      echo '{\"prices\":[],\"dividends\":[],\"splits\":[],\"currency\":\"USD\"}'\n" +
+		"    fi\n" +
 		"    ;;\n" +
 		"esac\n"
 	if err := os.WriteFile(okScript, []byte(okBody), 0o755); err != nil {
@@ -283,7 +287,11 @@ func TestCLIFundamentalsStepIsWiredAndNonFatal(t *testing.T) {
 		"    exit 3\n" +
 		"    ;;\n" +
 		"  *)\n" +
-		"    echo '{\"prices\":[{\"date\":\"2026-12-19\",\"open\":100,\"high\":101,\"low\":99,\"close\":100.5,\"volume\":1000}],\"dividends\":[],\"splits\":[],\"currency\":\"USD\"}'\n" +
+		"    if [ \"$1\" = \"AAPL\" ]; then\n" +
+		"      echo '{\"prices\":[{\"date\":\"2026-12-19\",\"open\":100,\"high\":101,\"low\":99,\"close\":100.5,\"volume\":1000}],\"dividends\":[],\"splits\":[],\"currency\":\"USD\"}'\n" +
+		"    else\n" +
+		"      echo '{\"prices\":[],\"dividends\":[],\"splits\":[],\"currency\":\"USD\"}'\n" +
+		"    fi\n" +
 		"    ;;\n" +
 		"esac\n"
 	if err := os.WriteFile(failScript, []byte(failBody), 0o755); err != nil {

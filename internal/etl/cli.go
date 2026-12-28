@@ -110,9 +110,9 @@ func ensureETLSchema(ctx context.Context, mgr *db.DBManager) error {
 	err := mgr.DB().QueryRowContext(ctx,
 		"SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'etl_runs'").Scan(&ddl)
 	if err == nil && ddl.Valid && ddl.String != "" && db.EtlRunsHasCPICheck(ddl.String) {
-		var liveQuotesCount int
+		var tablesCount int
 		if qerr := mgr.DB().QueryRowContext(ctx,
-			"SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'live_quotes'").Scan(&liveQuotesCount); qerr == nil && liveQuotesCount > 0 {
+			"SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name IN ('live_quotes', 'benchmark_prices')").Scan(&tablesCount); qerr == nil && tablesCount == 2 {
 			return nil
 		}
 	}

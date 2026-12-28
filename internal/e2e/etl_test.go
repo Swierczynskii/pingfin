@@ -172,6 +172,9 @@ func TestETLRunsAgainstStubbedUpstreams(t *testing.T) {
 	if got := e.scalar("SELECT COUNT(*) FROM market_prices WHERE price_date = '2024-07-01'"); got == 0 {
 		t.Error("no market prices written from the Stooq stub")
 	}
+	if got := e.scalar("SELECT COUNT(*) FROM benchmark_prices WHERE price_date = '2024-07-01'"); got == 0 {
+		t.Error("no benchmark prices written from the Stooq stub")
+	}
 
 	if got, want := e.scalar("SELECT COUNT(*) FROM etl_runs WHERE trigger_source = 'CLI' AND status = 'succeeded'"), beforeCLIRuns+3; got != want {
 		t.Errorf("succeeded CLI etl_runs = %d, want %d", got, want)

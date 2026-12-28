@@ -35,17 +35,24 @@ type InstrumentSyncOutcome struct {
 }
 
 type MarketSyncSummary struct {
-	InstrumentsTotal    int                     `json:"instruments_total"`
-	InstrumentsSynced   int                     `json:"instruments_synced"`
-	InstrumentsUpToDate int                     `json:"instruments_up_to_date"`
-	InstrumentsNoData   int                     `json:"instruments_no_data"`
-	InstrumentsSkipped  int                     `json:"instruments_skipped"`
-	InstrumentsFailed   int                     `json:"instruments_failed"`
-	PricesWritten       int64                   `json:"prices_written"`
-	DividendsWritten    int64                   `json:"dividends_written"`
-	SplitsWritten       int64                   `json:"splits_written"`
-	RowsWritten         int64                   `json:"rows_written"`
-	Outcomes            []InstrumentSyncOutcome `json:"outcomes"`
+	InstrumentsTotal       int                     `json:"instruments_total"`
+	InstrumentsSynced      int                     `json:"instruments_synced"`
+	InstrumentsUpToDate    int                     `json:"instruments_up_to_date"`
+	InstrumentsNoData      int                     `json:"instruments_no_data"`
+	InstrumentsSkipped     int                     `json:"instruments_skipped"`
+	InstrumentsFailed      int                     `json:"instruments_failed"`
+	PricesWritten          int64                   `json:"prices_written"`
+	DividendsWritten       int64                   `json:"dividends_written"`
+	SplitsWritten          int64                   `json:"splits_written"`
+	RowsWritten            int64                   `json:"rows_written"`
+	BenchmarksTotal        int                     `json:"benchmarks_total"`
+	BenchmarksSynced       int                     `json:"benchmarks_synced"`
+	BenchmarksUpToDate     int                     `json:"benchmarks_up_to_date"`
+	BenchmarksNoData       int                     `json:"benchmarks_no_data"`
+	BenchmarksFailed       int                     `json:"benchmarks_failed"`
+	BenchmarkPricesWritten int64                   `json:"benchmark_prices_written"`
+	BenchmarkOutcomes      []BenchmarkSyncOutcome  `json:"benchmark_outcomes"`
+	Outcomes               []InstrumentSyncOutcome `json:"outcomes"`
 }
 
 type MarketSyncOptions struct {
@@ -99,6 +106,39 @@ func (o *MarketSyncOptions) fetchWithRetries(ctx context.Context, provider Marke
 	})
 }
 
+func fetchFromProviderChain(ctx context.Context, instrument MarketInstrument, chain []MarketDataSource, providers map[MarketDataSource]MarketProvider, startDate, endDate string, opts MarketSyncOptions) (*MarketDataSource, *ProviderFetchResult, []string) {
+	var errs []string
+	var chosenProvider *MarketDataSource
+	var chosenResult *ProviderFetchResult
+	for _, source := range chain {
+		provider, ok := providers[source]
+		if !ok || provider == nil {
+			errs = append(errs, fmt.Sprintf("%s: provider not configured", source))
+			continue
+		}
+		result, err := opts.fetchWithRetries(ctx, provider, instrument, source, startDate, endDate)
+		if err != nil {
+			errs = append(errs, fmt.Sprintf("%s: %s", source, err.Error()))
+			continue
+		}
+		src := source
+		chosenProvider = &src
+		r := result
+		chosenResult = &r
+		if !result.IsEmpty() {
+			break
+		}
+	}
+	return chosenProvider, chosenResult, errs
+}
+
+func noProviderMessage(yfinanceAvailable bool) string {
+	if !yfinanceAvailable {
+		return "yfinance is not configured (set PINGFIN_YFINANCE_CMD) and no other market data provider is enabled for this instrument"
+	}
+	return "No enabled market data provider configured for this instrument"
+}
+
 func syncSingleInstrument(ctx context.Context, db *sql.DB, instrument MarketInstrument, chain []MarketDataSource, providers map[MarketDataSource]MarketProvider, startDate, endDate string, yfinanceAvailable bool, opts MarketSyncOptions) InstrumentSyncOutcome {
 	base := InstrumentSyncOutcome{
 		InstrumentID: instrument.ID,
@@ -115,38 +155,14 @@ func syncSingleInstrument(ctx context.Context, db *sql.DB, instrument MarketInst
 	}
 	if len(chain) == 0 {
 		base.Status = "failed"
-		msg := "No enabled market data provider configured for this instrument"
-		if !yfinanceAvailable {
-			msg = "yfinance is not configured (set PINGFIN_YFINANCE_CMD) and no other market data provider is enabled for this instrument"
-		}
+		msg := noProviderMessage(yfinanceAvailable)
 		base.Error = &msg
 		return base
 	}
-	var errors []string
-	var chosenProvider *MarketDataSource
-	var chosenResult *ProviderFetchResult
-	for _, source := range chain {
-		provider, ok := providers[source]
-		if !ok || provider == nil {
-			errors = append(errors, fmt.Sprintf("%s: provider not configured", source))
-			continue
-		}
-		result, err := opts.fetchWithRetries(ctx, provider, instrument, source, startDate, endDate)
-		if err != nil {
-			errors = append(errors, fmt.Sprintf("%s: %s", source, err.Error()))
-			continue
-		}
-		src := source
-		chosenProvider = &src
-		r := result
-		chosenResult = &r
-		if !result.IsEmpty() {
-			break
-		}
-	}
+	chosenProvider, chosenResult, errs := fetchFromProviderChain(ctx, instrument, chain, providers, startDate, endDate, opts)
 	if chosenResult == nil {
 		base.Status = "failed"
-		msg := strings.Join(errors, "; ")
+		msg := strings.Join(errs, "; ")
 		if msg == "" {
 			msg = "All providers failed"
 		}
@@ -312,6 +328,23 @@ func SyncMarketData(ctx context.Context, db *sql.DB, q *sqlcdb.Queries, opts Mar
 			rowsNow := opts.BaseRowsWritten + summary.RowsWritten
 			_ = opts.ActiveRun.UpdateProgress(ctx, nil, &rowsNow)
 		}
+	}
+
+	benchmarks, err := syncBenchmarkIndices(ctx, db, settings, providers, endDate, yfAvailable, opts, opts.BaseRowsWritten+summary.RowsWritten)
+	if err != nil {
+		return summary, err
+	}
+	summary.BenchmarksTotal = benchmarks.total
+	summary.BenchmarksSynced = benchmarks.synced
+	summary.BenchmarksUpToDate = benchmarks.upToDate
+	summary.BenchmarksNoData = benchmarks.noData
+	summary.BenchmarksFailed = benchmarks.failed
+	summary.BenchmarkPricesWritten = benchmarks.pricesWritten
+	summary.BenchmarkOutcomes = benchmarks.outcomes
+	summary.RowsWritten += benchmarks.pricesWritten
+	if opts.ActiveRun != nil {
+		rowsNow := opts.BaseRowsWritten + summary.RowsWritten
+		_ = opts.ActiveRun.UpdateProgress(ctx, nil, &rowsNow)
 	}
 	return summary, nil
 }
