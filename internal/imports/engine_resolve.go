@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"strings"
 
+	"pingfin/internal/marketsymbols"
 	"pingfin/internal/sqlutil"
 )
 
@@ -19,6 +20,10 @@ func InferMarketSymbols(ticker, exchangeMIC string) (yfinanceSymbol, stooqSymbol
 	lower := strings.ToLower(t)
 	lowerPtr := func(v string) *string { return &v }
 	upperPtr := func(v string) *string { return &v }
+	if base, ok := marketsymbols.CryptoBaseSymbol(t, ""); ok &&
+		(mic == "" || mic == "XXXX" || marketsymbols.IsConfidentCryptoName(t)) {
+		return upperPtr(base + "-USD"), nil
+	}
 	withSuffix := func(suffix, stooqSuffix string) (*string, *string) {
 		lowerSuffix := strings.ToLower(suffix)
 		if strings.HasSuffix(lower, lowerSuffix) {
@@ -234,13 +239,28 @@ func GetOrCreateInstrument(ctx context.Context, q sqlutil.Executor, row *Canonic
 	if ticker == "" {
 		return nil, false, nil
 	}
-	mic := strings.ToUpper(strings.TrimSpace(row.ExchangeMIC))
+	explicitMic := strings.ToUpper(strings.TrimSpace(row.ExchangeMIC))
+	cryptoBase, cryptoMatch := marketsymbols.CryptoBaseSymbol(ticker, name)
+	isCrypto := cryptoMatch && (explicitMic == "" || explicitMic == "XXXX" ||
+		marketsymbols.IsConfidentCryptoName(ticker) || marketsymbols.IsConfidentCryptoName(name))
+	mic := explicitMic
 	if mic == "" {
-		mic = inferExchangeMIC(isin, row.Currency)
+		if isCrypto {
+			mic = "XXXX"
+		} else {
+			mic = inferExchangeMIC(isin, row.Currency)
+		}
+	}
+	if isCrypto {
+		mic = "XXXX"
 	}
 	assetClass := strings.ToUpper(strings.TrimSpace(row.AssetClass))
 	if assetClass == "" {
-		assetClass = inferAssetClass(name)
+		if isCrypto {
+			assetClass = "CRYPTO"
+		} else {
+			assetClass = inferAssetClass(name)
+		}
 	}
 	ccy, ok := normalizeCurrency(firstNonEmpty(row.InstrumentCurrency, row.Currency))
 	if !ok {
@@ -259,6 +279,11 @@ func GetOrCreateInstrument(ctx context.Context, q sqlutil.Executor, row *Canonic
 		isinArg = sql.NullString{String: isin, Valid: true}
 	}
 	yf, stooq := InferMarketSymbols(ticker, mic)
+	if isCrypto {
+		sym := cryptoBase + "-USD"
+		yf = &sym
+		stooq = nil
+	}
 	if strings.TrimSpace(row.YfinanceSymbol) != "" {
 		v := strings.TrimSpace(row.YfinanceSymbol)
 		yf = &v

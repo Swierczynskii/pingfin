@@ -34,6 +34,7 @@ type instrumentView struct {
 	PreferredProvider string
 	EffectiveYF       string
 	IsYFOverride      bool
+	HasYFSymbol       bool
 	PriceCount        int
 	LatestPriceDate   string
 }
@@ -137,13 +138,20 @@ func crudInstrumentViews(ctx context.Context, h *crudHandlers, rows []db.Instrum
 			PreferredProvider: etl.PreferredProvider(r.PreferredProvider),
 		}
 		st := byID[r.ID]
+		isOverride := strings.TrimSpace(crudStrVal(r.YfinanceSymbol)) != ""
+		hasSymbol := isOverride || etl.AutoYFinanceSymbolSupported(mi)
+		effectiveYF := ""
+		if hasSymbol {
+			effectiveYF = etl.ResolveYFinanceSymbol(mi)
+		}
 		out = append(out, instrumentView{
 			ID: r.ID, ISIN: crudStrVal(r.ISIN), ExchangeMIC: r.ExchangeMIC, Ticker: r.Ticker,
 			Name: r.Name, AssetClass: r.AssetClass, Currency: r.Currency,
 			YfinanceSymbol: crudStrVal(r.YfinanceSymbol), StooqSymbol: crudStrVal(r.StooqSymbol),
 			PreferredProvider: r.PreferredProvider,
-			EffectiveYF:       etl.ResolveYFinanceSymbol(mi),
-			IsYFOverride:      strings.TrimSpace(crudStrVal(r.YfinanceSymbol)) != "",
+			EffectiveYF:       effectiveYF,
+			IsYFOverride:      isOverride,
+			HasYFSymbol:       hasSymbol,
 			PriceCount:        st.count, LatestPriceDate: st.date,
 		})
 	}

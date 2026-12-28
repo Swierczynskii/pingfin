@@ -45,6 +45,9 @@ func ResolveYFinanceSymbol(instrument MarketInstrument) string {
 	if strings.TrimSpace(instrument.YfinanceSymbol) != "" {
 		return strings.TrimSpace(instrument.YfinanceSymbol)
 	}
+	if base, ok := cryptoBaseForInstrument(instrument); ok {
+		return base + "-USD"
+	}
 	ticker := strings.TrimSpace(instrument.Ticker)
 	mic := strings.ToUpper(strings.TrimSpace(instrument.ExchangeMIC))
 	suffix := exchangeMICWhoSuffixes[mic]
@@ -59,6 +62,9 @@ func CandidateYFinanceSymbols(instrument MarketInstrument) []string {
 	if strings.TrimSpace(instrument.YfinanceSymbol) != "" {
 		return []string{primary}
 	}
+	if base, ok := cryptoBaseForInstrument(instrument); ok {
+		return cryptoYFinanceSymbols(base, instrument.Currency)
+	}
 	isin := strings.TrimSpace(instrument.ISIN)
 	prefix := ""
 	if len(isin) >= 2 {
@@ -66,8 +72,7 @@ func CandidateYFinanceSymbols(instrument MarketInstrument) []string {
 	}
 	asset := strings.ToUpper(strings.TrimSpace(instrument.AssetClass))
 	isEUETF := prefix == "IE" || prefix == "LU" || asset == "ETF" || asset == "BOND_ETF"
-	mic := strings.ToUpper(strings.TrimSpace(instrument.ExchangeMIC))
-	if !isEUETF && mic != "XXXX" {
+	if !isEUETF {
 		return []string{primary}
 	}
 	baseTicker := strings.TrimSpace(instrument.Ticker)
@@ -217,7 +222,7 @@ func (p *YFinanceProvider) Fetch(ctx context.Context, instrument MarketInstrumen
 		}
 		return ProviderFetchResult{ResolvedSymbol: &primary}, nil
 	}
-	currency, divisor := normalizeCurrencyAndDivisor(raw.Currency, instrument.Currency)
+	currency, divisor := normalizeCurrencyAndDivisor(raw.Currency, yfinanceFallbackCurrency(chosen, instrument.Currency))
 
 	pricesByDate := map[string]PriceBar{}
 	for _, row := range raw.Prices {

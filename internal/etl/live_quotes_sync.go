@@ -115,7 +115,7 @@ func SyncLiveQuotesLocked(ctx context.Context, mgr *db.DBManager, opts LiveQuote
 			setLiveQuoteError(&summary, opts, marketInstrument.Ticker, "no enabled market data provider configured")
 			continue
 		}
-		if opts.MarketHoursOnly && !IsMarketOpenForMIC(marketInstrument.ExchangeMIC, now) {
+		if opts.MarketHoursOnly && !IsMarketOpenForInstrument(marketInstrument, now) {
 			summary.SkippedMarketClosed++
 			continue
 		}

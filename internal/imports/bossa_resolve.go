@@ -1,12 +1,19 @@
 package imports
 
-import "strings"
+import (
+	"strings"
 
-func bossaInferAssetClass(name *string) string {
-	if name == nil || *name == "" {
+	"pingfin/internal/marketsymbols"
+)
+
+func bossaInferAssetClass(ticker, name string) string {
+	if marketsymbols.IsConfidentCryptoName(ticker) || marketsymbols.IsConfidentCryptoName(name) {
+		return "CRYPTO"
+	}
+	if name == "" {
 		return "EQUITY"
 	}
-	upper := strings.ToUpper(*name)
+	upper := strings.ToUpper(name)
 	if strings.Contains(upper, "ETF") || strings.Contains(upper, "UCITS") {
 		return "ETF"
 	}

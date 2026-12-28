@@ -90,10 +90,20 @@ func marketLocationForMIC(mic string) *time.Location {
 
 func IsMarketOpenForMIC(mic string, now time.Time) bool {
 	upper := strings.ToUpper(strings.TrimSpace(mic))
+	if upper == "XXXX" || upper == "XCRY" {
+		return true
+	}
 	if session, ok := marketSessionsByMIC[upper]; ok {
 		return sessionOpenAt(session, now)
 	}
 	return IsAnyMarketOpen(now)
+}
+
+func IsMarketOpenForInstrument(instrument MarketInstrument, now time.Time) bool {
+	if IsCryptoInstrument(instrument) {
+		return true
+	}
+	return IsMarketOpenForMIC(instrument.ExchangeMIC, now)
 }
 
 func IsAnyMarketOpen(now time.Time) bool {

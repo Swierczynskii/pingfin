@@ -475,6 +475,27 @@ func TestFullSellRetainsRealizedGainAndManualPriceOverridesMarket(t *testing.T) 
 	decEq(t, "series last value", last.Value, "1300.00")
 }
 
+func TestCryptoMarketPriceConvertsQuoteCurrencyThroughFX(t *testing.T) {
+	mgr := newTestManager(t)
+	acc := mustAccount(t, mgr, db.AccountInput{Name: "Crypto PLN", Broker: "XTB", AccountType: "BROKERAGE", TaxWrapper: "STANDARD", Currency: "PLN"})
+	btc := mustInstrument(t, mgr, db.InstrumentInput{ExchangeMIC: "XXXX", Ticker: "BITCOIN", Name: "BITCOIN", AssetClass: "CRYPTO", Currency: "PLN"})
+	mustTx(t, mgr, db.TransactionInput{AccountID: acc.ID, InstrumentID: &btc.ID, TxType: "BUY", TradeDate: "2025-01-01", Quantity: dec("1"), Price: dec("100"), GrossAmount: dec("100"), Currency: "PLN"})
+	seedFXRate(t, mgr, "2025-01-01", "USD", 4_000_000)
+	seedFXRate(t, mgr, "2025-12-31", "USD", 4_500_000)
+	seedMarketPrice(t, mgr, btc.ID, "2025-12-31", 100_000_000, "USD")
+
+	report, err := portfolio.ComputeReport(context.Background(), mgr.Queries(), portfolio.ReportOptions{ReportingCurrency: "PLN", AsOfDate: asOfPtr("2025-12-31")})
+	if err != nil {
+		t.Fatalf("ComputeReport: %v", err)
+	}
+	if len(report.Positions) != 1 || report.Positions[0].Ticker != "BITCOIN" {
+		t.Fatalf("positions = %+v", report.Positions)
+	}
+	decEq(t, "crypto cost_basis", report.Positions[0].CostBasis, "100.00")
+	decEq(t, "crypto market_value", report.Positions[0].MarketValue, "450.00")
+	decEq(t, "crypto unrealized", report.Positions[0].UnrealizedGain, "350.00")
+}
+
 func TestClosedPositionsExposeFullySoldInstruments(t *testing.T) {
 	mgr := newTestManager(t)
 	acc := mustAccount(t, mgr, db.AccountInput{Name: "XTB PLN", Broker: "XTB", AccountType: "BROKERAGE", TaxWrapper: "IKE", Currency: "PLN"})

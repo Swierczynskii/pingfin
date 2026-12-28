@@ -152,12 +152,18 @@
           <td class="mono">{{.Currency}}</td>
           <td class="mono">
             <div>
-              <span{{if not .IsYFOverride}} class="text-muted"{{end}}>yf:{{.EffectiveYF}}</span>{{if not .IsYFOverride}} <span class="text-subtle">({{t "crud.symbol_auto"}})</span>{{end}}
+              {{if .HasYFSymbol}}
+                <span{{if not .IsYFOverride}} class="text-muted"{{end}}>yf:{{.EffectiveYF}}</span>{{if not .IsYFOverride}} <span class="text-subtle">({{t "crud.symbol_auto"}})</span>{{end}}
+              {{else if eq .PreferredProvider "MANUAL"}}
+                <span class="text-muted">{{t "crud.symbol_manual"}}</span>
+              {{else}}
+                <span class="text-muted">{{t "crud.symbol_unsupported"}}</span>
+              {{end}}
               {{if .StooqSymbol}} <span class="text-muted">stooq:{{.StooqSymbol}}</span>{{end}}
             </div>
             <div>
               {{if gt .PriceCount 0}}<span class="row-subtext">{{.LatestPriceDate}}</span>
-              {{else if ne .PreferredProvider "MANUAL"}}<span class="badge badge-warning">{{t "crud.no_market_prices"}}</span>{{end}}
+              {{else if ne .PreferredProvider "MANUAL"}}{{if .HasYFSymbol}}<span class="badge badge-warning">{{t "crud.no_market_prices"}}</span>{{else}}<span class="row-subtext">{{t "crud.symbol_unsupported_hint"}}</span>{{end}}{{end}}
             </div>
           </td>
           <td class="num"><span class="table-actions">

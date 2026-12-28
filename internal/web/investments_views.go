@@ -232,6 +232,8 @@ func invAssetClassLabel(code string, tr *Translator, lang string) string {
 		return tr.Translate(lang, "investments.asset_class_reit")
 	case "COMMODITY":
 		return tr.Translate(lang, "investments.asset_class_commodity")
+	case "CRYPTO":
+		return tr.Translate(lang, "investments.asset_class_crypto")
 	case "OTHER":
 		return tr.Translate(lang, "investments.asset_class_other")
 	default:

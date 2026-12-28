@@ -161,7 +161,7 @@ func fetchYFinanceLiveQuote(ctx context.Context, opts *LiveQuotesSyncOptions, fe
 			lastErr = err
 			continue
 		}
-		quote, parseErr := ParseRawYFinanceQuote(raw, instrument.Currency, now)
+		quote, parseErr := ParseRawYFinanceQuote(raw, yfinanceFallbackCurrency(symbol, instrument.Currency), now)
 		if parseErr != nil {
 			lastErr = parseErr
 			continue

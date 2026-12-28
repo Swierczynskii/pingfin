@@ -123,7 +123,10 @@ func bossaRowToCanonical(row *BossaParsedRow, filename, taxWrapperOverride strin
 			externalIDPtr = &canonical.ExternalID
 		}
 		canonical.ExchangeMIC = bossaInferExchangeMic(isinPtr, row.Currency, externalIDPtr)
-		canonical.AssetClass = bossaInferAssetClass(&name)
+		canonical.AssetClass = bossaInferAssetClass(ticker, name)
+		if canonical.AssetClass == "CRYPTO" {
+			canonical.ExchangeMIC = "XXXX"
+		}
 	}
 	return canonical
 }

@@ -645,8 +645,8 @@ func TestInvAssetClassLabelAndGroupPluralization(t *testing.T) {
 		"BOND_ETF":  "Bond ETFs",
 		"REIT":      "REITs",
 		"COMMODITY": "Commodities",
+		"CRYPTO":    "Cryptocurrencies",
 		"OTHER":     "Other",
-		"CRYPTO":    "CRYPTO",
 	}
 	for code, want := range enCases {
 		if got := invAssetClassLabel(code, tr, "en"); got != want {
@@ -660,6 +660,7 @@ func TestInvAssetClassLabelAndGroupPluralization(t *testing.T) {
 		"BOND_ETF":  "ETF obligacyjne",
 		"REIT":      "REIT",
 		"COMMODITY": "Surowce",
+		"CRYPTO":    "Kryptowaluty",
 		"OTHER":     "Pozostałe",
 		"CUSTOM":    "CUSTOM",
 	}

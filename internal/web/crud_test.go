@@ -179,6 +179,58 @@ func TestCRUDInstrumentsCycle(t *testing.T) {
 	assertContains(t, rec, "Instrument deleted")
 }
 
+func TestCRUDInstrumentCryptoAndUnsupportedSymbolDisplay(t *testing.T) {
+	env := newCrudTestEnv(t)
+	cryptoForm := url.Values{
+		"ticker": {"BITCOIN"}, "exchange_mic": {"XXXX"}, "isin": {""},
+		"name": {"BITCOIN"}, "asset_class": {"OTHER"}, "currency": {"PLN"},
+		"yfinance_symbol": {""}, "stooq_symbol": {""}, "preferred_provider": {"AUTO"},
+	}
+	rec := env.post(t, "/instruments", cryptoForm, bondsCRUDHTMXHeaders)
+	assertStatus(t, rec, http.StatusOK, "create crypto instrument")
+	assertContains(t, rec, "yf:BTC-USD", "(auto)")
+
+	unknownForm := url.Values{
+		"ticker": {"UNKNOWN"}, "exchange_mic": {"XXXX"}, "isin": {""},
+		"name": {"Unknown Asset"}, "asset_class": {"OTHER"}, "currency": {"PLN"},
+		"yfinance_symbol": {""}, "stooq_symbol": {""}, "preferred_provider": {"AUTO"},
+	}
+	rec = env.post(t, "/instruments", unknownForm, bondsCRUDHTMXHeaders)
+	assertStatus(t, rec, http.StatusOK, "create unsupported instrument")
+	assertContains(t, rec, "no auto symbol", "Set yfinance symbol or choose MANUAL")
+	assertNotContains(t, rec, "yf:UNKNOWN")
+
+	rows, err := db.ListInstruments(context.Background(), env.mgr.Queries())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cryptoID int64
+	for _, row := range rows {
+		if row.Ticker == "BITCOIN" {
+			cryptoID = row.ID
+		}
+	}
+	if cryptoID == 0 {
+		t.Fatal("crypto instrument not persisted")
+	}
+	updateForm := url.Values{
+		"ticker": {"BITCOIN"}, "exchange_mic": {"XXXX"}, "isin": {""},
+		"name": {"BITCOIN"}, "asset_class": {"CRYPTO"}, "currency": {"PLN"},
+		"yfinance_symbol": {"BTC-PLN"}, "stooq_symbol": {""}, "preferred_provider": {"AUTO"},
+	}
+	rec = env.post(t, fmt.Sprintf("/instruments/%d", cryptoID), updateForm, bondsCRUDHTMXHeaders)
+	assertStatus(t, rec, http.StatusOK, "update crypto override")
+	assertContains(t, rec, "Instrument updated", "yf:BTC-PLN")
+	assertNotContains(t, rec, "yf:BTC-USD")
+	inst, err := db.GetInstrument(context.Background(), env.mgr.Queries(), cryptoID)
+	if err != nil || inst == nil {
+		t.Fatalf("GetInstrument: %v", err)
+	}
+	if inst.AssetClass != "CRYPTO" || inst.YfinanceSymbol == nil || *inst.YfinanceSymbol != "BTC-PLN" {
+		t.Fatalf("updated instrument = %+v", inst)
+	}
+}
+
 func TestCRUDTransactionsCycle(t *testing.T) {
 	env := newCrudTestEnv(t)
 	acc := env.mustAccount(t, "Tx Account")

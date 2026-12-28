@@ -50,6 +50,11 @@ func TestInferMarketSymbols(t *testing.T) {
 		{"AAPL", "XNAS", "AAPL", strPtr("aapl.us")},
 		{"IBM", "XNYS", "IBM", strPtr("ibm.us")},
 		{"SPY", "ARCX", "SPY", strPtr("spy.us")},
+		{"BITCOIN", "XXXX", "BTC-USD", nil},
+		{"BTC", "", "BTC-USD", nil},
+		{"Ethereum", "XXXX", "ETH-USD", nil},
+		{"BTC-USD", "XXXX", "BTC-USD", nil},
+		{"DASH", "XNAS", "DASH", strPtr("dash.us")},
 		{"XYZ", "XXXX", "XYZ", nil},
 		{"XYZ", "", "XYZ", nil},
 		{"", "XWAR", "", nil},
@@ -76,6 +81,50 @@ func TestInferMarketSymbols(t *testing.T) {
 }
 
 func strPtr(s string) *string { return &s }
+
+func TestGetOrCreateCryptoInstrumentDefaults(t *testing.T) {
+	mgr := engineOpenSeededDB(t)
+	ctx := context.Background()
+	row := &CanonicalRow{
+		RowNumber:      2,
+		TxType:         "BUY",
+		Ticker:         "BITCOIN",
+		InstrumentName: "BITCOIN",
+		Currency:       "PLN",
+		Quantity:       decimal.RequireFromString("1"),
+		UnitPrice:      decimal.RequireFromString("100"),
+		GrossAmount:    decimal.RequireFromString("100"),
+		NetAmount:      decimal.RequireFromString("-100"),
+	}
+	id, created, err := GetOrCreateInstrument(ctx, mgr.DB(), row)
+	if err != nil {
+		t.Fatalf("GetOrCreateInstrument: %v", err)
+	}
+	if id == nil || !created {
+		t.Fatalf("id=%v created=%v", id, created)
+	}
+	var mic, assetClass, currency, yfSymbol, stooqSymbol string
+	if err := mgr.DB().QueryRowContext(ctx,
+		"SELECT exchange_mic, asset_class, currency, COALESCE(yfinance_symbol, ''), COALESCE(stooq_symbol, '') FROM instruments WHERE id = ?",
+		*id).Scan(&mic, &assetClass, &currency, &yfSymbol, &stooqSymbol); err != nil {
+		t.Fatal(err)
+	}
+	if mic != "XXXX" || assetClass != "CRYPTO" || currency != "PLN" || yfSymbol != "BTC-USD" || stooqSymbol != "" {
+		t.Fatalf("crypto instrument = mic:%q asset:%q ccy:%q yf:%q stooq:%q", mic, assetClass, currency, yfSymbol, stooqSymbol)
+	}
+}
+
+func TestCryptoAssetClassImportHelpers(t *testing.T) {
+	if got := bossaInferAssetClass("ETH", "Ethereum"); got != "CRYPTO" {
+		t.Errorf("bossa crypto asset = %q, want CRYPTO", got)
+	}
+	if got := xtbMapAssetClass("CRYPTO"); got != "CRYPTO" {
+		t.Errorf("xtb crypto asset = %q, want CRYPTO", got)
+	}
+	if got := bossaInferAssetClass("DASH", "DoorDash Inc."); got != "EQUITY" {
+		t.Errorf("equity ticker colliding with crypto alias = %q, want EQUITY", got)
+	}
+}
 
 func TestPreviewCommitCanonicalRowsWithSymbolInference(t *testing.T) {
 	mgr := engineOpenSeededDB(t)

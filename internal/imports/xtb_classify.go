@@ -173,6 +173,8 @@ func xtbMapAssetClass(category string) string {
 		return "REIT"
 	case "COMMODITY":
 		return "COMMODITY"
+	case "CRYPTO", "CRYPTOCURRENCY", "CRYPTO CURRENCY", "KRYPTOWALUTA":
+		return "CRYPTO"
 	default:
 		return "OTHER"
 	}

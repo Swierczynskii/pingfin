@@ -24,6 +24,7 @@ Reuse these before adding new helpers or duplicating logic. All are cycle-safe l
 | `internal/xlsx` | `workbook.go`, `styles.go`, `sheet.go` | Stdlib `archive/zip` + `encoding/xml` OOXML `.xlsx` reader with XML size caps, row/column/cell allocation bounds (`ErrSheetBounds`), date style detection (1900/1904), and formatted/raw cell grids |
 | `internal/importspec` | `schema.go`, `validate.go` | Import profile schema types and validation shared by `imports` and `db` (profile ID/slug/header/selector/date-layout/currency-transform/skip-row/sign-rule validation) |
 | `internal/benchmarks` | `catalog.go` | Curated benchmark index definitions (`All`, `Lookup`, tickers, provider symbols, localized label keys, aliases) shared by `portfolio`, `etl`, and `web` |
+| `internal/marketsymbols` | `crypto.go` | Cryptocurrency alias/base-symbol lookup, crypto pair parsing, and quote-currency extraction shared by `imports` and `etl` |
 
 Package-local shared files to reuse within their domains:
 - `internal/web/http_helpers.go` — `formValues`, form/path/as-of/currency parsers, `writeJSON*`, HTMX status banner responder, multipart upload reader

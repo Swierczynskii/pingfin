@@ -47,7 +47,7 @@ func parseProfileRow(profile BrokerProfile, filename string, rowNumber int, row 
 	if acRaw := profileCell(row, cols.assetClass); acRaw != "" {
 		ac := strings.ToUpper(acRaw)
 		switch ac {
-		case "EQUITY", "ETF", "BOND_ETF", "REIT", "COMMODITY", "OTHER":
+		case "EQUITY", "ETF", "BOND_ETF", "REIT", "COMMODITY", "CRYPTO", "OTHER":
 			canonical.AssetClass = ac
 		default:
 			addWarn("invalid asset class %q", acRaw)

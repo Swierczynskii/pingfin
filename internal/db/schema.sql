@@ -17,7 +17,7 @@ CREATE TABLE instruments (
     exchange_mic TEXT NOT NULL CHECK (length(exchange_mic) = 4 AND exchange_mic = upper(exchange_mic)),
     ticker TEXT NOT NULL CHECK (length(trim(ticker)) > 0),
     name TEXT NOT NULL CHECK (length(trim(name)) > 0),
-    asset_class TEXT NOT NULL CHECK (asset_class IN ('EQUITY', 'ETF', 'BOND_ETF', 'REIT', 'COMMODITY', 'OTHER')),
+    asset_class TEXT NOT NULL CHECK (asset_class IN ('EQUITY', 'ETF', 'BOND_ETF', 'REIT', 'COMMODITY', 'CRYPTO', 'OTHER')),
     currency TEXT NOT NULL CHECK (length(currency) = 3 AND currency = upper(currency)),
     yfinance_symbol TEXT,
     stooq_symbol TEXT,
