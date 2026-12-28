@@ -24,59 +24,16 @@
 {{end}}
 
 {{define "scripts"}}
+<script id="bond-detail-i18n" type="application/json">
+{
+  "empty": {{t "bonds.chart_empty" | tojson}},
+  "error": {{t "bonds.chart_error" | tojson}},
+  "net": {{t "bonds.chart_series_net" | tojson}},
+  "gross": {{t "bonds.chart_series_gross" | tojson}},
+  "cost": {{t "bonds.chart_series_cost" | tojson}}
+}
+</script>
 <script src="/static/vendor/lightweight-charts.standalone.production.js?v={{ .AppVersion }}"></script>
 <script src="/static/js/charts.js?v={{ .AppVersion }}"></script>
-<script>
-  (function () {
-    const I18N = {
-      empty: {{t "bonds.chart_empty" | tojson}},
-      error: {{t "bonds.chart_error" | tojson}},
-      net: {{t "bonds.chart_series_net" | tojson}},
-      gross: {{t "bonds.chart_series_gross" | tojson}},
-      cost: {{t "bonds.chart_series_cost" | tojson}},
-    };
-    const container = document.getElementById("bond-value-chart");
-    if (!container || typeof LightweightCharts === "undefined") return;
-
-    const seriesUrl = container.dataset.seriesUrl;
-    fetch(seriesUrl)
-      .then((res) => res.json())
-      .then((data) => {
-        if (!data.net_value || data.net_value.length === 0) {
-          container.innerHTML = '<div class="empty-state">' + I18N.empty + '</div>';
-          return;
-        }
-        const chart = PingFinCharts.createChart(container, 300);
-
-        const netSeries = chart.addSeries(LightweightCharts.LineSeries, {
-          color: "#2a6f5b",
-          lineWidth: 2,
-          title: I18N.net,
-        });
-        netSeries.setData(data.net_value);
-
-        const grossSeries = chart.addSeries(LightweightCharts.LineSeries, {
-          color: "#435b7c",
-          lineWidth: 1,
-          lineStyle: 2,
-          title: I18N.gross,
-        });
-        grossSeries.setData(data.gross_value);
-
-        const costSeries = chart.addSeries(LightweightCharts.LineSeries, {
-          color: "#9a8f82",
-          lineWidth: 1,
-          lineStyle: 1,
-          title: I18N.cost,
-        });
-        costSeries.setData(data.cost_basis);
-
-        chart.timeScale().fitContent();
-        PingFinCharts.bindResize(() => [{ chart, container }]);
-      })
-      .catch(() => {
-        container.innerHTML = '<div class="empty-state">' + I18N.error + '</div>';
-      });
-  })();
-</script>
+<script src="/static/js/bond-detail.js?v={{ .AppVersion }}"></script>
 {{end}}

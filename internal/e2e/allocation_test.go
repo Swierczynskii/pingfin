@@ -37,7 +37,7 @@ func TestDashboardAllocationBreakdownModesE2E(t *testing.T) {
 			`data-allocation-mode="currency"`,
 			`data-allocation-mode="wrapper"`,
 			"Assets", "Pillars", "Currency Exposure", "Tax Wrapper",
-			"applyAllocationMode", "pingfin.allocationMode",
+			"/static/js/dashboard-allocation.js",
 		} {
 			e.assertContains(page, want)
 		}
@@ -72,6 +72,11 @@ func TestDashboardAllocationBreakdownModesE2E(t *testing.T) {
 		if !strings.Contains(currencyPanel, "data-donut-slice=") || !strings.Contains(wrapperPanel, "data-donut-slice=") {
 			t.Errorf("%s breakdown panels missing donut slices", ccy)
 		}
+	}
+
+	allocJS := e.mustGet("/static/js/dashboard-allocation.js?v=e2e")
+	for _, want := range []string{"applyAllocationMode", "pingfin.allocationMode"} {
+		e.assertContains(allocJS, want)
 	}
 
 	htmx := e.do(http.MethodGet, "/?currency=USD&as_of="+asOf, map[string]string{"HX-Request": "true"}, nil)

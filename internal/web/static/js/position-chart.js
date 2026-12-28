@@ -1,0 +1,173 @@
+(function () {
+  const I18N = PingFinCharts.readI18n("position-chart-i18n");
+  let activeChart = null;
+  let activeOverlay = null;
+  let unbindResize = null;
+  let cachedPayload = null;
+  let activeRange = "ALL";
+
+  function destroyChart() {
+    if (activeOverlay) {
+      activeOverlay.hide();
+      activeOverlay = null;
+    }
+    if (activeChart) {
+      activeChart.remove();
+      activeChart = null;
+    }
+    if (unbindResize) {
+      unbindResize();
+      unbindResize = null;
+    }
+  }
+
+  function setAvgCostLegendVisible(visible) {
+    const legend = document.getElementById("position-avg-cost-legend");
+    if (legend) {
+      legend.hidden = !visible;
+    }
+  }
+
+  function renderPriceChart(container, payload, rangeKey) {
+    destroyChart();
+    PingFinCharts.hideHoverOverlay(container);
+    container.textContent = "";
+
+    if (!payload || !payload.prices || payload.prices.length === 0) {
+      setAvgCostLegendVisible(false);
+      PingFinCharts.renderEmptyState(container, I18N.empty);
+      return;
+    }
+
+    const visiblePrices = PingFinCharts.filterByRange(payload.prices, rangeKey);
+    if (visiblePrices.length === 0) {
+      setAvgCostLegendVisible(false);
+      PingFinCharts.renderEmptyState(container, I18N.empty);
+      return;
+    }
+
+    const tokens = PingFinCharts.readTokens();
+    const chart = PingFinCharts.createChart(container, container.clientHeight || 340, tokens);
+    activeChart = chart;
+
+    const currency = payload.currency || "";
+    const priceSeries = chart.addSeries(LightweightCharts.AreaSeries, {
+      lineColor: tokens.seriesIndigo,
+      topColor: "rgba(46, 64, 87, 0.16)",
+      bottomColor: "rgba(46, 64, 87, 0.01)",
+      lineWidth: 2,
+      title: I18N.priceLabel.replace("__CCY__", currency),
+      priceFormat: {
+        type: "custom",
+        formatter: PingFinCharts.formatAxisNumber,
+      },
+      priceScaleId: "left",
+    });
+    priceSeries.setData(visiblePrices.map((pt) => ({ time: pt.time, value: pt.value })));
+
+    const hasAvgCost = typeof payload.avg_cost === "number" && Number.isFinite(payload.avg_cost) && payload.avg_cost > 0;
+    setAvgCostLegendVisible(hasAvgCost);
+    if (hasAvgCost) {
+      priceSeries.createPriceLine({
+        price: payload.avg_cost,
+        color: tokens.seriesOchre,
+        lineWidth: 2,
+        lineStyle: LightweightCharts.LineStyle.Dashed,
+        axisLabelVisible: true,
+        title: I18N.avgCost,
+      });
+    }
+
+    if (Array.isArray(payload.markers) && payload.markers.length > 0) {
+      const minTime = visiblePrices[0].time;
+      const maxTime = visiblePrices[visiblePrices.length - 1].time;
+      const chartMarkers = payload.markers
+        .filter((m) => m.time >= minTime && m.time <= maxTime)
+        .sort((a, b) => (a.time < b.time ? -1 : a.time > b.time ? 1 : 0))
+        .map((m) => {
+          const isBuy = m.type === "BUY";
+          return {
+            time: m.time,
+            position: isBuy ? "belowBar" : "aboveBar",
+            color: isBuy ? tokens.seriesCeladon : tokens.loss,
+            shape: isBuy ? "arrowUp" : "arrowDown",
+            text: (isBuy ? I18N.buy : I18N.sell) + " " + m.quantity,
+          };
+        });
+      if (chartMarkers.length > 0 && typeof LightweightCharts.createSeriesMarkers === "function") {
+        LightweightCharts.createSeriesMarkers(priceSeries, chartMarkers);
+      }
+    }
+
+    const priceByTime = new Map();
+    visiblePrices.forEach((pt) => priceByTime.set(pt.time, pt.value));
+    const hoverSeries = [
+      {
+        label: I18N.priceLabel.replace("__CCY__", currency),
+        color: tokens.seriesIndigo,
+        privacy: true,
+        values: priceByTime,
+        format: (val) => PingFinCharts.formatCurrencyValue(val, currency),
+      },
+    ];
+    if (hasAvgCost) {
+      hoverSeries.push({
+        label: I18N.vsAvg,
+        color: null,
+        privacy: false,
+        valueAt: (timeKey) => {
+          const price = priceByTime.get(timeKey);
+          if (typeof price !== "number" || !Number.isFinite(price)) return null;
+          return ((price - payload.avg_cost) / payload.avg_cost) * 100;
+        },
+        format: (val) => PingFinCharts.formatSignedPct(val),
+        valueClass: (val) => PingFinCharts.deltaClass(val),
+      });
+    }
+
+    activeOverlay = PingFinCharts.bindHoverOverlay(chart, container, { series: hoverSeries });
+    chart.timeScale().fitContent();
+    unbindResize = PingFinCharts.bindResize(() => [{ chart: activeChart, container }]);
+  }
+
+  function initPositionPriceChart() {
+    const container = document.getElementById("position-price-chart");
+    if (!container || typeof LightweightCharts === "undefined") return;
+
+    const chartUrl = container.dataset.chartUrl;
+    if (!chartUrl) return;
+
+    const rangeButtons = Array.from(document.querySelectorAll("[data-price-range]"));
+    rangeButtons.forEach((btn) => {
+      btn.onclick = function () {
+        if (btn.disabled) return;
+        activeRange = btn.dataset.priceRange || "ALL";
+        const allPrices = cachedPayload && cachedPayload.prices ? cachedPayload.prices : [];
+        activeRange = PingFinCharts.syncRangeButtons(rangeButtons, allPrices, activeRange);
+        if (cachedPayload) {
+          renderPriceChart(container, cachedPayload, activeRange);
+        }
+      };
+    });
+
+    fetch(chartUrl)
+      .then((res) => {
+        if (!res.ok) throw new Error("http " + res.status);
+        return res.json();
+      })
+      .then((payload) => {
+        cachedPayload = payload;
+        const allPrices = payload && payload.prices ? payload.prices : [];
+        activeRange = PingFinCharts.syncRangeButtons(rangeButtons, allPrices, activeRange);
+        renderPriceChart(container, payload, activeRange);
+      })
+      .catch(() => {
+        destroyChart();
+        PingFinCharts.hideHoverOverlay(container);
+        setAvgCostLegendVisible(false);
+        PingFinCharts.renderEmptyState(container, I18N.error);
+      });
+  }
+
+  document.addEventListener("DOMContentLoaded", initPositionPriceChart);
+})();

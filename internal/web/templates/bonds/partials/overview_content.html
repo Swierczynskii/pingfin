@@ -77,11 +77,14 @@
     <h2 class="section-title">{{t "bonds.portfolio_chart_title"}}</h2>
     <span class="section-note">{{t "bonds.portfolio_chart_note"}}</span>
   </div>
-  <div
-    id="bonds-portfolio-chart"
-    class="chart-container"
-    data-series-url="{{.portfolio_series_url}}"
-  ></div>
+  <div class="chart-frame">
+    <div
+      id="bonds-portfolio-chart"
+      class="chart-container"
+      data-series-url="{{.portfolio_series_url}}"
+    ></div>
+    <div class="chart-hover-panel" data-chart-hover hidden></div>
+  </div>
   <div class="chart-legend">
     <span class="legend-item">
       <span class="legend-swatch" style="background-color: var(--color-series-indigo);"></span>
@@ -114,10 +117,13 @@
       </div>
     </div>
   </div>
-  <div
-    id="bonds-cpi-chart"
-    class="chart-container chart-container--compact"
-  ></div>
+  <div class="chart-frame">
+    <div
+      id="bonds-cpi-chart"
+      class="chart-container chart-container--compact"
+    ></div>
+    <div class="chart-hover-panel" data-chart-hover hidden></div>
+  </div>
   <div class="chart-legend">
     <span class="legend-item">
       <span class="legend-swatch" style="background-color: var(--color-series-ochre);"></span>

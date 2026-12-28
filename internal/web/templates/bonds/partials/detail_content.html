@@ -130,11 +130,14 @@
     <h2 id="chart-heading" class="section-title">{{t "bonds.chart_title"}}</h2>
     <span class="section-note">{{t "bonds.chart_note" "start" .lot_purchase_date_fmt "end" .as_of}}</span>
   </div>
-  <div
-    id="bond-value-chart"
-    class="chart-container"
-    data-series-url="/bonds/{{.lot.ID}}/series.json?as_of={{.as_of}}"
-  ></div>
+  <div class="chart-frame">
+    <div
+      id="bond-value-chart"
+      class="chart-container"
+      data-series-url="/bonds/{{.lot.ID}}/series.json?as_of={{.as_of}}"
+    ></div>
+    <div class="chart-hover-panel" data-chart-hover hidden></div>
+  </div>
   <div class="chart-legend">
     <span><span class="swatch" style="background-color: #2a6f5b;"></span>{{t "bonds.wf_early_net"}}</span>
     <span><span class="swatch" style="background-color: #435b7c;"></span>{{t "bonds.wf_gross_value"}}</span>

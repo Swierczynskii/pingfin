@@ -1756,6 +1756,103 @@ html[data-privacy="on"] .privacy-mask {
   background-color: var(--color-bg-surface);
 }
 
+.chart-frame {
+  display: flex;
+  align-items: stretch;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.chart-frame > .chart-container,
+.chart-frame > .dashboard-chart-container {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.chart-hover-panel {
+  flex: 0 0 12rem;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 0;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-sm);
+  background-color: var(--color-bg-surface);
+  font-size: var(--text-xs);
+  color: var(--color-ink-secondary);
+  overflow-y: auto;
+}
+
+.chart-hover-panel[hidden] {
+  display: flex;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.chart-hover-date {
+  padding-bottom: var(--space-1);
+  border-bottom: 1px solid var(--color-border-subtle);
+  font-family: var(--font-mono);
+  font-weight: 600;
+  color: var(--color-ink-primary);
+}
+
+.chart-hover-row {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.chart-hover-swatch {
+  flex: 0 0 auto;
+  align-self: center;
+  width: 0.65rem;
+  height: 2px;
+}
+
+.chart-hover-swatch--empty {
+  visibility: hidden;
+}
+
+.chart-hover-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.chart-hover-values {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: baseline;
+  gap: var(--space-1);
+  white-space: nowrap;
+}
+
+.chart-hover-value {
+  font-weight: 600;
+  color: var(--color-ink-primary);
+}
+
+.chart-hover-value.delta-gain {
+  color: var(--color-gain);
+}
+
+.chart-hover-value.delta-loss {
+  color: var(--color-loss);
+}
+
+@media (max-width: 640px) {
+  .chart-hover-panel {
+    flex-basis: 9rem;
+    padding: var(--space-2);
+    font-size: 0.6875rem;
+  }
+}
+
 .control-cluster {
   display: inline-flex;
   flex-wrap: wrap;

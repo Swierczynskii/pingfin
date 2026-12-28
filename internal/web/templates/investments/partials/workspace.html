@@ -329,13 +329,15 @@
       <span id="investments-range-twr-pill" class="chart-return-pill mono" hidden></span>
       <span id="benchmark-readout" class="benchmark-readout mono" hidden></span>
     </div>
-    <div id="investments-chart-hover" class="inv-chart-summary-row inv-chart-hover" hidden></div>
   </div>
-  <div
-    id="investments-performance-chart"
-    class="chart-container inv-chart-container"
-    data-series-url="{{ .PerformanceURL }}"
-  ></div>
+  <div class="chart-frame">
+    <div
+      id="investments-performance-chart"
+      class="chart-container inv-chart-container"
+      data-series-url="{{ .PerformanceURL }}"
+    ></div>
+    <div class="chart-hover-panel" data-chart-hover hidden></div>
+  </div>
   <div class="chart-legend chart-legend--with-benchmark">
     <div class="chart-legend-items">
       <span class="legend-item" data-legend-series="value">

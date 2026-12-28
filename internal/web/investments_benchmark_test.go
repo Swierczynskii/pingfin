@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"math"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -151,15 +153,26 @@ func TestInvestmentsPageRendersBenchmarkSelector(t *testing.T) {
 		`S&amp;P 500 (US)`,
 		`value="cpi"`,
 		`Polish CPI`,
-		`controls.hidden = !isTwr`,
-		`selectEl.disabled = !isTwr`,
-		`if (mode === "twr" && activeBenchmark`,
+		"/static/js/investments-chart.js",
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("investments body missing %q", want)
 		}
 	}
-	if strings.Contains(body, `activeMode = "twr"`) {
+	chartJS, err := os.ReadFile(filepath.Join("static", "js", "investments-chart.js"))
+	if err != nil {
+		t.Fatalf("read investments-chart.js: %v", err)
+	}
+	for _, want := range []string{
+		`controls.hidden = !isTwr`,
+		`selectEl.disabled = !isTwr`,
+		`if (mode === "twr" && activeBenchmark`,
+	} {
+		if !strings.Contains(string(chartJS), want) {
+			t.Errorf("investments-chart.js missing %q", want)
+		}
+	}
+	if strings.Contains(string(chartJS), `activeMode = "twr"`) {
 		t.Errorf("benchmark selection must not auto-switch chart mode to TWR")
 	}
 	selectStart := strings.Index(body, `id="investments-benchmark-select"`)

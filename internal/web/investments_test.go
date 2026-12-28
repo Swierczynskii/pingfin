@@ -562,8 +562,8 @@ func TestInvestmentsRangePillsAndTwrPill(t *testing.T) {
 	for _, want := range []string{
 		`class="chart-mode-btn is-active" data-range="ALL" aria-pressed="true"`,
 		`id="investments-range-twr-pill"`,
-		"rebaseTwrSeries",
-		"syncRangeButtons",
+		"/static/js/investments-chart.js",
+		"/static/js/investments-groups.js",
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("investments missing %q", want)
@@ -588,18 +588,32 @@ func TestInvestmentsChartReadoutAndDynamicLegend(t *testing.T) {
 	for _, want := range []string{
 		`id="investments-chart-summary"`,
 		`id="investments-period-default"`,
-		`id="investments-chart-hover"`,
+		`data-chart-hover`,
 		`data-legend-series="value"`,
 		`data-legend-series="cost"`,
 		`data-legend-series="twr"`,
-		"AreaSeries",
-		"subscribeCrosshairMove",
-		"syncChartLegend",
-		"initCollapsibleGroups",
+		"/static/js/investments-chart.js",
+		"/static/js/investments-groups.js",
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("investments chart HTML missing %q", want)
 		}
+	}
+	chartJS, err := os.ReadFile(filepath.Join("static", "js", "investments-chart.js"))
+	if err != nil {
+		t.Fatalf("read investments-chart.js: %v", err)
+	}
+	for _, want := range []string{"AreaSeries", "bindHoverOverlay", "syncChartLegend"} {
+		if !strings.Contains(string(chartJS), want) {
+			t.Errorf("investments-chart.js missing %q", want)
+		}
+	}
+	groupsJS, err := os.ReadFile(filepath.Join("static", "js", "investments-groups.js"))
+	if err != nil {
+		t.Fatalf("read investments-groups.js: %v", err)
+	}
+	if !strings.Contains(string(groupsJS), "initCollapsibleGroups") {
+		t.Error("investments-groups.js missing initCollapsibleGroups")
 	}
 
 	if _, err := db.SaveUILanguage(context.Background(), mgr, db.UILanguagePL); err != nil {
@@ -745,9 +759,9 @@ func TestInvestmentsAssetClassEmptyStateGroupedSearchAndPositionDetailChart(t *t
 		t.Fatalf("position detail code=%d", code)
 	}
 	for _, want := range []string{
-		`id="position-chart-summary"`,
-		`id="position-chart-hover"`,
+		`data-chart-hover`,
 		`id="position-avg-cost-legend"`,
+		"/static/js/position-chart.js",
 	} {
 		if !strings.Contains(detailBody, want) {
 			t.Errorf("position detail HTML missing %q", want)

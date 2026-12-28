@@ -126,10 +126,19 @@ func TestBondsOverviewEmptyAndHTMXPartial(t *testing.T) {
 	assertStatus(t, rec, http.StatusOK, "overview empty")
 	assertContains(t, rec, "Polish Treasury Bonds", "No bond lots recorded yet", "<!DOCTYPE html>",
 		`id="bonds-portfolio-chart"`, `data-series-url="/bonds/portfolio-series.json?as_of=2026-04-15"`, `id="bonds-cpi-chart"`, "/static/js/charts.js",
+		`data-chart-hover`, "/static/js/bonds-overview.js",
 		`class="chart-control-group" role="group" aria-label="Inflation chart range"`,
 		`data-cpi-range="1M"`, `data-cpi-range="3M"`, `data-cpi-range="1Y"`,
 		`data-cpi-range="SINCE_FIRST_BOND"`, `data-cpi-range="ALL"`, "Since first bond")
-	assertContains(t, rec, "filterCpiSeriesByRange", "SINCE_FIRST_BOND")
+	bondsJS, err := os.ReadFile(filepath.Join("static", "js", "bonds-overview.js"))
+	if err != nil {
+		t.Fatalf("read bonds-overview.js: %v", err)
+	}
+	for _, want := range []string{"filterCpiSeriesByRange", "SINCE_FIRST_BOND"} {
+		if !strings.Contains(string(bondsJS), want) {
+			t.Errorf("bonds-overview.js missing %q", want)
+		}
+	}
 	chartsJS, err := os.ReadFile(filepath.Join("static", "js", "charts.js"))
 	if err != nil {
 		t.Fatalf("read charts.js: %v", err)
@@ -181,7 +190,7 @@ func TestBondsTOSPurchaseDetailSeriesJSON(t *testing.T) {
 	detail := env.get("/bonds/1?as_of=2026-04-15", nil)
 	assertStatus(t, detail, http.StatusOK, "detail")
 	assertContains(t, detail, "Valuation Waterfall", "10 655,29 PLN", "153,71 PLN", "11 533,33 PLN",
-		`data-series-url="/bonds/1/series.json?as_of=2026-04-15"`)
+		`data-series-url="/bonds/1/series.json?as_of=2026-04-15"`, `data-chart-hover`, "/static/js/bond-detail.js")
 
 	detailHTMX := env.get("/bonds/1?as_of=2026-04-15", map[string]string{"HX-Request": "true"})
 	assertStatus(t, detailHTMX, http.StatusOK, "detail htmx")

@@ -146,9 +146,11 @@ func TestDashboardPopulatedFullAndHTMX(t *testing.T) {
 		"/cash-balances", "2026-06-14", "2026-06-15",
 		"Missing CPI", "data-inflation-toggle",
 		"Cost Basis (CPI-adjusted, PLN)", "Cost Basis (CPI-adjusted, __CCY__)",
-		"computeInflationAdjustedCostBasisSeries",
 		"/static/css/dashboard.css?v=test-version",
 		"/static/vendor/lightweight-charts.standalone.production.js",
+		"/static/js/dashboard.js?v=test-version",
+		"/static/js/dashboard-allocation.js?v=test-version",
+		"data-chart-hover",
 		"/dashboard/history.json?currency=PLN&amp;as_of=2026-06-15",
 		"to display the CPI-adjusted cost basis line.",
 
@@ -161,7 +163,12 @@ func TestDashboardPopulatedFullAndHTMX(t *testing.T) {
 	if strings.Contains(body, "ZgotmplZ") {
 		t.Errorf("full body contains ZgotmplZ (sanitized style): %s", body)
 	}
-	if strings.Contains(body, "computeInflationAdjustedSeries") && !strings.Contains(body, "computeInflationAdjustedCostBasisSeries") {
+	dashboardJS, err := os.ReadFile(filepath.Join("static", "js", "dashboard.js"))
+	dashMust(t, err, "read dashboard.js")
+	if !strings.Contains(string(dashboardJS), "computeInflationAdjustedCostBasisSeries") {
+		t.Error("dashboard.js missing computeInflationAdjustedCostBasisSeries")
+	}
+	if strings.Contains(string(dashboardJS), "computeInflationAdjustedSeries") {
 		t.Errorf("legacy JS name present")
 	}
 	if strings.Contains(body, "Inflation-adjusted (") {
@@ -379,12 +386,19 @@ func TestDashboardAllocationBreakdownModes(t *testing.T) {
 			"Assets", "Pillars", "Currency Exposure", "Tax Wrapper",
 			"Group by:", "View:", "Range:", "Series:", "Currency:",
 			"PLN", "USD", "STANDARD", "IKE",
-			"pingfin.allocationMode", "applyAllocationMode",
+			"/static/js/dashboard-allocation.js",
 			"fill: var(--color-series-", "background-color: var(--color-series-",
 		} {
 			if !strings.Contains(body, want) {
 				t.Errorf("%s body missing %q", ccy, want)
 			}
+		}
+	}
+	allocJS, err := os.ReadFile(filepath.Join("static", "js", "dashboard-allocation.js"))
+	dashMust(t, err, "read dashboard-allocation.js")
+	for _, want := range []string{"pingfin.allocationMode", "applyAllocationMode"} {
+		if !strings.Contains(string(allocJS), want) {
+			t.Errorf("dashboard-allocation.js missing %q", want)
 		}
 	}
 	code, body := dashGet(t, ids.handler, "/?currency=PLN&as_of=2026-06-15", true)
@@ -537,6 +551,15 @@ func TestDashboardCPIToggleDisabledInPillarsMode(t *testing.T) {
 		`dashboard-cpi-note`,
 
 		"cpiPillarsDisabled",
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("pin-32lx body missing %q", want)
+		}
+	}
+
+	dashboardJS, err := os.ReadFile(filepath.Join("static", "js", "dashboard.js"))
+	dashMust(t, err, "read dashboard.js")
+	for _, want := range []string{
 		"syncInflationToggleForMode",
 		"savedShowInflation",
 		"inflationBtn.disabled = true",
@@ -546,20 +569,13 @@ func TestDashboardCPIToggleDisabledInPillarsMode(t *testing.T) {
 		"dataset.cpiDisabledTitle",
 		`activeMode === "pillars"`,
 		`showInflation && activeMode !== "pillars"`,
-	} {
-		if !strings.Contains(body, want) {
-			t.Errorf("pin-32lx body missing %q", want)
-		}
-	}
-
-	for _, want := range []string{
 		"if (savedShowInflation === null)",
 		"showInflation = savedShowInflation;",
 		"savedShowInflation = null;",
 		`cpiNote.style.display = "none";`,
 	} {
-		if !strings.Contains(body, want) {
-			t.Errorf("pin-32lx restore logic missing %q", want)
+		if !strings.Contains(string(dashboardJS), want) {
+			t.Errorf("pin-32lx JS missing %q", want)
 		}
 	}
 
@@ -601,7 +617,15 @@ func TestDashboardChartLegendSyncsWithRenderedSeries(t *testing.T) {
 		`data-legend-series="bonds" hidden`,
 		`data-legend-series="cash" hidden`,
 		"Investments",
-
+		"/static/js/dashboard.js",
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("pin-lei3 body missing %q", want)
+		}
+	}
+	dashboardJS, err := os.ReadFile(filepath.Join("static", "js", "dashboard.js"))
+	dashMust(t, err, "read dashboard.js")
+	for _, want := range []string{
 		"syncChartLegend",
 		`renderedSeries.push("investments", "bonds", "cash")`,
 		`renderedSeries.push("total")`,
@@ -609,11 +633,10 @@ func TestDashboardChartLegendSyncsWithRenderedSeries(t *testing.T) {
 		`renderedSeries.push("real")`,
 		"syncChartLegend(renderedSeries)",
 		"syncChartLegend([])",
-
-		"color: seriesIndigo,\n          lineWidth: 2,\n          title: I18N.investments,",
+		"color: seriesIndigo,\n        lineWidth: 2,\n        title: I18N.investments,",
 	} {
-		if !strings.Contains(body, want) {
-			t.Errorf("pin-lei3 body missing %q", want)
+		if !strings.Contains(string(dashboardJS), want) {
+			t.Errorf("pin-lei3 dashboard.js missing %q", want)
 		}
 	}
 
@@ -726,11 +749,17 @@ func TestDashboardRangePillsAndPeriodSummary(t *testing.T) {
 		`id="dashboard-period-delta"`,
 		`id="dashboard-period-delta-pct"`,
 		`id="dashboard-period-twr"`,
-		"rebaseTwrSeries",
-		"syncRangeButtons",
+		"/static/js/dashboard.js",
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("dashboard missing %q", want)
+		}
+	}
+	dashboardJS, err := os.ReadFile(filepath.Join("static", "js", "dashboard.js"))
+	dashMust(t, err, "read dashboard.js")
+	for _, want := range []string{"rebaseTwrSeries", "syncRangeButtons"} {
+		if !strings.Contains(string(dashboardJS), want) {
+			t.Errorf("dashboard.js missing %q", want)
 		}
 	}
 

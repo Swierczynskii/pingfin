@@ -76,14 +76,14 @@
       <button type="button" class="chart-mode-btn is-active" data-price-range="ALL" data-range="ALL" aria-pressed="true">{{ t "investments.price_chart_range_all" }}</button>
     </div>
   </div>
-  <div id="position-chart-summary" class="chart-period-summary inv-chart-summary" hidden>
-    <div id="position-chart-hover" class="inv-chart-summary-row"></div>
+  <div class="chart-frame">
+    <div
+      id="position-price-chart"
+      class="chart-container inv-chart-container"
+      data-chart-url="{{ .ChartURL }}"
+    ></div>
+    <div class="chart-hover-panel" data-chart-hover hidden></div>
   </div>
-  <div
-    id="position-price-chart"
-    class="chart-container inv-chart-container"
-    data-chart-url="{{ .ChartURL }}"
-  ></div>
   <div class="chart-legend">
     <span class="legend-item">
       <span class="legend-swatch" style="background-color: var(--color-series-indigo);"></span>
@@ -280,208 +280,18 @@
 </section>
 {{end}}
 {{define "scripts"}}
+<script id="position-chart-i18n" type="application/json">
+{
+  "empty": {{ t "investments.price_chart_empty" | tojson }},
+  "error": {{ t "investments.price_chart_error" | tojson }},
+  "priceLabel": {{ t "investments.price_chart_price" "ccy" "__CCY__" | tojson }},
+  "avgCost": {{ t "investments.price_chart_avg_cost" | tojson }},
+  "vsAvg": {{ t "investments.price_chart_vs_avg" | tojson }},
+  "buy": {{ t "investments.price_chart_buy" | tojson }},
+  "sell": {{ t "investments.price_chart_sell" | tojson }}
+}
+</script>
 <script src="/static/vendor/lightweight-charts.standalone.production.js?v={{ .AppVersion }}"></script>
 <script src="/static/js/charts.js?v={{ .AppVersion }}"></script>
-<script>
-  (function () {
-    const I18N = {
-      empty: {{ t "investments.price_chart_empty" | tojson }},
-      error: {{ t "investments.price_chart_error" | tojson }},
-      priceLabel: {{ t "investments.price_chart_price" "ccy" "__CCY__" | tojson }},
-      avgCost: {{ t "investments.price_chart_avg_cost" | tojson }},
-      vsAvg: {{ t "investments.price_chart_vs_avg" | tojson }},
-      buy: {{ t "investments.price_chart_buy" | tojson }},
-      sell: {{ t "investments.price_chart_sell" | tojson }},
-    };
-    let activeChart = null;
-    let unbindResize = null;
-    let cachedPayload = null;
-    let activeRange = "ALL";
-
-    function setAvgCostLegendVisible(visible) {
-      const legend = document.getElementById("position-avg-cost-legend");
-      if (legend) {
-        legend.hidden = !visible;
-      }
-    }
-
-    function renderPriceReadout(pt, currency, avgCost) {
-      const summary = document.getElementById("position-chart-summary");
-      const row = document.getElementById("position-chart-hover");
-      if (!summary || !row) return;
-      if (!pt) {
-        summary.hidden = true;
-        row.textContent = "";
-        return;
-      }
-      row.textContent = "";
-      const dateEl = document.createElement("span");
-      dateEl.className = "inv-chart-hover-date";
-      dateEl.textContent = pt.time;
-      row.appendChild(dateEl);
-
-      const priceWrap = document.createElement("span");
-      priceWrap.className = "inv-chart-hover-item";
-      const priceVal = document.createElement("strong");
-      priceVal.className = "mono privacy-mask";
-      priceVal.textContent = PingFinCharts.formatCurrencyValue(pt.value, currency || "");
-      priceWrap.appendChild(priceVal);
-      row.appendChild(priceWrap);
-
-      if (typeof avgCost === "number" && Number.isFinite(avgCost) && avgCost > 0) {
-        const diffPct = ((pt.value - avgCost) / avgCost) * 100;
-        const cls = PingFinCharts.deltaClass(diffPct);
-        const diffWrap = document.createElement("span");
-        diffWrap.className = "inv-chart-hover-item";
-        const diffLbl = document.createElement("span");
-        diffLbl.className = "inv-chart-hover-label";
-        diffLbl.textContent = I18N.vsAvg + ":";
-        const diffVal = document.createElement("strong");
-        diffVal.className = "mono" + (cls ? " " + cls : "");
-        diffVal.textContent = PingFinCharts.formatSignedPct(diffPct);
-        diffWrap.appendChild(diffLbl);
-        diffWrap.appendChild(diffVal);
-        row.appendChild(diffWrap);
-      }
-      summary.hidden = false;
-    }
-
-    function renderPriceChart(container, payload, rangeKey) {
-      if (activeChart) {
-        activeChart.remove();
-        activeChart = null;
-      }
-      if (unbindResize) {
-        unbindResize();
-        unbindResize = null;
-      }
-      container.textContent = "";
-
-      if (!payload || !payload.prices || payload.prices.length === 0) {
-        renderPriceReadout(null, "", null);
-        setAvgCostLegendVisible(false);
-        PingFinCharts.renderEmptyState(container, I18N.empty);
-        return;
-      }
-
-      const visiblePrices = PingFinCharts.filterByRange(payload.prices, rangeKey);
-      if (visiblePrices.length === 0) {
-        renderPriceReadout(null, "", null);
-        setAvgCostLegendVisible(false);
-        PingFinCharts.renderEmptyState(container, I18N.empty);
-        return;
-      }
-
-      const tokens = PingFinCharts.readTokens();
-      const chart = PingFinCharts.createChart(container, container.clientHeight || 340, tokens);
-      activeChart = chart;
-
-      const priceSeries = chart.addSeries(LightweightCharts.AreaSeries, {
-        lineColor: tokens.seriesIndigo,
-        topColor: "rgba(46, 64, 87, 0.16)",
-        bottomColor: "rgba(46, 64, 87, 0.01)",
-        lineWidth: 2,
-        title: I18N.priceLabel.replace("__CCY__", payload.currency || ""),
-        priceFormat: {
-          type: "custom",
-          formatter: PingFinCharts.formatAxisNumber,
-        },
-      });
-      priceSeries.setData(visiblePrices.map((pt) => ({ time: pt.time, value: pt.value })));
-
-      const hasAvgCost = typeof payload.avg_cost === "number" && Number.isFinite(payload.avg_cost) && payload.avg_cost > 0;
-      setAvgCostLegendVisible(hasAvgCost);
-      if (hasAvgCost) {
-        priceSeries.createPriceLine({
-          price: payload.avg_cost,
-          color: tokens.seriesOchre,
-          lineWidth: 2,
-          lineStyle: LightweightCharts.LineStyle.Dashed,
-          axisLabelVisible: true,
-          title: I18N.avgCost,
-        });
-      }
-
-      if (Array.isArray(payload.markers) && payload.markers.length > 0) {
-        const minTime = visiblePrices[0].time;
-        const maxTime = visiblePrices[visiblePrices.length - 1].time;
-        const chartMarkers = payload.markers
-          .filter((m) => m.time >= minTime && m.time <= maxTime)
-          .sort((a, b) => (a.time < b.time ? -1 : a.time > b.time ? 1 : 0))
-          .map((m) => {
-            const isBuy = m.type === "BUY";
-            return {
-              time: m.time,
-              position: isBuy ? "belowBar" : "aboveBar",
-              color: isBuy ? tokens.seriesCeladon : tokens.loss,
-              shape: isBuy ? "arrowUp" : "arrowDown",
-              text: (isBuy ? I18N.buy : I18N.sell) + " " + m.quantity,
-            };
-          });
-        if (chartMarkers.length > 0 && typeof LightweightCharts.createSeriesMarkers === "function") {
-          LightweightCharts.createSeriesMarkers(priceSeries, chartMarkers);
-        }
-      }
-
-      const byTime = new Map();
-      visiblePrices.forEach((pt) => byTime.set(pt.time, pt));
-      const latestPt = visiblePrices[visiblePrices.length - 1];
-      renderPriceReadout(latestPt, payload.currency, payload.avg_cost);
-
-      chart.subscribeCrosshairMove(function (param) {
-        if (!param || !param.time || !param.point || param.point.x < 0 || param.point.y < 0) {
-          renderPriceReadout(latestPt, payload.currency, payload.avg_cost);
-          return;
-        }
-        const pt = byTime.get(typeof param.time === "string" ? param.time : "");
-        if (pt) {
-          renderPriceReadout(pt, payload.currency, payload.avg_cost);
-        }
-      });
-
-      chart.timeScale().fitContent();
-      unbindResize = PingFinCharts.bindResize(() => [{ chart: activeChart, container }]);
-    }
-
-    function initPositionPriceChart() {
-      const container = document.getElementById("position-price-chart");
-      if (!container || typeof LightweightCharts === "undefined") return;
-
-      const chartUrl = container.dataset.chartUrl;
-      if (!chartUrl) return;
-
-      const rangeButtons = Array.from(document.querySelectorAll("[data-price-range]"));
-      rangeButtons.forEach((btn) => {
-        btn.onclick = function () {
-          if (btn.disabled) return;
-          activeRange = btn.dataset.priceRange || "ALL";
-          const allPrices = cachedPayload && cachedPayload.prices ? cachedPayload.prices : [];
-          activeRange = PingFinCharts.syncRangeButtons(rangeButtons, allPrices, activeRange);
-          if (cachedPayload) {
-            renderPriceChart(container, cachedPayload, activeRange);
-          }
-        };
-      });
-
-      fetch(chartUrl)
-        .then((res) => {
-          if (!res.ok) throw new Error("http " + res.status);
-          return res.json();
-        })
-        .then((payload) => {
-          cachedPayload = payload;
-          const allPrices = payload && payload.prices ? payload.prices : [];
-          activeRange = PingFinCharts.syncRangeButtons(rangeButtons, allPrices, activeRange);
-          renderPriceChart(container, payload, activeRange);
-        })
-        .catch(() => {
-          renderPriceReadout(null, "", null);
-          setAvgCostLegendVisible(false);
-          PingFinCharts.renderEmptyState(container, I18N.error);
-        });
-    }
-
-    document.addEventListener("DOMContentLoaded", initPositionPriceChart);
-  })();
-</script>
+<script src="/static/js/position-chart.js?v={{ .AppVersion }}"></script>
 {{end}}

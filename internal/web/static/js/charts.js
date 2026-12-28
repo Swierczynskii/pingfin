@@ -49,15 +49,148 @@
           labelBackgroundColor: t.accentPrimary,
         },
       },
-      rightPriceScale: {
+      leftPriceScale: {
+        visible: true,
         borderVisible: false,
         scaleMargins: { top: 0.12, bottom: 0.12 },
+      },
+      rightPriceScale: {
+        visible: false,
       },
       timeScale: {
         borderVisible: false,
         rightOffset: 2,
       },
     });
+  }
+
+  function findHoverPanel(container) {
+    if (!container) return null;
+    const parent = container.parentElement;
+    if (!parent) return null;
+    let panel = parent.querySelector("[data-chart-hover]");
+    if (!panel) {
+      panel = document.createElement("div");
+      panel.className = "chart-hover-panel";
+      panel.setAttribute("data-chart-hover", "");
+      panel.hidden = true;
+      parent.appendChild(panel);
+    }
+    return panel;
+  }
+
+  function hideHoverOverlay(container) {
+    const panel = findHoverPanel(container);
+    if (!panel) return;
+    panel.hidden = true;
+    panel.textContent = "";
+  }
+
+  function hoverValueParts(def, raw) {
+    if (typeof def.parts === "function") {
+      return def.parts(raw) || [];
+    }
+    if (typeof def.format === "function") {
+      const text = def.format(raw);
+      return [{ text: text, privacy: Boolean(def.privacy), className: def.valueClass ? def.valueClass(raw) : "" }];
+    }
+    return [{ text: raw === null || raw === undefined ? "-" : String(raw), privacy: Boolean(def.privacy), className: "" }];
+  }
+
+  function bindHoverOverlay(chart, container, options) {
+    const panel = findHoverPanel(container);
+    const seriesDefs = options && Array.isArray(options.series) ? options.series : [];
+    if (!panel) {
+      return { hide: function () {} };
+    }
+
+    function hide() {
+      panel.hidden = true;
+      panel.textContent = "";
+    }
+
+    function valueFor(def, dateKey, param) {
+      if (typeof def.valueAt === "function") {
+        return def.valueAt(dateKey, param);
+      }
+      if (def.values && typeof def.values.get === "function") {
+        return def.values.get(dateKey);
+      }
+      return null;
+    }
+
+    function render(dateKey, param) {
+      const rows = [];
+      for (const def of seriesDefs) {
+        if (!def) continue;
+        if (typeof def.visible === "function" && !def.visible()) continue;
+        const raw = valueFor(def, dateKey, param);
+        rows.push({ def: def, raw: raw });
+      }
+      if (rows.length === 0) {
+        hide();
+        return;
+      }
+      panel.textContent = "";
+      const dateEl = document.createElement("div");
+      dateEl.className = "chart-hover-date";
+      dateEl.textContent = dateKey;
+      panel.appendChild(dateEl);
+      for (const row of rows) {
+        const rowEl = document.createElement("div");
+        rowEl.className = "chart-hover-row";
+        const swatch = document.createElement("span");
+        swatch.className = "chart-hover-swatch" + (row.def.color ? "" : " chart-hover-swatch--empty");
+        if (row.def.color) {
+          swatch.style.backgroundColor = row.def.color;
+        }
+        rowEl.appendChild(swatch);
+        const labelEl = document.createElement("span");
+        labelEl.className = "chart-hover-label";
+        labelEl.textContent = row.def.label || "";
+        rowEl.appendChild(labelEl);
+        const valuesEl = document.createElement("span");
+        valuesEl.className = "chart-hover-values";
+        const parts = hoverValueParts(row.def, row.raw);
+        for (const part of parts) {
+          const valueEl = document.createElement("span");
+          let cls = "chart-hover-value mono";
+          if (part.privacy) cls += " privacy-mask";
+          if (part.className) cls += " " + part.className;
+          valueEl.className = cls;
+          valueEl.textContent = part.text;
+          valuesEl.appendChild(valueEl);
+        }
+        rowEl.appendChild(valuesEl);
+        panel.appendChild(rowEl);
+      }
+      panel.hidden = false;
+    }
+
+    chart.subscribeCrosshairMove(function (param) {
+      if (!param || !param.time || !param.point || param.point.x < 0 || param.point.y < 0) {
+        hide();
+        return;
+      }
+      const dateKey = typeof param.time === "string" ? param.time : "";
+      if (!dateKey) {
+        hide();
+        return;
+      }
+      render(dateKey, param);
+    });
+    hide();
+    return { hide: hide };
+  }
+
+  function readI18n(id) {
+    const el = document.getElementById(id);
+    if (!el) return {};
+    try {
+      return JSON.parse(el.textContent || "{}");
+    } catch (_err) {
+      return {};
+    }
   }
 
   function bindResize(getTargets) {
@@ -257,6 +390,9 @@
   global.PingFinCharts = {
     readTokens,
     createChart,
+    bindHoverOverlay,
+    hideHoverOverlay,
+    readI18n,
     bindResize,
     rangeCutoffIso,
     isRangeAvailable,

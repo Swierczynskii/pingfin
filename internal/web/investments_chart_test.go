@@ -202,7 +202,9 @@ func TestPositionChartJSONAndSplitAdjustment(t *testing.T) {
 	wantSubstr := []string{
 		"/static/vendor/lightweight-charts.standalone.production.js",
 		"/static/js/charts.js",
+		"/static/js/position-chart.js",
 		`id="position-price-chart"`,
+		`data-chart-hover`,
 		fmt.Sprintf(`/investments/positions/%d/chart.json?currency=USD&amp;as_of=2024-12-31`, aapl.ID),
 		`data-price-range="3M"`,
 		`data-price-range="1Y"`,

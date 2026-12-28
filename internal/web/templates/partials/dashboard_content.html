@@ -424,11 +424,14 @@
       <span id="dashboard-period-twr" class="chart-return-pill mono">&mdash;</span>
     </span>
   </div>
-  <div
-    id="dashboard-history-chart"
-    class="dashboard-chart-container"
-    data-history-url="{{ $d.HistoryURL }}"
-  ></div>
+  <div class="chart-frame">
+    <div
+      id="dashboard-history-chart"
+      class="dashboard-chart-container"
+      data-history-url="{{ $d.HistoryURL }}"
+    ></div>
+    <div class="chart-hover-panel" data-chart-hover hidden></div>
+  </div>
   <p id="dashboard-cpi-note" class="section-note" style="display: none; margin-top: var(--space-2);">
     {{ t "dashboard.cpi_missing_note" }}
   </p>
