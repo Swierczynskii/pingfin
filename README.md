@@ -6,7 +6,10 @@
 
 PingFin (`/ˈpɪŋ.fɪn/`) - a play on the Polish words: *pingwin* ("penguin") and *finanse* ("finance"). 🐧
 
-Local-first, single-user personal net worth and investment tracker distributed as a single static Go binary (Linux ARM64/x86_64, macOS Apple Silicon, Windows x86_64). Run it directly on your desktop or self-host it 24/7 on a small home server.
+Local-first, single-user personal net worth and investment tracker distributed as a single static Go binary (Linux ARM64/x86_64, macOS Apple Silicon, Windows x86_64). Run it directly on your desktop or self-host it 24/7 on a small home server. Created with help from: Gemini Neon and Deepseek V4.1 Flash 1214.
+
+> [!WARNING]
+> **Active development:** PingFin is under heavy development. Breaking changes including database schema, settings, and CLI changes without backwards-compatibility or legacy migration guarantees may occur between releases.
 
 ## Architecture
 
