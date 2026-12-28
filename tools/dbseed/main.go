@@ -48,14 +48,14 @@ func run(ctx context.Context, args []string, stdout io.Writer) error {
 	if err := testdb.Create(ctx, path); err != nil {
 		return err
 	}
-	if err := seedDevCrypto(ctx, path); err != nil {
+	if err := seedDevExtras(ctx, path); err != nil {
 		return err
 	}
 	_, _ = fmt.Fprintf(stdout, "Seeded %s (as of %s)\n", path, testdb.AsOf)
 	return nil
 }
 
-func seedDevCrypto(ctx context.Context, path string) error {
+func seedDevExtras(ctx context.Context, path string) error {
 	mgr, _, err := db.OpenInitialized(path)
 	if err != nil {
 		return fmt.Errorf("dbseed: open %s: %w", path, err)
@@ -64,7 +64,7 @@ func seedDevCrypto(ctx context.Context, path string) error {
 
 	tx, err := mgr.DB().BeginTx(ctx, nil)
 	if err != nil {
-		return fmt.Errorf("dbseed: begin crypto seed: %w", err)
+		return fmt.Errorf("dbseed: begin dev extras: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
 
@@ -72,6 +72,10 @@ func seedDevCrypto(ctx context.Context, path string) error {
 		name string
 		sql  string
 	}{
+		{
+			name: "clear synthetic benchmark prices",
+			sql:  `DELETE FROM benchmark_prices`,
+		},
 		{
 			name: "crypto instruments",
 			sql: `INSERT INTO instruments (id, isin, exchange_mic, ticker, name, asset_class, currency, yfinance_symbol, stooq_symbol, preferred_provider, created_at, updated_at) VALUES

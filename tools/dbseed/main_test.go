@@ -36,6 +36,13 @@ func TestRunCreatesSeededDatabase(t *testing.T) {
 	if cryptoCount != 2 {
 		t.Errorf("crypto instruments = %d, want 2", cryptoCount)
 	}
+	var benchCount int
+	if err := mgr.DB().QueryRow(`SELECT COUNT(*) FROM benchmark_prices`).Scan(&benchCount); err != nil {
+		t.Fatalf("count benchmark prices: %v", err)
+	}
+	if benchCount != 0 {
+		t.Errorf("benchmark_prices = %d, want 0", benchCount)
+	}
 }
 
 func TestRunIfMissingKeepsExisting(t *testing.T) {
