@@ -20,6 +20,32 @@ func benchmarkTestDate(s string) time.Time {
 	return t
 }
 
+func TestListBenchmarkOptionsCurated(t *testing.T) {
+	t.Parallel()
+	opts, err := ListBenchmarkOptions(context.Background(), nil)
+	if err != nil {
+		t.Fatalf("ListBenchmarkOptions: %v", err)
+	}
+	wantKeys := []string{
+		"wig20", "mwig40", "sp500", "nasdaq100", "msci_world", "msci_acwi",
+		"dax", "ftse100", "nikkei225", "eurostoxx50", "cac40", "cpi",
+	}
+	if len(opts) != len(wantKeys) {
+		t.Fatalf("len(options)=%d want %d: %+v", len(opts), len(wantKeys), opts)
+	}
+	for i, opt := range opts {
+		if opt.Key != wantKeys[i] {
+			t.Errorf("option %d key=%q want %q", i, opt.Key, wantKeys[i])
+		}
+		if opt.Label == "" || opt.Ticker == "" || opt.LabelKey == "" {
+			t.Errorf("option %d incomplete: %+v", i, opt)
+		}
+	}
+	if opts[len(opts)-1].Key != BenchmarkKeyCPI {
+		t.Errorf("last option=%q want %q", opts[len(opts)-1].Key, BenchmarkKeyCPI)
+	}
+}
+
 func TestAlignInstrumentBenchmarkSeriesRebasingAndCarryForward(t *testing.T) {
 	t.Parallel()
 	seed := &benchmarkPricePoint{
@@ -74,7 +100,7 @@ func TestAlignInstrumentBenchmarkSeriesRebasingAndCarryForward(t *testing.T) {
 	}
 }
 
-func TestAlignInstrumentBenchmarkSeriesStartsAtFirstAvailablePrice(t *testing.T) {
+func TestAlignInstrumentBenchmarkSeriesStartsAtPortfolioStart(t *testing.T) {
 	t.Parallel()
 	prices := []benchmarkPricePoint{
 		{Date: benchmarkTestDate("2025-01-06"), Price: decimal.NewFromInt(200)},
@@ -88,14 +114,17 @@ func TestAlignInstrumentBenchmarkSeriesStartsAtFirstAvailablePrice(t *testing.T)
 	}
 
 	got := AlignInstrumentBenchmarkSeries(dates, nil, prices)
-	if len(got) != 2 {
-		t.Fatalf("len=%d want 2: %+v", len(got), got)
+	if len(got) != len(dates) {
+		t.Fatalf("len=%d want %d: %+v", len(got), len(dates), got)
 	}
-	if got[0].Date != benchmarkTestDate("2025-01-06") || got[0].Value.StringFixed(2) != "0.00" {
-		t.Fatalf("first=%+v want 2025-01-06 0.00", got[0])
-	}
-	if got[1].Date != benchmarkTestDate("2025-01-07") || got[1].Value.StringFixed(2) != "5.00" {
-		t.Fatalf("second=%+v want 2025-01-07 5.00", got[1])
+	want := []string{"0.00", "0.00", "0.00", "5.00"}
+	for i, w := range want {
+		if got[i].Date != dates[i] {
+			t.Errorf("idx %d date=%s want %s", i, got[i].Date.Format("2006-01-02"), dates[i].Format("2006-01-02"))
+		}
+		if got[i].Value.StringFixed(2) != w {
+			t.Errorf("idx %d val=%s want %s", i, got[i].Value.StringFixed(2), w)
+		}
 	}
 }
 
@@ -120,14 +149,17 @@ func TestAlignCPIBenchmarkSeriesCompoundingAndCarryForward(t *testing.T) {
 		benchmarkTestDate("2026-01-01"),
 	}
 	got := AlignCPIBenchmarkSeries(dates, entries)
-	if len(got) != 2 {
-		t.Fatalf("len=%d want 2 (pre-CPI date skipped): %+v", len(got), got)
+	if len(got) != 3 {
+		t.Fatalf("len=%d want 3: %+v", len(got), got)
 	}
-	if got[0].Date != benchmarkTestDate("2025-01-01") || got[0].Value.StringFixed(2) != "0.00" {
-		t.Fatalf("first=%+v want 2025-01-01 0.00", got[0])
-	}
-	if got[1].Date != benchmarkTestDate("2026-01-01") || got[1].Value.StringFixed(2) != "4.00" {
-		t.Fatalf("second=%+v want 2026-01-01 4.00", got[1])
+	want := []string{"0.00", "0.00", "4.00"}
+	for i, w := range want {
+		if got[i].Date != dates[i] {
+			t.Errorf("idx %d date=%s want %s", i, got[i].Date.Format("2006-01-02"), dates[i].Format("2006-01-02"))
+		}
+		if got[i].Value.StringFixed(2) != w {
+			t.Errorf("idx %d val=%s want %s", i, got[i].Value.StringFixed(2), w)
+		}
 	}
 
 	deflation := []cpiRateEntry{
@@ -154,35 +186,30 @@ func TestComputeBenchmarkSeriesDB(t *testing.T) {
 	defer func() { _ = mgr.Close() }()
 	q := mgr.Queries()
 
-	vwce, err := q.CreateInstrument(ctx, sqlcdb.CreateInstrumentParams{
-		ExchangeMic:       "XETR",
-		Ticker:            "VWCE",
-		Name:              "Vanguard FTSE All-World",
-		AssetClass:        "ETF",
-		Currency:          "EUR",
-		PreferredProvider: "AUTO",
-	})
-	if err != nil {
-		t.Fatalf("CreateInstrument VWCE: %v", err)
+	dates := []time.Time{
+		benchmarkTestDate("2025-01-03"),
+		benchmarkTestDate("2025-01-05"),
+		benchmarkTestDate("2025-01-06"),
+		benchmarkTestDate("2025-01-08"),
 	}
-	if _, err := q.CreateInstrument(ctx, sqlcdb.CreateInstrumentParams{
-		ExchangeMic:       "XWAR",
-		Ticker:            "NOPRICE",
-		Name:              "No Price ETF",
-		AssetClass:        "ETF",
-		Currency:          "PLN",
-		PreferredProvider: "AUTO",
-	}); err != nil {
-		t.Fatalf("CreateInstrument NOPRICE: %v", err)
+
+	cpiMissing, cpiMissingKey, err := ComputeBenchmarkSeries(ctx, q, dates, "cpi")
+	if err != nil {
+		t.Fatalf("cpi missing err=%v", err)
+	}
+	if cpiMissingKey != BenchmarkKeyCPI || len(cpiMissing) != 0 {
+		t.Fatalf("cpi missing key=%q len=%d want key cpi empty", cpiMissingKey, len(cpiMissing))
 	}
 
 	if _, err := mgr.DB().ExecContext(ctx, `
-		INSERT INTO market_prices (instrument_id, price_date, close_micros, currency, source)
-		VALUES (?, '2025-01-02', 100000000, 'EUR', 'YFINANCE'),
-		       (?, '2025-01-06', 105000000, 'EUR', 'YFINANCE'),
-		       (?, '2025-01-08', 110000000, 'EUR', 'YFINANCE')
-	`, vwce.ID, vwce.ID, vwce.ID); err != nil {
-		t.Fatalf("insert market_prices: %v", err)
+		INSERT INTO benchmark_prices (benchmark_key, price_date, close_micros, currency, source)
+		VALUES ('wig20', '2025-01-02', 100000000, 'PLN', 'YFINANCE'),
+		       ('wig20', '2025-01-06', 105000000, 'PLN', 'YFINANCE'),
+		       ('wig20', '2025-01-08', 110000000, 'PLN', 'YFINANCE'),
+		       ('dax', '2025-01-06', 200000000, 'EUR', 'YFINANCE'),
+		       ('dax', '2025-01-08', 210000000, 'EUR', 'YFINANCE')
+	`); err != nil {
+		t.Fatalf("insert benchmark_prices: %v", err)
 	}
 	if err := q.UpsertCpiMonthly(ctx, sqlcdb.UpsertCpiMonthlyParams{
 		YearMonth: "2025-01",
@@ -190,21 +217,6 @@ func TestComputeBenchmarkSeriesDB(t *testing.T) {
 		Notes:     "GUS",
 	}); err != nil {
 		t.Fatalf("UpsertCpiMonthly: %v", err)
-	}
-
-	opts, err := ListBenchmarkOptions(ctx, q)
-	if err != nil {
-		t.Fatalf("ListBenchmarkOptions: %v", err)
-	}
-	if len(opts) != 1 || opts[0].Ticker != "VWCE" {
-		t.Fatalf("options=%+v want single VWCE", opts)
-	}
-
-	dates := []time.Time{
-		benchmarkTestDate("2025-01-03"),
-		benchmarkTestDate("2025-01-05"),
-		benchmarkTestDate("2025-01-06"),
-		benchmarkTestDate("2025-01-08"),
 	}
 
 	for _, raw := range []string{"", "none", "NONE", "unknown"} {
@@ -224,17 +236,45 @@ func TestComputeBenchmarkSeriesDB(t *testing.T) {
 	if cpiKey != BenchmarkKeyCPI || len(cpiPts) != len(dates) || cpiPts[0].Value.StringFixed(2) != "0.00" {
 		t.Fatalf("cpi key=%q pts=%+v", cpiKey, cpiPts)
 	}
+	if cpiPts[len(cpiPts)-1].Value.LessThanOrEqual(decimal.Zero) {
+		t.Fatalf("cpi end value=%s want > 0", cpiPts[len(cpiPts)-1].Value)
+	}
 
-	for _, raw := range []string{opts[0].Key, "vwce"} {
+	for _, raw := range []string{"wig20", "WIG20", "wig"} {
 		pts, key, err := ComputeBenchmarkSeries(ctx, q, dates, raw)
 		if err != nil {
 			t.Fatalf("raw=%q err=%v", raw, err)
 		}
-		if key != opts[0].Key || len(pts) != len(dates) {
+		if key != "wig20" || len(pts) != len(dates) {
 			t.Fatalf("raw=%q key=%q len=%d", raw, key, len(pts))
 		}
-		if pts[0].Value.StringFixed(2) != "0.00" || pts[1].Value.StringFixed(2) != "0.00" || pts[2].Value.StringFixed(2) != "5.00" || pts[3].Value.StringFixed(2) != "10.00" {
-			t.Fatalf("raw=%q unexpected pts=%+v", raw, pts)
+		want := []string{"0.00", "0.00", "5.00", "10.00"}
+		for i, w := range want {
+			if pts[i].Value.StringFixed(2) != w {
+				t.Fatalf("raw=%q idx=%d val=%s want %s", raw, i, pts[i].Value.StringFixed(2), w)
+			}
 		}
+	}
+
+	daxPts, daxKey, err := ComputeBenchmarkSeries(ctx, q, dates, "dax")
+	if err != nil {
+		t.Fatalf("dax err=%v", err)
+	}
+	if daxKey != "dax" || len(daxPts) != len(dates) {
+		t.Fatalf("dax key=%q len=%d", daxKey, len(daxPts))
+	}
+	daxWant := []string{"0.00", "0.00", "0.00", "5.00"}
+	for i, w := range daxWant {
+		if daxPts[i].Value.StringFixed(2) != w {
+			t.Fatalf("dax idx=%d val=%s want %s", i, daxPts[i].Value.StringFixed(2), w)
+		}
+	}
+
+	missingPts, missingKey, err := ComputeBenchmarkSeries(ctx, q, dates, "sp500")
+	if err != nil {
+		t.Fatalf("missing err=%v", err)
+	}
+	if missingKey != "sp500" || len(missingPts) != 0 {
+		t.Fatalf("missing key=%q len=%d want key sp500 empty", missingKey, len(missingPts))
 	}
 }

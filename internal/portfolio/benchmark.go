@@ -4,15 +4,14 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"fmt"
 	"math"
 	"sort"
-	"strconv"
 	"strings"
 	"time"
 
 	"github.com/shopspring/decimal"
 
+	"pingfin/internal/benchmarks"
 	"pingfin/internal/db/sqlcdb"
 	"pingfin/internal/money"
 	"pingfin/internal/timeutil"
@@ -24,9 +23,10 @@ const (
 )
 
 type BenchmarkOption struct {
-	Key    string
-	Label  string
-	Ticker string
+	Key      string
+	Label    string
+	Ticker   string
+	LabelKey string
 }
 
 type BenchmarkPoint struct {
@@ -44,20 +44,23 @@ type cpiRateEntry struct {
 	YoYBps    int64
 }
 
-func ListBenchmarkOptions(ctx context.Context, q *sqlcdb.Queries) ([]BenchmarkOption, error) {
-	instruments, err := q.ListInstrumentsWithMarketPrices(ctx)
-	if err != nil {
-		return nil, err
-	}
-	options := make([]BenchmarkOption, 0, len(instruments))
-	for _, inst := range instruments {
-		label := fmt.Sprintf("%s (%s)", inst.Ticker, inst.ExchangeMic)
+func ListBenchmarkOptions(_ context.Context, _ *sqlcdb.Queries) ([]BenchmarkOption, error) {
+	defs := benchmarks.All()
+	options := make([]BenchmarkOption, 0, len(defs)+1)
+	for _, def := range defs {
 		options = append(options, BenchmarkOption{
-			Key:    fmt.Sprintf("instrument:%d", inst.ID),
-			Label:  label,
-			Ticker: inst.Ticker,
+			Key:      def.Key,
+			Label:    def.FallbackEN,
+			Ticker:   def.Ticker,
+			LabelKey: def.LabelKey,
 		})
 	}
+	options = append(options, BenchmarkOption{
+		Key:      BenchmarkKeyCPI,
+		Label:    "Polish CPI",
+		Ticker:   "CPI",
+		LabelKey: "investments.benchmark_cpi",
+	})
 	return options, nil
 }
 
@@ -92,10 +95,7 @@ func ComputeBenchmarkSeries(ctx context.Context, q *sqlcdb.Queries, dates []time
 		return AlignCPIBenchmarkSeries(normalizedDates, entries), BenchmarkKeyCPI, nil
 	}
 
-	instID, found, err := resolveBenchmarkInstrumentID(ctx, q, trimmed)
-	if err != nil {
-		return nil, "", err
-	}
+	def, found := benchmarks.Lookup(trimmed)
 	if !found {
 		return []BenchmarkPoint{}, "", nil
 	}
@@ -104,8 +104,8 @@ func ComputeBenchmarkSeries(ctx context.Context, q *sqlcdb.Queries, dates []time
 	endStr := timeutil.FormatISODate(normalizedDates[len(normalizedDates)-1])
 
 	var seed *benchmarkPricePoint
-	seedRow, err := q.GetLatestMarketPriceAsOfForInstrument(ctx, sqlcdb.GetLatestMarketPriceAsOfForInstrumentParams{
-		InstrumentID: instID,
+	seedRow, err := q.GetLatestBenchmarkPriceAsOf(ctx, sqlcdb.GetLatestBenchmarkPriceAsOfParams{
+		BenchmarkKey: def.Key,
 		PriceDate:    startStr,
 	})
 	if err == nil {
@@ -121,8 +121,8 @@ func ComputeBenchmarkSeries(ctx context.Context, q *sqlcdb.Queries, dates []time
 		return nil, "", err
 	}
 
-	rangeRows, err := q.ListMarketPriceHistoryRangeForInstrument(ctx, sqlcdb.ListMarketPriceHistoryRangeForInstrumentParams{
-		InstrumentID: instID,
+	rangeRows, err := q.ListBenchmarkPriceHistoryRange(ctx, sqlcdb.ListBenchmarkPriceHistoryRangeParams{
+		BenchmarkKey: def.Key,
 		PriceDate:    startStr,
 		PriceDate_2:  endStr,
 	})
@@ -141,86 +141,63 @@ func ComputeBenchmarkSeries(ctx context.Context, q *sqlcdb.Queries, dates []time
 		})
 	}
 
-	resolvedKey := fmt.Sprintf("instrument:%d", instID)
-	return AlignInstrumentBenchmarkSeries(normalizedDates, seed, prices), resolvedKey, nil
-}
-
-func resolveBenchmarkInstrumentID(ctx context.Context, q *sqlcdb.Queries, raw string) (int64, bool, error) {
-	if strings.HasPrefix(strings.ToLower(raw), "instrument:") {
-		idPart := strings.TrimSpace(raw[len("instrument:"):])
-		id, err := strconv.ParseInt(idPart, 10, 64)
-		if err != nil || id <= 0 {
-			return 0, false, nil
-		}
-		instruments, err := q.ListInstrumentsWithMarketPrices(ctx)
-		if err != nil {
-			return 0, false, err
-		}
-		for _, inst := range instruments {
-			if inst.ID == id {
-				return inst.ID, true, nil
-			}
-		}
-		return 0, false, nil
-	}
-
-	if id, err := strconv.ParseInt(raw, 10, 64); err == nil && id > 0 {
-		instruments, err := q.ListInstrumentsWithMarketPrices(ctx)
-		if err != nil {
-			return 0, false, err
-		}
-		for _, inst := range instruments {
-			if inst.ID == id {
-				return inst.ID, true, nil
-			}
-		}
-		return 0, false, nil
-	}
-
-	instruments, err := q.ListInstrumentsWithMarketPrices(ctx)
-	if err != nil {
-		return 0, false, err
-	}
-	for _, inst := range instruments {
-		if strings.EqualFold(inst.Ticker, raw) {
-			return inst.ID, true, nil
-		}
-	}
-	return 0, false, nil
+	return AlignInstrumentBenchmarkSeries(normalizedDates, seed, prices), def.Key, nil
 }
 
 func AlignInstrumentBenchmarkSeries(dates []time.Time, seed *benchmarkPricePoint, prices []benchmarkPricePoint) []BenchmarkPoint {
 	if len(dates) == 0 {
 		return []BenchmarkPoint{}
 	}
-	out := make([]BenchmarkPoint, 0, len(dates))
-	var current *benchmarkPricePoint
-	if seed != nil && seed.Price.GreaterThan(decZero) {
-		current = seed
-	}
-	var basePrice decimal.Decimal
-	hasBase := false
-	idx := 0
 
+	sortedPrices := make([]benchmarkPricePoint, len(prices))
+	copy(sortedPrices, prices)
+	sort.Slice(sortedPrices, func(i, j int) bool {
+		return dateOnly(sortedPrices[i].Date).Before(dateOnly(sortedPrices[j].Date))
+	})
+
+	startDate := dateOnly(dates[0])
+	var current *benchmarkPricePoint
+	if seed != nil && seed.Price.GreaterThan(decZero) && !dateOnly(seed.Date).After(startDate) {
+		copied := *seed
+		current = &copied
+	}
+	idx := 0
+	for idx < len(sortedPrices) && !dateOnly(sortedPrices[idx].Date).After(startDate) {
+		if sortedPrices[idx].Price.GreaterThan(decZero) {
+			p := sortedPrices[idx]
+			current = &p
+		}
+		idx++
+	}
+
+	var basePrice decimal.Decimal
+	hasStartPrice := current != nil && current.Price.GreaterThan(decZero)
+	if hasStartPrice {
+		basePrice = current.Price
+	} else {
+		for _, p := range sortedPrices[idx:] {
+			if p.Price.GreaterThan(decZero) {
+				basePrice = p.Price
+				break
+			}
+		}
+		if !basePrice.GreaterThan(decZero) {
+			return []BenchmarkPoint{}
+		}
+	}
+
+	out := make([]BenchmarkPoint, 0, len(dates))
 	for _, d := range dates {
 		curDate := dateOnly(d)
-		for idx < len(prices) && !dateOnly(prices[idx].Date).After(curDate) {
-			if prices[idx].Price.GreaterThan(decZero) {
-				p := prices[idx]
+		for idx < len(sortedPrices) && !dateOnly(sortedPrices[idx].Date).After(curDate) {
+			if sortedPrices[idx].Price.GreaterThan(decZero) {
+				p := sortedPrices[idx]
 				current = &p
 			}
 			idx++
 		}
 		if current == nil || current.Price.LessThanOrEqual(decZero) {
-			continue
-		}
-		if !hasBase {
-			basePrice = current.Price
-			hasBase = true
-			out = append(out, BenchmarkPoint{
-				Date:  curDate,
-				Value: quantizePct(decZero),
-			})
+			out = append(out, BenchmarkPoint{Date: curDate, Value: quantizePct(decZero)})
 			continue
 		}
 		pct := current.Price.Div(basePrice).Sub(decOne).Mul(decHundred)
@@ -247,6 +224,7 @@ func AlignCPIBenchmarkSeries(dates []time.Time, entries []cpiRateEntry) []Benchm
 	idx := 0
 	var activeBps int64
 	hasActive := false
+	activeStarted := false
 	index := 1.0
 	var prevDate time.Time
 	hasStarted := false
@@ -259,19 +237,25 @@ func AlignCPIBenchmarkSeries(dates []time.Time, entries []cpiRateEntry) []Benchm
 			hasActive = true
 			idx++
 		}
-		if !hasActive {
-			continue
-		}
 		if !hasStarted {
 			hasStarted = true
 			prevDate = curDate
-			out = append(out, BenchmarkPoint{
-				Date:  curDate,
-				Value: quantizePct(decZero),
-			})
+			out = append(out, BenchmarkPoint{Date: curDate, Value: quantizePct(decZero)})
+			if hasActive {
+				activeStarted = true
+			}
 			continue
 		}
-
+		if !hasActive {
+			out = append(out, BenchmarkPoint{Date: curDate, Value: quantizePct(decZero)})
+			continue
+		}
+		if !activeStarted {
+			activeStarted = true
+			prevDate = curDate
+			out = append(out, BenchmarkPoint{Date: curDate, Value: quantizePct(decZero)})
+			continue
+		}
 		days := float64(timeutil.DaysBetween(prevDate, curDate))
 		if days > 0 {
 			annualRate := float64(activeBps) / 10000.0
