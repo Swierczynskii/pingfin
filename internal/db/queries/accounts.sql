@@ -34,6 +34,15 @@ WHERE id = ?;
 -- name: DeleteAccount :execresult
 DELETE FROM accounts WHERE id = ?;
 
+-- name: DeleteAccountTransactions :exec
+DELETE FROM transactions WHERE account_id = ?;
+
+-- name: DeleteAccountCashBalances :exec
+DELETE FROM cash_balances WHERE account_id = ?;
+
+-- name: DeleteAccountBondPurchases :exec
+DELETE FROM bond_purchases WHERE account_id = ?;
+
 -- name: AccountExists :one
 SELECT 1 FROM accounts WHERE id = ?;
 

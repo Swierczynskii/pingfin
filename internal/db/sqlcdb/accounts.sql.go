@@ -89,6 +89,33 @@ func (q *Queries) DeleteAccount(ctx context.Context, id int64) (sql.Result, erro
 	return q.db.ExecContext(ctx, deleteAccount, id)
 }
 
+const deleteAccountBondPurchases = `-- name: DeleteAccountBondPurchases :exec
+DELETE FROM bond_purchases WHERE account_id = ?
+`
+
+func (q *Queries) DeleteAccountBondPurchases(ctx context.Context, accountID sql.NullInt64) error {
+	_, err := q.db.ExecContext(ctx, deleteAccountBondPurchases, accountID)
+	return err
+}
+
+const deleteAccountCashBalances = `-- name: DeleteAccountCashBalances :exec
+DELETE FROM cash_balances WHERE account_id = ?
+`
+
+func (q *Queries) DeleteAccountCashBalances(ctx context.Context, accountID int64) error {
+	_, err := q.db.ExecContext(ctx, deleteAccountCashBalances, accountID)
+	return err
+}
+
+const deleteAccountTransactions = `-- name: DeleteAccountTransactions :exec
+DELETE FROM transactions WHERE account_id = ?
+`
+
+func (q *Queries) DeleteAccountTransactions(ctx context.Context, accountID int64) error {
+	_, err := q.db.ExecContext(ctx, deleteAccountTransactions, accountID)
+	return err
+}
+
 const getAccount = `-- name: GetAccount :one
 SELECT id, name, broker, account_type, tax_wrapper, currency, notes, is_archived, created_at, updated_at
 FROM accounts

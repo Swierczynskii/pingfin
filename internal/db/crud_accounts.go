@@ -199,3 +199,29 @@ func DeleteAccount(ctx context.Context, q *sqlcdb.Queries, id int64) error {
 	}
 	return nil
 }
+
+func DeleteAccountCascade(ctx context.Context, mgr *DBManager, id int64) error {
+	return mgr.WithTx(ctx, func(tx *sql.Tx) error {
+		q := sqlcdb.New(tx)
+		if err := q.DeleteAccountTransactions(ctx, id); err != nil {
+			return err
+		}
+		if err := q.DeleteAccountCashBalances(ctx, id); err != nil {
+			return err
+		}
+		if err := q.DeleteAccountBondPurchases(ctx, sqlutil.NullInt64(&id)); err != nil {
+			return err
+		}
+		res, err := q.DeleteAccount(ctx, id)
+		if err != nil {
+			if sqlutil.IsConstraintErr(err) {
+				return conflictErr("Cannot delete this account because it is referenced by existing transactions, cash balances, or bonds.")
+			}
+			return err
+		}
+		if sqlutil.RowsAffected(res) == 0 {
+			return notFoundErr("Account %d not found.", id)
+		}
+		return nil
+	})
+}
