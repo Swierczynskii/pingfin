@@ -43,11 +43,11 @@ func TestChartsLeftPriceScaleAndSharedHoverOverlay(t *testing.T) {
 	appCSS := readChartAsset(t, filepath.Join("static", "css", "app.css"))
 	for _, want := range []string{
 		".chart-frame {",
-		"position: relative;",
+		"flex-direction: column;",
 		".chart-hover-panel {",
-		"position: absolute;",
-		"pointer-events: none;",
+		"order: -1;",
 		".chart-hover-panel[hidden]",
+		"visibility: hidden;",
 	} {
 		if !strings.Contains(appCSS, want) {
 			t.Errorf("app.css missing %q", want)

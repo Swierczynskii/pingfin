@@ -1757,50 +1757,49 @@ html[data-privacy="on"] .privacy-mask {
 }
 
 .chart-frame {
-  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
   width: 100%;
   min-width: 0;
 }
 
 .chart-hover-panel {
-  position: absolute;
-  top: var(--space-2);
-  right: var(--space-2);
-  z-index: 4;
-  pointer-events: none;
+  order: -1;
   display: flex;
-  flex-direction: column;
-  gap: 0.35rem;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem var(--space-4);
   box-sizing: border-box;
-  min-width: 13.5rem;
-  max-width: min(24rem, calc(100% - 1rem));
-  padding: 0.55rem 0.75rem;
-  border: 1px solid var(--color-border-strong);
+  width: 100%;
+  min-height: 2rem;
+  padding: 0.35rem 0.65rem;
+  border: 1px solid var(--color-border-subtle);
   border-radius: var(--radius-sm);
-  background-color: rgba(255, 255, 255, 0.94);
-  background-color: color-mix(in srgb, var(--color-bg-surface) 94%, transparent);
-  box-shadow: 0 4px 14px rgba(31, 32, 29, 0.1);
+  background-color: var(--color-bg-surface);
   font-size: var(--text-xs);
   line-height: 1.35;
   color: var(--color-ink-secondary);
 }
 
 .chart-hover-panel[hidden] {
-  display: none;
+  display: flex;
+  visibility: hidden;
 }
 
 .chart-hover-date {
-  padding-bottom: 0.25rem;
-  border-bottom: 1px solid var(--color-border-subtle);
+  padding-right: var(--space-3);
+  border-right: 1px solid var(--color-border-subtle);
   font-family: var(--font-mono);
   font-weight: 600;
   color: var(--color-ink-primary);
+  white-space: nowrap;
 }
 
 .chart-hover-row {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: var(--space-2);
+  gap: 0.35rem;
   min-width: 0;
 }
 
@@ -1812,15 +1811,12 @@ html[data-privacy="on"] .privacy-mask {
 }
 
 .chart-hover-swatch--empty {
-  visibility: hidden;
+  display: none;
 }
 
 .chart-hover-label {
-  flex: 1 1 auto;
-  min-width: 0;
+  color: var(--color-ink-secondary);
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .chart-hover-values {
@@ -1828,7 +1824,6 @@ html[data-privacy="on"] .privacy-mask {
   flex: 0 0 auto;
   align-items: baseline;
   gap: var(--space-1);
-  margin-left: var(--space-2);
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
@@ -1848,10 +1843,13 @@ html[data-privacy="on"] .privacy-mask {
 
 @media (max-width: 640px) {
   .chart-hover-panel {
-    min-width: 10.5rem;
-    max-width: calc(100% - 0.75rem);
-    padding: 0.4rem 0.55rem;
+    gap: 0.25rem var(--space-3);
+    padding: 0.3rem 0.5rem;
     font-size: 0.6875rem;
+  }
+
+  .chart-hover-date {
+    padding-right: var(--space-2);
   }
 }
 
