@@ -148,6 +148,7 @@ func parseBossaCSVText(text string) ([]*BossaParsedRow, error) {
 		}
 		parsedRows = append(parsedRows, parsed)
 	}
+	bossaApplyDividendCurrencyWarnings(parsedRows)
 	bossaPairFxLegs(parsedRows)
 	return parsedRows, nil
 }

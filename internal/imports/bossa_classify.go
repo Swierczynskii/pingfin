@@ -3,6 +3,7 @@ package imports
 import (
 	"fmt"
 	"regexp"
+	"sort"
 	"strings"
 
 	"github.com/shopspring/decimal"
@@ -22,9 +23,12 @@ var (
 )
 
 var (
-	bossaCent    = decimal.New(1, -2)
-	bossaHundred = decimal.NewFromInt(100)
-	bossaZero00  = decimal.New(0, -2)
+	bossaCent                      = decimal.New(1, -2)
+	bossaHundred                   = decimal.NewFromInt(100)
+	bossaZero00                    = decimal.New(0, -2)
+	bossaFxRelativeTolerance       = decimal.RequireFromString("0.0001")
+	bossaFxRateAbsoluteTolerance   = decimal.RequireFromString("0.0001")
+	bossaFxAmountAbsoluteTolerance = decimal.RequireFromString("0.05")
 )
 
 func DetectBossaTaxWrapper(accountRaw string) string {
@@ -139,6 +143,7 @@ func bossaParseOperationRow(rowNumber int, tradeDate, accountRaw, taxWrapper, cu
 		row.InstrumentName = sqlutil.StrPtr(strings.TrimSpace(tradeMatch[bossaBuyRE.SubexpIndex("name")]))
 		row.ISIN = sqlutil.StrPtr(tradeMatch[bossaBuyRE.SubexpIndex("isin")])
 		row.Ticker = sqlutil.StrPtr(tradeMatch[bossaBuyRE.SubexpIndex("ticker")])
+		row.titleCurrency = titleCcy
 		row.OrderID = sqlutil.StrPtr(orderID)
 		row.ExternalID = sqlutil.StrPtr("bossa:order:" + orderID)
 		if w := bossaJoinWarnings(warnings); w != nil {
@@ -157,17 +162,18 @@ func bossaParseOperationRow(rowNumber int, tradeDate, accountRaw, taxWrapper, cu
 		if rate.LessThanOrEqual(decimal.Zero) {
 			return nil, bossaErrf("Row %d: FX rate must be positive.", rowNumber)
 		}
+		matchesTitlePair := currency == fromCcy || currency == toCcy
 		var fxTxType, warningText string
-		if currency == fromCcy && amount.LessThan(decimal.Zero) {
+		if amount.LessThan(decimal.Zero) {
 			fxTxType = "FX_OUT"
-		} else if currency == toCcy && amount.GreaterThan(decimal.Zero) {
-			fxTxType = "FX_IN"
-		} else if amount.LessThan(decimal.Zero) {
-			fxTxType = "FX_OUT"
-			warningText = fmt.Sprintf("FX outflow currency (%s) does not match %s.", currency, fromCcy)
+			if !matchesTitlePair {
+				warningText = fmt.Sprintf("FX outflow currency (%s) does not match %s/%s.", currency, fromCcy, toCcy)
+			}
 		} else {
 			fxTxType = "FX_IN"
-			warningText = fmt.Sprintf("FX inflow currency (%s) does not match %s.", currency, toCcy)
+			if !matchesTitlePair {
+				warningText = fmt.Sprintf("FX inflow currency (%s) does not match %s/%s.", currency, fromCcy, toCcy)
+			}
 		}
 		row := base()
 		row.TxType = sqlutil.StrPtr(fxTxType)
@@ -189,9 +195,6 @@ func bossaParseOperationRow(rowNumber int, tradeDate, accountRaw, taxWrapper, cu
 			return nil, err
 		}
 		var warnings []string
-		if titleCcy != currency {
-			warnings = append(warnings, fmt.Sprintf("Currency mismatch between Waluta (%s) and title (%s).", currency, titleCcy))
-		}
 		if amount.LessThanOrEqual(decimal.Zero) {
 			warnings = append(warnings, "Expected positive Wartość for dividend.")
 		}
@@ -214,6 +217,7 @@ func bossaParseOperationRow(rowNumber int, tradeDate, accountRaw, taxWrapper, cu
 		row.GrossAmount = gross
 		row.Tax = tax
 		row.Ticker = sqlutil.StrPtr(ticker)
+		row.titleCurrency = titleCcy
 		row.DividendNetPct = bossaDecPtr(netPct)
 		if w := bossaJoinWarnings(warnings); w != nil {
 			row.Warning = w
@@ -236,9 +240,6 @@ func bossaParseOperationRow(rowNumber int, tradeDate, accountRaw, taxWrapper, cu
 		ticker := m[bossaDividendRevRE.SubexpIndex("ticker")]
 		titleCcy := m[bossaDividendRevRE.SubexpIndex("ccy")]
 		var warnings []string
-		if titleCcy != currency {
-			warnings = append(warnings, fmt.Sprintf("Currency mismatch between Waluta (%s) and title (%s).", currency, titleCcy))
-		}
 		if amount.GreaterThanOrEqual(decimal.Zero) {
 			warnings = append(warnings, "Expected negative Wartość for dividend reversal.")
 		}
@@ -246,6 +247,7 @@ func bossaParseOperationRow(rowNumber int, tradeDate, accountRaw, taxWrapper, cu
 		row.TxType = sqlutil.StrPtr("DIVIDEND_REVERSAL")
 		row.GrossAmount = amount
 		row.Ticker = sqlutil.StrPtr(ticker)
+		row.titleCurrency = titleCcy
 		if w := bossaJoinWarnings(warnings); w != nil {
 			row.Warning = w
 			row.Status = BossaRowStatusWarning
@@ -259,38 +261,206 @@ func bossaParseOperationRow(rowNumber int, tradeDate, accountRaw, taxWrapper, cu
 	return row, nil
 }
 
-func bossaPairFxLegs(rows []*BossaParsedRow) {
-	type fxKey struct{ date, account, title string }
-	unpaired := map[fxKey][]*BossaParsedRow{}
-	counter := map[fxKey]int{}
+func bossaAppendWarning(row *BossaParsedRow, warning string) {
+	if row.Warning != nil && strings.TrimSpace(*row.Warning) != "" {
+		row.Warning = sqlutil.StrPtr(strings.TrimSpace(*row.Warning + " " + warning))
+	} else {
+		row.Warning = sqlutil.StrPtr(warning)
+	}
+	row.Status = BossaRowStatusWarning
+}
+
+func bossaApplyDividendCurrencyWarnings(rows []*BossaParsedRow) {
+	instrumentCurrencies := map[string]map[string]bool{}
 	for _, row := range rows {
+		if row.TxType == nil || row.Ticker == nil || row.titleCurrency == "" {
+			continue
+		}
+		if *row.TxType != "BUY" && *row.TxType != "SELL" {
+			continue
+		}
+		key := strings.ToUpper(bossaStrVal(row.Ticker))
+		if instrumentCurrencies[key] == nil {
+			instrumentCurrencies[key] = map[string]bool{}
+		}
+		instrumentCurrencies[key][row.titleCurrency] = true
+	}
+	for _, row := range rows {
+		if row.TxType == nil || row.titleCurrency == "" || row.titleCurrency == row.Currency {
+			continue
+		}
+		if *row.TxType != "DIVIDEND" && *row.TxType != "DIVIDEND_REVERSAL" {
+			continue
+		}
+		key := strings.ToUpper(bossaStrVal(row.Ticker))
+		known := instrumentCurrencies[key]
+		if len(known) == 0 || known[row.titleCurrency] {
+			continue
+		}
+		bossaAppendWarning(row, fmt.Sprintf("Currency mismatch between Waluta (%s) and title (%s).", row.Currency, row.titleCurrency))
+	}
+}
+
+type bossaFxPairKey struct {
+	date    string
+	account string
+	fromCcy string
+	toCcy   string
+}
+
+func bossaFxCurrency(row *BossaParsedRow) string {
+	return strings.ToUpper(strings.TrimSpace(row.Currency))
+}
+
+func bossaFxTolerance(base, minimum decimal.Decimal) decimal.Decimal {
+	tol := base.Abs().Mul(bossaFxRelativeTolerance)
+	if tol.LessThan(minimum) {
+		return minimum
+	}
+	return tol
+}
+
+func bossaFxConversionMultiplier(row *BossaParsedRow, fromCcy, toCcy string) (decimal.Decimal, bool) {
+	if row.FxRate == nil || !row.FxRate.IsPositive() || fromCcy == "" || toCcy == "" || fromCcy == toCcy {
+		return decimal.Zero, false
+	}
+	rate := *row.FxRate
+	one := decimal.NewFromInt(1)
+	titleFrom := bossaStrVal(row.FxFromCurrency)
+	titleTo := bossaStrVal(row.FxToCurrency)
+	sameOrder := titleFrom == fromCcy && titleTo == toCcy
+	reverseOrder := titleFrom == toCcy && titleTo == fromCcy
+	if !sameOrder && !reverseOrder {
+		return decimal.Zero, false
+	}
+	if fromCcy == "PLN" && toCcy != "PLN" {
+		return one.Div(rate), true
+	}
+	if fromCcy != "PLN" && toCcy == "PLN" {
+		return rate, true
+	}
+	if sameOrder {
+		return rate, true
+	}
+	return one.Div(rate), true
+}
+
+func bossaFxLegsCompatible(outRow, inRow *BossaParsedRow) (decimal.Decimal, bool) {
+	outCcy := bossaFxCurrency(outRow)
+	inCcy := bossaFxCurrency(inRow)
+	if outCcy == "" || inCcy == "" || outCcy == inCcy {
+		return decimal.Zero, false
+	}
+	outRate, ok := bossaFxConversionMultiplier(outRow, outCcy, inCcy)
+	if !ok {
+		return decimal.Zero, false
+	}
+	inRate, ok := bossaFxConversionMultiplier(inRow, outCcy, inCcy)
+	if !ok {
+		return decimal.Zero, false
+	}
+	rateDiff := outRate.Sub(inRate).Abs()
+	if rateDiff.GreaterThan(bossaFxTolerance(outRate, bossaFxRateAbsoluteTolerance)) {
+		return decimal.Zero, false
+	}
+	inAmount := inRow.Amount.Abs()
+	expected := outRow.Amount.Abs().Mul(outRate)
+	amountDiff := expected.Sub(inAmount).Abs()
+	if amountDiff.GreaterThan(bossaFxTolerance(inAmount, bossaFxAmountAbsoluteTolerance)) {
+		return decimal.Zero, false
+	}
+	return rateDiff.Add(amountDiff), true
+}
+
+type bossaFxGroupKey struct {
+	date    string
+	account string
+}
+
+type bossaFxCandidate struct {
+	key    bossaFxPairKey
+	outPos int
+	inPos  int
+	outRow *BossaParsedRow
+	inRow  *BossaParsedRow
+	score  decimal.Decimal
+}
+
+func bossaPairFxLegs(rows []*BossaParsedRow) {
+	outGroups := map[bossaFxGroupKey][]int{}
+	inGroups := map[bossaFxGroupKey][]int{}
+	for i, row := range rows {
 		if row.TxType == nil {
 			continue
 		}
-		key := fxKey{row.TradeDate, row.AccountRaw, row.OperationTitle}
+		groupKey := bossaFxGroupKey{date: row.TradeDate, account: row.AccountRaw}
 		switch *row.TxType {
 		case "FX_OUT":
-			unpaired[key] = append(unpaired[key], row)
+			outGroups[groupKey] = append(outGroups[groupKey], i)
 		case "FX_IN":
-			candidates := unpaired[key]
-			if len(candidates) > 0 {
-				outRow := candidates[0]
-				unpaired[key] = candidates[1:]
-				counter[key]++
-				pairID := fmt.Sprintf("fx:%s:%s:%s->%s:%d", row.TradeDate, row.AccountRaw, bossaStrVal(row.FxFromCurrency), bossaStrVal(row.FxToCurrency), counter[key])
-				outRow.FxPairID = sqlutil.StrPtr(pairID)
-				row.FxPairID = sqlutil.StrPtr(pairID)
-			} else if row.Warning == nil {
-				row.Warning = sqlutil.StrPtr("Unpaired FX inflow leg (missing matching FX outflow).")
-				row.Status = BossaRowStatusWarning
+			inGroups[groupKey] = append(inGroups[groupKey], i)
+		}
+	}
+	var candidates []bossaFxCandidate
+	for groupKey, inIdxs := range inGroups {
+		outIdxs := outGroups[groupKey]
+		for _, outPos := range outIdxs {
+			outRow := rows[outPos]
+			for _, inPos := range inIdxs {
+				inRow := rows[inPos]
+				score, ok := bossaFxLegsCompatible(outRow, inRow)
+				if !ok {
+					continue
+				}
+				key := bossaFxPairKey{
+					date:    outRow.TradeDate,
+					account: outRow.AccountRaw,
+					fromCcy: bossaFxCurrency(outRow),
+					toCcy:   bossaFxCurrency(inRow),
+				}
+				candidates = append(candidates, bossaFxCandidate{
+					key: key, outPos: outPos, inPos: inPos, outRow: outRow, inRow: inRow, score: score,
+				})
 			}
 		}
 	}
-	for _, candidates := range unpaired {
-		for _, outRow := range candidates {
-			if outRow.Warning == nil {
-				outRow.Warning = sqlutil.StrPtr("Unpaired FX outflow leg (missing matching FX inflow).")
-				outRow.Status = BossaRowStatusWarning
+	sort.Slice(candidates, func(i, j int) bool {
+		if !candidates[i].score.Equal(candidates[j].score) {
+			return candidates[i].score.LessThan(candidates[j].score)
+		}
+		if candidates[i].outPos != candidates[j].outPos {
+			return candidates[i].outPos < candidates[j].outPos
+		}
+		return candidates[i].inPos < candidates[j].inPos
+	})
+	matchedOut := map[int]bool{}
+	matchedIn := map[int]bool{}
+	counter := map[bossaFxPairKey]int{}
+	for _, candidate := range candidates {
+		if matchedOut[candidate.outPos] || matchedIn[candidate.inPos] {
+			continue
+		}
+		matchedOut[candidate.outPos] = true
+		matchedIn[candidate.inPos] = true
+		counter[candidate.key]++
+		pairID := fmt.Sprintf("fx:%s:%s:%s->%s:%d", candidate.key.date, candidate.key.account, candidate.key.fromCcy, candidate.key.toCcy, counter[candidate.key])
+		candidate.outRow.FxPairID = sqlutil.StrPtr(pairID)
+		candidate.inRow.FxPairID = sqlutil.StrPtr(pairID)
+	}
+	for i, row := range rows {
+		if row.TxType == nil {
+			continue
+		}
+		switch *row.TxType {
+		case "FX_IN":
+			if !matchedIn[i] && row.Warning == nil {
+				row.Warning = sqlutil.StrPtr("Unpaired FX inflow leg (missing matching FX outflow).")
+				row.Status = BossaRowStatusWarning
+			}
+		case "FX_OUT":
+			if !matchedOut[i] && row.Warning == nil {
+				row.Warning = sqlutil.StrPtr("Unpaired FX outflow leg (missing matching FX inflow).")
+				row.Status = BossaRowStatusWarning
 			}
 		}
 	}

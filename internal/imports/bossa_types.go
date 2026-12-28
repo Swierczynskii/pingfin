@@ -53,6 +53,7 @@ type BossaParsedRow struct {
 	Status          string           `json:"status"`
 	IsDuplicate     bool             `json:"is_duplicate"`
 	Warning         *string          `json:"warning"`
+	titleCurrency   string
 }
 
 func bossaDecPtr(d decimal.Decimal) *decimal.Decimal { return &d }
