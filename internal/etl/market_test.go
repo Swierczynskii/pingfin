@@ -450,7 +450,7 @@ func TestSyncMarketDataFetchesBenchmarksWithoutInstruments(t *testing.T) {
 	}
 	foundCursor := false
 	for _, call := range second.calls {
-		if call == [3]string{"WIG20.WA", "2026-12-04", "2026-12-04"} {
+		if call == [3]string{"ETFBW20TR.WA", "2026-12-04", "2026-12-04"} {
 			foundCursor = true
 			break
 		}
@@ -465,7 +465,7 @@ func TestSyncBenchmarkPanicIsolationContinuesRemaining(t *testing.T) {
 	defs := benchmarks.All()
 	var logs []string
 	fetcher := YFinanceFetcherFunc(func(_ context.Context, symbol, _, _ string) (RawYFinanceHistory, error) {
-		if symbol == "WIG20.WA" {
+		if symbol == "ETFBW20TR.WA" {
 			panic("benchmark provider exploded")
 		}
 		for _, def := range defs {
@@ -559,7 +559,7 @@ func TestSyncThrottlesAcrossInstrumentBenchmarkBoundary(t *testing.T) {
 	if summary.InstrumentsSynced != 1 || summary.BenchmarksSynced != len(defs) {
 		t.Fatalf("summary = %+v", summary)
 	}
-	if len(events) < 3 || events[0] != "fetch:PKN.WA" || events[1] != "sleep" || events[2] != "fetch:WIG20.WA" {
+	if len(events) < 3 || events[0] != "fetch:PKN.WA" || events[1] != "sleep" || events[2] != "fetch:ETFBW20TR.WA" {
 		t.Fatalf("events = %v", events)
 	}
 	if sleeps != len(defs) {

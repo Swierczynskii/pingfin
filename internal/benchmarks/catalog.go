@@ -22,9 +22,9 @@ var catalog = []Definition{
 		FallbackEN:     "WIG20 (Warsaw)",
 		Currency:       "PLN",
 		ExchangeMIC:    "XWAR",
-		YFinanceSymbol: "WIG20.WA",
+		YFinanceSymbol: "ETFBW20TR.WA",
 		StooqSymbol:    "wig20",
-		Aliases:        []string{"wig"},
+		Aliases:        []string{"wig", "WIG20.WA"},
 	},
 	{
 		Key:            "mwig40",
