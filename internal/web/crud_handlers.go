@@ -296,7 +296,7 @@ func (h *crudHandlers) handleDelete(spec *crudSpec) http.HandlerFunc {
 			if errors.Is(err, db.ErrConflict) {
 				out := &crudOutcome{formErrs: []string{crudStripErr(err)}}
 				data := h.baseContext(spec, h.loadDataOrEmpty(spec, crudQueryVals(r.URL.Query())), nil, out, 0, nil)
-				if spec.section == "accounts" {
+				if spec.delCascade != nil {
 					if acc, getErr := db.GetAccount(r.Context(), h.mgr.ReadQueries(), id); getErr == nil && acc != nil {
 						qs := ""
 						if p, ok := data["pagination"].(crudPaginationView); ok {
