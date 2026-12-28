@@ -19,11 +19,8 @@ type invBenchmarksPayload struct {
 	Benchmarks []invBenchmarkOptionJSON `json:"benchmarks"`
 }
 
-func invLocalizedBenchmarkOptions(s *Server, r *http.Request) ([]invBenchmarkOptionJSON, error) {
-	options, err := portfolio.ListBenchmarkOptions(r.Context(), nil)
-	if err != nil {
-		return nil, err
-	}
+func invLocalizedBenchmarkOptions(s *Server, r *http.Request) []invBenchmarkOptionJSON {
+	options := portfolio.ListBenchmarkOptions()
 	lang := LangFromContext(r.Context())
 	var tr *Translator
 	if s != nil {
@@ -43,19 +40,11 @@ func invLocalizedBenchmarkOptions(s *Server, r *http.Request) ([]invBenchmarkOpt
 			Ticker: opt.Ticker,
 		})
 	}
-	return items, nil
+	return items
 }
 
-func invHandleBenchmarksJSON(s *Server, mgr *db.DBManager, w http.ResponseWriter, r *http.Request) {
-	if mgr == nil {
-		writeJSONDetail(w, http.StatusInternalServerError, "database manager is not configured")
-		return
-	}
-	items, err := invLocalizedBenchmarkOptions(s, r)
-	if err != nil {
-		writeJSONDetail(w, http.StatusInternalServerError, err.Error())
-		return
-	}
+func invHandleBenchmarksJSON(s *Server, w http.ResponseWriter, r *http.Request) {
+	items := invLocalizedBenchmarkOptions(s, r)
 	writeJSON(w, http.StatusOK, invBenchmarksPayload{
 		Benchmarks: items,
 	})
@@ -116,7 +105,7 @@ func invHandlePerformanceJSON(s *Server, mgr *db.DBManager, w http.ResponseWrite
 		})
 	}
 	benchmarkRaw := r.URL.Query().Get("benchmark")
-	benchPoints, resolvedBenchmark, err := portfolio.ComputeBenchmarkSeries(r.Context(), mgr.ReadQueries(), dates, benchmarkRaw)
+	benchPoints, resolvedBenchmark, err := portfolio.ComputeBenchmarkSeries(r.Context(), mgr.ReadQueries(), dates, benchmarkRaw, f.currency)
 	if err != nil {
 		writeJSONDetail(w, http.StatusInternalServerError, err.Error())
 		return

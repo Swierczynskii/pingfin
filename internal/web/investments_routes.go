@@ -32,7 +32,7 @@ func RegisterInvestmentsRoutes(s *Server, mgr *db.DBManager) {
 		invHandlePerformanceJSON(s, mgr, w, r)
 	})
 	s.HandleFunc("GET /investments/benchmarks.json", func(w http.ResponseWriter, r *http.Request) {
-		invHandleBenchmarksJSON(s, mgr, w, r)
+		invHandleBenchmarksJSON(s, w, r)
 	})
 	s.HandleFunc("GET /investments/positions/{instrument_id}/chart.json", func(w http.ResponseWriter, r *http.Request) {
 		invHandlePositionChartJSON(s, mgr, w, r)
@@ -189,11 +189,7 @@ func invHandleOverview(s *Server, mgr *db.DBManager, w http.ResponseWriter, r *h
 	}
 	filterQS := invBuildQueryString(f.currency, f.accountID, f.taxWrapper, f.groupBy, f.asOfRaw)
 	lang := LangFromContext(r.Context())
-	benchmarkOptions, err := invLocalizedBenchmarkOptions(s, r)
-	if err != nil {
-		writeJSONDetail(w, http.StatusInternalServerError, err.Error())
-		return
-	}
+	benchmarkOptions := invLocalizedBenchmarkOptions(s, r)
 	reportView := invReportViewFrom(report, filterQS, s.Translator(), lang)
 	reportView.QuoteFreshness = buildQuoteFreshnessView(report, f.asOf, s.nowTime(), report.LatestPriceDate, s.Translator(), lang, settings.LiveQuotesEnabled, r.URL.RequestURI(), "#investments-workspace")
 	data := map[string]any{

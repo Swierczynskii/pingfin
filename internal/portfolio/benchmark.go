@@ -35,8 +35,9 @@ type BenchmarkPoint struct {
 }
 
 type benchmarkPricePoint struct {
-	Date  time.Time
-	Price decimal.Decimal
+	Date     time.Time
+	Price    decimal.Decimal
+	Currency string
 }
 
 type cpiRateEntry struct {
@@ -44,7 +45,7 @@ type cpiRateEntry struct {
 	YoYBps    int64
 }
 
-func ListBenchmarkOptions(_ context.Context, _ *sqlcdb.Queries) ([]BenchmarkOption, error) {
+func ListBenchmarkOptions() []BenchmarkOption {
 	defs := benchmarks.All()
 	options := make([]BenchmarkOption, 0, len(defs)+1)
 	for _, def := range defs {
@@ -61,10 +62,10 @@ func ListBenchmarkOptions(_ context.Context, _ *sqlcdb.Queries) ([]BenchmarkOpti
 		Ticker:   "CPI",
 		LabelKey: "investments.benchmark_cpi",
 	})
-	return options, nil
+	return options
 }
 
-func ComputeBenchmarkSeries(ctx context.Context, q *sqlcdb.Queries, dates []time.Time, rawBenchmark string) ([]BenchmarkPoint, string, error) {
+func ComputeBenchmarkSeries(ctx context.Context, q *sqlcdb.Queries, dates []time.Time, rawBenchmark, reportingCurrency string) ([]BenchmarkPoint, string, error) {
 	trimmed := strings.TrimSpace(rawBenchmark)
 	if trimmed == "" || strings.EqualFold(trimmed, BenchmarkKeyNone) {
 		return []BenchmarkPoint{}, "", nil
@@ -114,8 +115,9 @@ func ComputeBenchmarkSeries(ctx context.Context, q *sqlcdb.Queries, dates []time
 			return nil, "", parseErr
 		}
 		seed = &benchmarkPricePoint{
-			Date:  sd,
-			Price: money.ScaledIntToDecimal(seedRow.PriceMicros, money.ScaleMicros),
+			Date:     sd,
+			Price:    money.ScaledIntToDecimal(seedRow.PriceMicros, money.ScaleMicros),
+			Currency: seedRow.Currency,
 		}
 	} else if !errors.Is(err, sql.ErrNoRows) {
 		return nil, "", err
@@ -136,12 +138,75 @@ func ComputeBenchmarkSeries(ctx context.Context, q *sqlcdb.Queries, dates []time
 			return nil, "", parseErr
 		}
 		prices = append(prices, benchmarkPricePoint{
-			Date:  pd,
-			Price: money.ScaledIntToDecimal(row.PriceMicros, money.ScaleMicros),
+			Date:     pd,
+			Price:    money.ScaledIntToDecimal(row.PriceMicros, money.ScaleMicros),
+			Currency: row.Currency,
 		})
 	}
 
-	return AlignInstrumentBenchmarkSeries(normalizedDates, seed, prices), def.Key, nil
+	convertedSeed, convertedPrices, available, err := convertBenchmarkPrices(ctx, q, def, reportingCurrency, normalizedDates[len(normalizedDates)-1], seed, prices)
+	if err != nil {
+		return nil, "", err
+	}
+	if !available {
+		return []BenchmarkPoint{}, def.Key, nil
+	}
+	return AlignInstrumentBenchmarkSeries(normalizedDates, convertedSeed, convertedPrices), def.Key, nil
+}
+
+func convertBenchmarkPrices(ctx context.Context, q *sqlcdb.Queries, def benchmarks.Definition, reportingCurrency string, asOf time.Time, seed *benchmarkPricePoint, prices []benchmarkPricePoint) (*benchmarkPricePoint, []benchmarkPricePoint, bool, error) {
+	target := string(normalizeReportingCurrency(reportingCurrency))
+	currencyOf := func(p benchmarkPricePoint) string {
+		if c := strings.ToUpper(strings.TrimSpace(p.Currency)); c != "" {
+			return c
+		}
+		return strings.ToUpper(strings.TrimSpace(def.Currency))
+	}
+	needsFX := seed != nil && currencyOf(*seed) != target
+	if !needsFX {
+		for _, p := range prices {
+			if currencyOf(p) != target {
+				needsFX = true
+				break
+			}
+		}
+	}
+	var fx *fxConverter
+	if needsFX {
+		var err error
+		fx, err = loadFXConverter(ctx, q, asOf)
+		if err != nil {
+			return nil, nil, false, err
+		}
+	}
+	convert := func(p benchmarkPricePoint) (benchmarkPricePoint, bool) {
+		if src := currencyOf(p); src != target {
+			converted := fx.convert(p.Price, src, target, dateOnly(p.Date), nil)
+			if !converted.GreaterThan(decZero) && p.Price.GreaterThan(decZero) {
+				return benchmarkPricePoint{}, false
+			}
+			p.Price = converted
+		}
+		p.Currency = target
+		return p, true
+	}
+	var convertedSeed *benchmarkPricePoint
+	if seed != nil {
+		converted, ok := convert(*seed)
+		if !ok {
+			return nil, nil, false, nil
+		}
+		convertedSeed = &converted
+	}
+	convertedPrices := make([]benchmarkPricePoint, len(prices))
+	for i, p := range prices {
+		converted, ok := convert(p)
+		if !ok {
+			return nil, nil, false, nil
+		}
+		convertedPrices[i] = converted
+	}
+	return convertedSeed, convertedPrices, true, nil
 }
 
 func AlignInstrumentBenchmarkSeries(dates []time.Time, seed *benchmarkPricePoint, prices []benchmarkPricePoint) []BenchmarkPoint {

@@ -22,10 +22,7 @@ func benchmarkTestDate(s string) time.Time {
 
 func TestListBenchmarkOptionsCurated(t *testing.T) {
 	t.Parallel()
-	opts, err := ListBenchmarkOptions(context.Background(), nil)
-	if err != nil {
-		t.Fatalf("ListBenchmarkOptions: %v", err)
-	}
+	opts := ListBenchmarkOptions()
 	wantKeys := []string{
 		"wig20", "mwig40", "sp500", "nasdaq100", "msci_world", "msci_acwi",
 		"dax", "ftse100", "nikkei225", "eurostoxx50", "cac40", "cpi",
@@ -193,7 +190,7 @@ func TestComputeBenchmarkSeriesDB(t *testing.T) {
 		benchmarkTestDate("2025-01-08"),
 	}
 
-	cpiMissing, cpiMissingKey, err := ComputeBenchmarkSeries(ctx, q, dates, "cpi")
+	cpiMissing, cpiMissingKey, err := ComputeBenchmarkSeries(ctx, q, dates, "cpi", "PLN")
 	if err != nil {
 		t.Fatalf("cpi missing err=%v", err)
 	}
@@ -211,6 +208,14 @@ func TestComputeBenchmarkSeriesDB(t *testing.T) {
 	`); err != nil {
 		t.Fatalf("insert benchmark_prices: %v", err)
 	}
+	if _, err := mgr.DB().ExecContext(ctx, `
+		INSERT INTO fx_rates (rate_date, currency, rate_e6, table_no, source)
+		VALUES ('2025-01-02', 'EUR', 4000000, '001/A/NBP', 'NBP'),
+		       ('2025-01-06', 'EUR', 4000000, '001/A/NBP', 'NBP'),
+		       ('2025-01-08', 'EUR', 4000000, '001/A/NBP', 'NBP')
+	`); err != nil {
+		t.Fatalf("insert fx_rates: %v", err)
+	}
 	if err := q.UpsertCpiMonthly(ctx, sqlcdb.UpsertCpiMonthlyParams{
 		YearMonth: "2025-01",
 		YoyBps:    500,
@@ -220,7 +225,7 @@ func TestComputeBenchmarkSeriesDB(t *testing.T) {
 	}
 
 	for _, raw := range []string{"", "none", "NONE", "unknown"} {
-		pts, key, err := ComputeBenchmarkSeries(ctx, q, dates, raw)
+		pts, key, err := ComputeBenchmarkSeries(ctx, q, dates, raw, "PLN")
 		if err != nil {
 			t.Fatalf("raw=%q err=%v", raw, err)
 		}
@@ -229,7 +234,7 @@ func TestComputeBenchmarkSeriesDB(t *testing.T) {
 		}
 	}
 
-	cpiPts, cpiKey, err := ComputeBenchmarkSeries(ctx, q, dates, "cpi")
+	cpiPts, cpiKey, err := ComputeBenchmarkSeries(ctx, q, dates, "cpi", "PLN")
 	if err != nil {
 		t.Fatalf("cpi err=%v", err)
 	}
@@ -241,7 +246,7 @@ func TestComputeBenchmarkSeriesDB(t *testing.T) {
 	}
 
 	for _, raw := range []string{"wig20", "WIG20", "wig"} {
-		pts, key, err := ComputeBenchmarkSeries(ctx, q, dates, raw)
+		pts, key, err := ComputeBenchmarkSeries(ctx, q, dates, raw, "PLN")
 		if err != nil {
 			t.Fatalf("raw=%q err=%v", raw, err)
 		}
@@ -256,7 +261,7 @@ func TestComputeBenchmarkSeriesDB(t *testing.T) {
 		}
 	}
 
-	daxPts, daxKey, err := ComputeBenchmarkSeries(ctx, q, dates, "dax")
+	daxPts, daxKey, err := ComputeBenchmarkSeries(ctx, q, dates, "dax", "PLN")
 	if err != nil {
 		t.Fatalf("dax err=%v", err)
 	}
@@ -270,11 +275,81 @@ func TestComputeBenchmarkSeriesDB(t *testing.T) {
 		}
 	}
 
-	missingPts, missingKey, err := ComputeBenchmarkSeries(ctx, q, dates, "sp500")
+	missingPts, missingKey, err := ComputeBenchmarkSeries(ctx, q, dates, "sp500", "PLN")
 	if err != nil {
 		t.Fatalf("missing err=%v", err)
 	}
 	if missingKey != "sp500" || len(missingPts) != 0 {
 		t.Fatalf("missing key=%q len=%d want key sp500 empty", missingKey, len(missingPts))
+	}
+}
+
+func TestComputeBenchmarkSeriesConvertsToReportingCurrency(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	dbPath := filepath.Join(t.TempDir(), "bench_fx.db")
+	mgr, _, err := db.OpenInitialized(dbPath)
+	if err != nil {
+		t.Fatalf("OpenInitialized: %v", err)
+	}
+	defer func() { _ = mgr.Close() }()
+	q := mgr.Queries()
+
+	dates := []time.Time{
+		benchmarkTestDate("2025-01-03"),
+		benchmarkTestDate("2025-01-06"),
+		benchmarkTestDate("2025-01-08"),
+	}
+	if _, err := mgr.DB().ExecContext(ctx, `
+		INSERT INTO benchmark_prices (benchmark_key, price_date, close_micros, currency, source)
+		VALUES ('sp500', '2025-01-02', 100000000, 'USD', 'YFINANCE'),
+		       ('sp500', '2025-01-06', 100000000, 'USD', 'YFINANCE'),
+		       ('sp500', '2025-01-08', 100000000, 'USD', 'YFINANCE')
+	`); err != nil {
+		t.Fatalf("insert benchmark_prices: %v", err)
+	}
+
+	missingPts, missingKey, err := ComputeBenchmarkSeries(ctx, q, dates, "sp500", "PLN")
+	if err != nil {
+		t.Fatalf("missing fx err=%v", err)
+	}
+	if missingKey != "sp500" || len(missingPts) != 0 {
+		t.Fatalf("missing fx key=%q len=%d want key sp500 empty", missingKey, len(missingPts))
+	}
+
+	if _, err := mgr.DB().ExecContext(ctx, `
+		INSERT INTO fx_rates (rate_date, currency, rate_e6, table_no, source)
+		VALUES ('2025-01-02', 'USD', 4000000, '001/A/NBP', 'NBP'),
+		       ('2025-01-06', 'USD', 4000000, '001/A/NBP', 'NBP'),
+		       ('2025-01-08', 'USD', 5000000, '001/A/NBP', 'NBP')
+	`); err != nil {
+		t.Fatalf("insert fx_rates: %v", err)
+	}
+
+	plnPts, plnKey, err := ComputeBenchmarkSeries(ctx, q, dates, "sp500", "PLN")
+	if err != nil {
+		t.Fatalf("PLN err=%v", err)
+	}
+	if plnKey != "sp500" || len(plnPts) != len(dates) {
+		t.Fatalf("PLN key=%q len=%d", plnKey, len(plnPts))
+	}
+	plnWant := []string{"0.00", "0.00", "25.00"}
+	for i, w := range plnWant {
+		if plnPts[i].Value.StringFixed(2) != w {
+			t.Fatalf("PLN idx=%d val=%s want %s", i, plnPts[i].Value.StringFixed(2), w)
+		}
+	}
+
+	usdPts, usdKey, err := ComputeBenchmarkSeries(ctx, q, dates, "sp500", "USD")
+	if err != nil {
+		t.Fatalf("USD err=%v", err)
+	}
+	if usdKey != "sp500" || len(usdPts) != len(dates) {
+		t.Fatalf("USD key=%q len=%d", usdKey, len(usdPts))
+	}
+	for i := range usdPts {
+		if usdPts[i].Value.StringFixed(2) != "0.00" {
+			t.Fatalf("USD idx=%d val=%s want 0.00", i, usdPts[i].Value.StringFixed(2))
+		}
 	}
 }
