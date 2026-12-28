@@ -16,7 +16,7 @@ import (
 	"pingfin/internal/web"
 )
 
-var version = "1.28.0"
+var version = "1.29.0"
 
 const usage = `PingFin - self-hosted personal net worth and investment tracker
 
