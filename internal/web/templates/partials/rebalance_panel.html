@@ -110,11 +110,6 @@
           class="form-input mono privacy-mask"
           value="{{$rb.NewCashInput}}"
           placeholder="0.00"
-          hx-post="/dashboard/rebalance-preview"
-          hx-trigger="input changed delay:300ms"
-          hx-target="#rebalance-panel"
-          hx-swap="outerHTML"
-          hx-include="closest form"
         >
         <p class="form-hint">{{t "dashboard.rebalance_new_cash_hint"}}</p>
       </div>

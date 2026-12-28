@@ -764,3 +764,54 @@ func TestDashboardRangePillsAndPeriodSummary(t *testing.T) {
 		t.Errorf("HTMX dashboard partial missing range pills or period summary")
 	}
 }
+
+func TestDashboardRebalancePreviewOnlyOnSubmit(t *testing.T) {
+	ids := dashSeedServer(t)
+	code, body := dashGet(t, ids.handler, "/?currency=PLN&as_of=2026-06-15", false)
+	if code != http.StatusOK {
+		t.Fatalf("GET / code=%d", code)
+	}
+
+	inputIdx := strings.Index(body, `id="rebalance-new-cash"`)
+	if inputIdx < 0 {
+		t.Fatalf("missing rebalance-new-cash input")
+	}
+	inputStart := strings.LastIndex(body[:inputIdx], "<input")
+	inputEnd := strings.Index(body[inputIdx:], ">")
+	if inputStart < 0 || inputEnd < 0 {
+		t.Fatalf("could not isolate rebalance-new-cash input tag")
+	}
+	inputTag := body[inputStart : inputIdx+inputEnd+1]
+	for _, attr := range []string{"hx-post", "hx-trigger", "hx-target", "hx-swap", "hx-include"} {
+		if strings.Contains(inputTag, attr) {
+			t.Errorf("rebalance-new-cash input must not carry %s: %s", attr, inputTag)
+		}
+	}
+
+	for _, formID := range []string{"rebalance-preview-form", "rebalance-targets-form"} {
+		formIdx := strings.Index(body, `id="`+formID+`"`)
+		if formIdx < 0 {
+			t.Fatalf("missing %s", formID)
+		}
+		formStart := strings.LastIndex(body[:formIdx], "<form")
+		formEnd := strings.Index(body[formIdx:], ">")
+		if formStart < 0 || formEnd < 0 {
+			t.Fatalf("could not isolate %s tag", formID)
+		}
+		formTag := body[formStart : formIdx+formEnd+1]
+		action := "/dashboard/rebalance-preview"
+		if formID == "rebalance-targets-form" {
+			action = "/dashboard/rebalance-targets"
+		}
+		for _, want := range []string{
+			`action="` + action + `"`,
+			`hx-post="` + action + `"`,
+			`hx-target="#rebalance-panel"`,
+			`hx-swap="outerHTML"`,
+		} {
+			if !strings.Contains(formTag, want) {
+				t.Errorf("%s form missing %q: %s", formID, want, formTag)
+			}
+		}
+	}
+}
