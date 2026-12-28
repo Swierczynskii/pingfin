@@ -110,6 +110,10 @@
   gap: var(--space-2);
 }
 
+.chart-benchmark-controls[hidden] {
+  display: none;
+}
+
 .benchmark-readout {
   font-size: var(--text-xs);
   color: var(--color-ink-secondary);

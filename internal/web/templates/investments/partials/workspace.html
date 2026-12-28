@@ -355,16 +355,19 @@
         <span id="benchmark-legend-label">{{ t "investments.legend_benchmark" }}</span>
       </span>
     </div>
-    <div class="chart-benchmark-controls">
+    <div id="benchmark-controls" class="chart-benchmark-controls" hidden>
       <label class="benchmark-label" for="investments-benchmark-select">{{ t "investments.benchmark_label" }}</label>
       <select
         id="investments-benchmark-select"
         class="form-select form-select--compact"
         data-benchmarks-url="/investments/benchmarks.json"
         aria-label="{{ t "investments.benchmark_select_aria" }}"
+        disabled
       >
         <option value="">{{ t "investments.benchmark_none" }}</option>
-        <option value="cpi">{{ t "investments.benchmark_cpi" }}</option>
+        {{- range .BenchmarkOptions }}
+        <option value="{{ .Key }}">{{ .Label }}</option>
+        {{- end }}
       </select>
     </div>
   </div>

@@ -385,13 +385,10 @@
       updateRangeTwrPill(rebased, activeRange);
 
       let rebasedBench = null;
-      if (activeBenchmark && Array.isArray(payload.benchmark_series) && payload.benchmark_series.length > 0) {
+      if (mode === "twr" && activeBenchmark && Array.isArray(payload.benchmark_series) && payload.benchmark_series.length > 0) {
         const minTime = points[0].time;
         const maxTime = points[points.length - 1].time;
-        const aligned = payload.benchmark_series.filter((pt) => pt.time >= minTime && pt.time <= maxTime);
-        const benchFiltered = aligned.length > 0
-          ? aligned
-          : PingFinCharts.filterByRange(payload.benchmark_series, activeRange);
+        const benchFiltered = payload.benchmark_series.filter((pt) => pt.time >= minTime && pt.time <= maxTime);
         rebasedBench = PingFinCharts.rebaseTwrSeries(
           benchFiltered,
           activeRange === "ALL",
@@ -484,6 +481,18 @@
       unbindResize = PingFinCharts.bindResize(() => [{ chart: activeChart, container }]);
     }
 
+    function syncBenchmarkControls() {
+      const controls = document.getElementById("benchmark-controls");
+      const selectEl = document.getElementById("investments-benchmark-select");
+      const isTwr = activeMode === "twr";
+      if (controls) {
+        controls.hidden = !isTwr;
+      }
+      if (selectEl) {
+        selectEl.disabled = !isTwr;
+      }
+    }
+
     function syncModeButtons() {
       const modeButtons = document.querySelectorAll("[data-chart-mode]");
       modeButtons.forEach((b) => {
@@ -491,6 +500,7 @@
         b.classList.toggle("is-active", isActive);
         b.setAttribute("aria-pressed", isActive ? "true" : "false");
       });
+      syncBenchmarkControls();
     }
 
     function loadAndRender(container, baseUrl, rangeButtons) {
@@ -600,6 +610,8 @@
         };
       });
 
+      syncModeButtons();
+
       const benchSelect = document.getElementById("investments-benchmark-select");
       if (benchSelect) {
         if (activeBenchmark && Array.from(benchSelect.options).some((o) => o.value === activeBenchmark)) {
@@ -607,13 +619,13 @@
         }
         loadBenchmarkOptions(benchSelect);
         benchSelect.onchange = function () {
+          if (activeMode !== "twr") {
+            syncBenchmarkControls();
+            return;
+          }
           activeBenchmark = benchSelect.value || "";
           const selectedOpt = benchSelect.options[benchSelect.selectedIndex];
           activeBenchmarkLabel = activeBenchmark && selectedOpt ? selectedOpt.textContent.trim() : "";
-          if (activeBenchmark && activeMode !== "twr") {
-            activeMode = "twr";
-            syncModeButtons();
-          }
           loadAndRender(container, seriesUrl, rangeButtons);
         };
       }

@@ -19,23 +19,42 @@ type invBenchmarksPayload struct {
 	Benchmarks []invBenchmarkOptionJSON `json:"benchmarks"`
 }
 
-func invHandleBenchmarksJSON(mgr *db.DBManager, w http.ResponseWriter, r *http.Request) {
+func invLocalizedBenchmarkOptions(s *Server, r *http.Request) ([]invBenchmarkOptionJSON, error) {
+	options, err := portfolio.ListBenchmarkOptions(r.Context(), nil)
+	if err != nil {
+		return nil, err
+	}
+	lang := LangFromContext(r.Context())
+	var tr *Translator
+	if s != nil {
+		tr = s.Translator()
+	}
+	items := make([]invBenchmarkOptionJSON, 0, len(options))
+	for _, opt := range options {
+		label := opt.Label
+		if opt.LabelKey != "" && tr != nil {
+			if translated := tr.Translate(lang, opt.LabelKey); translated != "" && translated != opt.LabelKey {
+				label = translated
+			}
+		}
+		items = append(items, invBenchmarkOptionJSON{
+			Key:    opt.Key,
+			Label:  label,
+			Ticker: opt.Ticker,
+		})
+	}
+	return items, nil
+}
+
+func invHandleBenchmarksJSON(s *Server, mgr *db.DBManager, w http.ResponseWriter, r *http.Request) {
 	if mgr == nil {
 		writeJSONDetail(w, http.StatusInternalServerError, "database manager is not configured")
 		return
 	}
-	options, err := portfolio.ListBenchmarkOptions(r.Context(), mgr.ReadQueries())
+	items, err := invLocalizedBenchmarkOptions(s, r)
 	if err != nil {
 		writeJSONDetail(w, http.StatusInternalServerError, err.Error())
 		return
-	}
-	items := make([]invBenchmarkOptionJSON, 0, len(options))
-	for _, opt := range options {
-		items = append(items, invBenchmarkOptionJSON{
-			Key:    opt.Key,
-			Label:  opt.Label,
-			Ticker: opt.Ticker,
-		})
 	}
 	writeJSON(w, http.StatusOK, invBenchmarksPayload{
 		Benchmarks: items,

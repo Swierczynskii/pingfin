@@ -89,6 +89,9 @@ func invSeedServer(t *testing.T) (*invSeedIDs, *db.DBManager) {
 	mustExec("INSERT INTO fx_rates (rate_date, currency, rate_e6, table_no, source) VALUES ('2025-12-31', 'USD', 4000000, '002/A/NBP', 'NBP')")
 	mustExec("INSERT INTO market_prices (instrument_id, price_date, close_micros, currency, source) VALUES (?, '2025-01-15', 400000000, 'PLN', 'YFINANCE')", vwce.ID)
 	mustExec("INSERT INTO market_prices (instrument_id, price_date, close_micros, currency, source) VALUES (?, '2025-12-31', 220000000, 'USD', 'YFINANCE')", aapl.ID)
+	mustExec("INSERT INTO benchmark_prices (benchmark_key, price_date, close_micros, currency, source) VALUES ('wig20', '2025-01-02', 1000000000, 'PLN', 'YFINANCE')")
+	mustExec("INSERT INTO benchmark_prices (benchmark_key, price_date, close_micros, currency, source) VALUES ('wig20', '2025-01-15', 1100000000, 'PLN', 'YFINANCE')")
+	mustExec("INSERT INTO benchmark_prices (benchmark_key, price_date, close_micros, currency, source) VALUES ('wig20', '2025-12-31', 1320000000, 'PLN', 'YFINANCE')")
 
 	srv, err := NewServer(testConfig(dbPath), Options{
 		AppVersion: "test-version",
