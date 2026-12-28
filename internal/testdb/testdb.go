@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"pingfin/internal/benchmarks"
 	"pingfin/internal/db"
 )
 
@@ -244,6 +245,23 @@ func seedStatements() []statement {
 		sql: `INSERT INTO market_prices (instrument_id, price_date, open_micros, high_micros, low_micros, close_micros, volume, currency, source, fetched_at) VALUES ` +
 			placeholders(len(priceRows), 10),
 		args: flatten(priceRows),
+	})
+
+	var benchmarkRows [][]any
+	for i, def := range benchmarks.All() {
+		baseMicros := int64(900_000_000 + i*275_000_000)
+		stepMicros := int64(18_000_000 + i*1_250_000)
+		for j, d := range dates {
+			benchmarkRows = append(benchmarkRows, []any{
+				def.Key, d, baseMicros + int64(j)*stepMicros, def.Currency, "YFINANCE", d + "T20:00:00Z",
+			})
+		}
+	}
+	stmts = append(stmts, statement{
+		name: "benchmark_prices",
+		sql: `INSERT INTO benchmark_prices (benchmark_key, price_date, close_micros, currency, source, fetched_at) VALUES ` +
+			placeholders(len(benchmarkRows), 6),
+		args: flatten(benchmarkRows),
 	})
 
 	fx := []struct {

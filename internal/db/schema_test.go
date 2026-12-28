@@ -36,7 +36,7 @@ func TestApplySchemaFreshAndIdempotent(t *testing.T) {
 	if report.JournalMode != "wal" {
 		t.Errorf("journal mode = %q", report.JournalMode)
 	}
-	for _, tbl := range []string{"accounts", "instruments", "transactions", "cash_balances", "manual_prices", "bond_purchases", "bond_redemptions", "bond_period_rates", "cpi_monthly", "app_settings", "fx_rates", "market_prices", "market_dividends", "market_splits", "etl_runs"} {
+	for _, tbl := range []string{"accounts", "instruments", "transactions", "cash_balances", "manual_prices", "bond_purchases", "bond_redemptions", "bond_period_rates", "cpi_monthly", "app_settings", "fx_rates", "market_prices", "benchmark_prices", "market_dividends", "market_splits", "etl_runs"} {
 		var n int
 		if err := mgr.DB().QueryRow("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name=?", tbl).Scan(&n); err != nil || n != 1 {
 			t.Errorf("table %s missing (n=%d err=%v)", tbl, n, err)

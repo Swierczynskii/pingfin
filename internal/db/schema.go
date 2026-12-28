@@ -13,7 +13,7 @@ var embeddedSchema string
 
 func EmbeddedSchema() string { return embeddedSchema }
 
-const SchemaUserVersion = 6
+const SchemaUserVersion = 7
 
 func schemaUserVersion(ctx context.Context, handle *sql.DB) (int, error) {
 	var v int

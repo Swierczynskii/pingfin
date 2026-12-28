@@ -53,6 +53,7 @@ func TestCreateSeedsAllDomains(t *testing.T) {
 		"app_settings":      5,
 		"fx_rates":          24,
 		"market_prices":     54,
+		"benchmark_prices":  66,
 		"etl_runs":          3,
 	}
 	for table, n := range want {
@@ -119,7 +120,7 @@ func TestCreateIsDeterministic(t *testing.T) {
 	}
 
 	mgrA, mgrB := openSeeded(t, a), openSeeded(t, b)
-	tables := []string{"accounts", "instruments", "transactions", "market_prices", "fx_rates", "bond_purchases", "cpi_monthly", "etl_runs"}
+	tables := []string{"accounts", "instruments", "transactions", "market_prices", "benchmark_prices", "fx_rates", "bond_purchases", "cpi_monthly", "etl_runs"}
 	for _, table := range tables {
 		sumA := tableDigest(t, mgrA, table)
 		sumB := tableDigest(t, mgrB, table)

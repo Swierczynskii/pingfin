@@ -16,6 +16,7 @@ sql:
       - "internal/db/queries/fx_rates.sql"
       - "internal/db/queries/live_quotes.sql"
       - "internal/db/queries/instrument_fundamentals.sql"
+      - "internal/db/queries/benchmarks.sql"
     schema: "internal/db/schema.sql"
     gen:
       go:

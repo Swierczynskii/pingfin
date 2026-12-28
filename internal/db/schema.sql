@@ -188,6 +188,18 @@ CREATE INDEX idx_market_prices_date ON market_prices (price_date);
 
 CREATE INDEX idx_market_prices_inst_date_close ON market_prices (instrument_id, price_date, close_micros, currency);
 
+CREATE TABLE benchmark_prices (
+    benchmark_key TEXT NOT NULL CHECK (length(trim(benchmark_key)) > 0),
+    price_date TEXT NOT NULL CHECK (length(price_date) = 10),
+    close_micros INTEGER NOT NULL CHECK (close_micros > 0),
+    currency TEXT NOT NULL CHECK (length(currency) = 3 AND currency = upper(currency)),
+    source TEXT NOT NULL CHECK (source IN ('YFINANCE', 'STOOQ')),
+    fetched_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
+    PRIMARY KEY (benchmark_key, price_date)
+) STRICT;
+
+CREATE INDEX idx_benchmark_prices_date ON benchmark_prices (price_date);
+
 CREATE TABLE market_dividends (
     instrument_id INTEGER NOT NULL REFERENCES instruments(id) ON DELETE CASCADE,
     ex_date TEXT NOT NULL CHECK (length(ex_date) = 10),

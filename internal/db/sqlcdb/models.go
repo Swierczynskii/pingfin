@@ -28,6 +28,15 @@ type AppSetting struct {
 	UpdatedAt string
 }
 
+type BenchmarkPrice struct {
+	BenchmarkKey string
+	PriceDate    string
+	CloseMicros  int64
+	Currency     string
+	Source       string
+	FetchedAt    string
+}
+
 type BondPeriodRate struct {
 	LotID     int64
 	PeriodNo  int64
