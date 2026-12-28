@@ -48,12 +48,14 @@ PingFin follows [Semantic Versioning](https://semver.org/) with prerelease chann
 - **Major (`X+1.0.0`)**: major releases or breaking changes.
 - **Prerelease (`X.Y.Z-alpha.N`, `X.Y.Z-beta.N`, `X.Y.Z-rc.N`)**: preview builds for work that is still changing; breaking changes and rewrites are allowed between prereleases. Promote with `release` once stable.
 
+**Current pre-1.0 alpha policy:** PingFin is on the `1.0.0-alpha.N` prerelease channel while under heavy development (breaking changes allowed, not production-ready). Keep incrementing the alpha channel (`mise run bump -- --pre alpha`) on merges to `main` until the user explicitly decides to promote to `beta`, `rc`, or stable `1.0.0` (`mise run bump -- release`).
+
 **Per-task & epic bump rule:** Feature/fix branches do **not** bump the version on their own (to avoid conflicts across parallel worktrees). **Only the agent merging into `main`** decides the appropriate bump level and bumps the version on `main`:
-- For standalone tickets merged directly to `main`: bump `patch`, `minor`, or `major` based on the change (add `--pre alpha|beta|rc` to land a prerelease).
-- For epics: do **not** bump when merging granular child tickets into `epic/<epic-id>`; an epic branch may carry a prerelease version (e.g. `1.27.3-alpha.1`) while integrating, and when the completed epic branch is merged into `main` promote or bump it once according to the final change.
+- For standalone tickets merged directly to `main`: while on the alpha channel, bump with `mise run bump -- --pre alpha`; once past `1.0.0`, bump `patch`, `minor`, or `major` based on the change (add `--pre alpha|beta|rc` to land a prerelease).
+- For epics: do **not** bump when merging granular child tickets into `epic/<epic-id>`; when the completed epic branch is merged into `main`, bump once (e.g. `mise run bump -- --pre alpha`).
 
 The single source of truth for the version is `var version` in `cmd/pingfin/main.go`. There is deliberately no separate `VERSION` file: release builds inject it with `-ldflags "-X main.version=<version>"` (extracted from `main.go` by the `build`/`build-*` mise tasks), so `pingfin --version` always matches. When merging a ticket to `main`:
 1. Bump the version: `mise run bump -- patch|minor|major [--pre alpha|beta|rc]`, `mise run bump -- --pre alpha|beta|rc` to increment a prerelease, or `mise run bump -- release` to promote a prerelease (add `--dry-run` anywhere to preview; edits `cmd/pingfin/main.go`).
 2. `mise run check`
 3. `git add cmd/pingfin/main.go && git commit -m "chore(release): v<version>"`
-4. `git tag -a v<version> -m "Release v<version>"`
+4. **Git tags (`X.Y` only for now):** Only create git tags for `X.Y` (major/minor) milestones (or when explicitly asked by the user) — do **not** tag patch (`Z`) or routine `-alpha.N` bumps: `git tag -a v<version> -m "Release v<version>"`
