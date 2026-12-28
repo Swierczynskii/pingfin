@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"html/template"
 	"strconv"
 	"strings"
 
@@ -11,6 +12,13 @@ import (
 
 type accountView struct {
 	db.Account
+}
+
+type accountCascadePrompt struct {
+	ID        int64
+	Name      string
+	DeleteURL template.URL
+	CancelURL template.URL
 }
 
 type instrumentView struct {

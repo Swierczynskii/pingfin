@@ -63,7 +63,8 @@ func crudSpecs(h *crudHandlers) []*crudSpec {
 				_, err := db.UpdateAccount(ctx, h.mgr.Queries(), id, in)
 				return nil, err
 			},
-			del: func(ctx context.Context, id int64) error { return db.DeleteAccount(ctx, h.mgr.Queries(), id) },
+			del:        func(ctx context.Context, id int64) error { return db.DeleteAccount(ctx, h.mgr.Queries(), id) },
+			delCascade: func(ctx context.Context, id int64) error { return db.DeleteAccountCascade(ctx, h.mgr, id) },
 		},
 		{
 			section: "instruments", title: "PingFin | Instruments", singular: "Instrument", page: "crud_instruments", fields: instrumentFields,

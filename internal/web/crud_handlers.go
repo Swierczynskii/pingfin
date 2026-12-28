@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"html/template"
 	"net/http"
 	"os"
 	"strconv"
@@ -20,16 +21,17 @@ type crudHandlers struct {
 }
 
 type crudSpec struct {
-	section  string
-	title    string
-	singular string
-	page     string
-	fields   []string
-	loadData func(ctx context.Context, vals map[string]string) (map[string]any, error)
-	editForm func(ctx context.Context, id int64) (formValues, bool, error)
-	create   func(ctx context.Context, form formValues) (*crudOutcome, error)
-	update   func(ctx context.Context, id int64, form formValues) (*crudOutcome, error)
-	del      func(ctx context.Context, id int64) error
+	section    string
+	title      string
+	singular   string
+	page       string
+	fields     []string
+	loadData   func(ctx context.Context, vals map[string]string) (map[string]any, error)
+	editForm   func(ctx context.Context, id int64) (formValues, bool, error)
+	create     func(ctx context.Context, form formValues) (*crudOutcome, error)
+	update     func(ctx context.Context, id int64, form formValues) (*crudOutcome, error)
+	del        func(ctx context.Context, id int64) error
+	delCascade func(ctx context.Context, id int64) error
 }
 
 var crudTemplateFiles = []string{
@@ -266,6 +268,15 @@ func (h *crudHandlers) handleUpdate(spec *crudSpec) http.HandlerFunc {
 	}
 }
 
+func crudCascadeRequested(r *http.Request) bool {
+	raw := strings.TrimSpace(r.URL.Query().Get("cascade"))
+	if parseCheckbox(raw, raw != "") {
+		return true
+	}
+	raw = strings.TrimSpace(crudParseFormData(r).Get("cascade"))
+	return parseCheckbox(raw, raw != "")
+}
+
 func (h *crudHandlers) handleDelete(spec *crudSpec) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		id, ok := pathID(r, "item_id")
@@ -273,7 +284,11 @@ func (h *crudHandlers) handleDelete(spec *crudSpec) http.HandlerFunc {
 			writeJSONDetail(w, http.StatusNotFound, fmt.Sprintf("%s %s not found.", spec.singular, r.PathValue("item_id")))
 			return
 		}
-		if err := spec.del(r.Context(), id); err != nil {
+		del := spec.del
+		if spec.delCascade != nil && crudCascadeRequested(r) {
+			del = spec.delCascade
+		}
+		if err := del(r.Context(), id); err != nil {
 			if errors.Is(err, db.ErrNotFound) {
 				writeJSONDetail(w, http.StatusNotFound, crudStripErr(err))
 				return
@@ -281,6 +296,20 @@ func (h *crudHandlers) handleDelete(spec *crudSpec) http.HandlerFunc {
 			if errors.Is(err, db.ErrConflict) {
 				out := &crudOutcome{formErrs: []string{crudStripErr(err)}}
 				data := h.baseContext(spec, h.loadDataOrEmpty(spec, crudQueryVals(r.URL.Query())), nil, out, 0, nil)
+				if spec.section == "accounts" {
+					if acc, getErr := db.GetAccount(r.Context(), h.mgr.ReadQueries(), id); getErr == nil && acc != nil {
+						qs := ""
+						if p, ok := data["pagination"].(crudPaginationView); ok {
+							qs = p.QueryString
+						}
+						data["cascade_prompt"] = &accountCascadePrompt{
+							ID:        acc.ID,
+							Name:      acc.Name,
+							DeleteURL: template.URL(fmt.Sprintf("/accounts/%d/delete?%s", acc.ID, qs)),
+							CancelURL: template.URL(fmt.Sprintf("/accounts?%s", qs)),
+						}
+					}
+				}
 				h.renderCrud(w, r, spec.page, data, http.StatusConflict)
 				return
 			}

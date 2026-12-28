@@ -1,5 +1,20 @@
 {{define "crud_accounts_section"}}
 <section aria-labelledby="accounts-list-heading">
+  {{if .cascade_prompt}}
+  <div class="banner banner-warning cascade-confirm" role="alert" data-cascade-confirm="{{.cascade_prompt.ID}}">
+    <div class="banner-body">
+      <div class="banner-title">{{t "crud.cascade_delete_title"}}</div>
+      <div class="banner-message">{{t "crud.cascade_delete_message" "name" .cascade_prompt.Name}}</div>
+      <div class="cascade-confirm-actions">
+        <form method="post" action="{{.cascade_prompt.DeleteURL}}" hx-post="{{.cascade_prompt.DeleteURL}}" hx-target="#crud-workspace" hx-swap="outerHTML">
+          <input type="hidden" name="cascade" value="true">
+          <button type="submit" class="btn btn-sm btn-danger" data-cascade-confirm-submit>{{t "crud.cascade_delete_confirm"}}</button>
+        </form>
+        <a class="btn btn-sm" href="{{.cascade_prompt.CancelURL}}" hx-get="{{.cascade_prompt.CancelURL}}" hx-target="#crud-workspace" hx-swap="outerHTML">{{t "common.cancel"}}</a>
+      </div>
+    </div>
+  </div>
+  {{end}}
   <details
     id="accounts-form-panel"
     class="crud-panel crud-collapsible{{if .edit_id}} crud-panel--editing{{end}}"
