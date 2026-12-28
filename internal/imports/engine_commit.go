@@ -187,7 +187,7 @@ func PreviewCanonicalRows(ctx context.Context, q sqlutil.Executor, profileID, pr
 			accID = id
 			resolvedAccounts[accountKey] = accID
 		}
-		dedupKey := accountKey
+		var dedupKey string
 		if accID != nil {
 			dedupKey = fmt.Sprintf("id:%d", *accID)
 		} else {
