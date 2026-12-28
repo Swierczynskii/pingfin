@@ -26,6 +26,9 @@ func TestChartsLeftPriceScaleAndSharedHoverOverlay(t *testing.T) {
 		"visible: true,",
 		"rightPriceScale:",
 		"visible: false,",
+		"labelVisible: false,",
+		"lastValueVisible: false,",
+		"priceLineVisible: false,",
 		"bindHoverOverlay",
 		"hideHoverOverlay",
 		"data-chart-hover",
@@ -39,8 +42,12 @@ func TestChartsLeftPriceScaleAndSharedHoverOverlay(t *testing.T) {
 
 	appCSS := readChartAsset(t, filepath.Join("static", "css", "app.css"))
 	for _, want := range []string{
+		".chart-frame {",
+		"position: relative;",
+		".chart-hover-panel {",
+		"position: absolute;",
+		"pointer-events: none;",
 		".chart-hover-panel[hidden]",
-		"visibility: hidden;",
 	} {
 		if !strings.Contains(appCSS, want) {
 			t.Errorf("app.css missing %q", want)

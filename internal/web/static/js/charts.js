@@ -21,7 +21,7 @@
 
   function createChart(container, height, tokens) {
     const t = tokens || readTokens();
-    return LightweightCharts.createChart(container, {
+    const chart = LightweightCharts.createChart(container, {
       width: container.clientWidth || 640,
       height: height || container.clientHeight || 300,
       layout: {
@@ -46,6 +46,7 @@
           color: "rgba(46, 64, 87, 0.25)",
           width: 1,
           style: 2,
+          labelVisible: false,
           labelBackgroundColor: t.accentPrimary,
         },
       },
@@ -62,6 +63,21 @@
         rightOffset: 2,
       },
     });
+    const origAddSeries = chart.addSeries.bind(chart);
+    chart.addSeries = function (definition, options, paneIndex) {
+      const merged = Object.assign(
+        {
+          priceScaleId: "left",
+          lastValueVisible: false,
+          priceLineVisible: false,
+        },
+        options || {}
+      );
+      return paneIndex === undefined
+        ? origAddSeries(definition, merged)
+        : origAddSeries(definition, merged, paneIndex);
+    };
+    return chart;
   }
 
   function findHoverPanel(container) {
