@@ -7,7 +7,6 @@ type Definition struct {
 	Ticker         string
 	LabelKey       string
 	FallbackEN     string
-	FallbackPL     string
 	Currency       string
 	ExchangeMIC    string
 	YFinanceSymbol string
@@ -21,7 +20,6 @@ var catalog = []Definition{
 		Ticker:         "WIG20",
 		LabelKey:       "investments.benchmark_index_wig20",
 		FallbackEN:     "WIG20 (Warsaw)",
-		FallbackPL:     "WIG20 (Warszawa)",
 		Currency:       "PLN",
 		ExchangeMIC:    "XWAR",
 		YFinanceSymbol: "WIG20.WA",
@@ -33,7 +31,6 @@ var catalog = []Definition{
 		Ticker:         "MWIG40",
 		LabelKey:       "investments.benchmark_index_mwig40",
 		FallbackEN:     "mWIG40 (Warsaw)",
-		FallbackPL:     "mWIG40 (Warszawa)",
 		Currency:       "PLN",
 		ExchangeMIC:    "XWAR",
 		YFinanceSymbol: "MWIG40.WA",
@@ -45,7 +42,6 @@ var catalog = []Definition{
 		Ticker:         "SPX",
 		LabelKey:       "investments.benchmark_index_sp500",
 		FallbackEN:     "S&P 500 (US)",
-		FallbackPL:     "S&P 500 (USA)",
 		Currency:       "USD",
 		ExchangeMIC:    "XNYS",
 		YFinanceSymbol: "^GSPC",
@@ -57,7 +53,6 @@ var catalog = []Definition{
 		Ticker:         "NDX",
 		LabelKey:       "investments.benchmark_index_nasdaq100",
 		FallbackEN:     "NASDAQ-100 (US)",
-		FallbackPL:     "NASDAQ-100 (USA)",
 		Currency:       "USD",
 		ExchangeMIC:    "XNAS",
 		YFinanceSymbol: "^NDX",
@@ -69,7 +64,6 @@ var catalog = []Definition{
 		Ticker:         "URTH",
 		LabelKey:       "investments.benchmark_index_msci_world",
 		FallbackEN:     "MSCI World (developed markets)",
-		FallbackPL:     "MSCI World (rynki rozwinięte)",
 		Currency:       "USD",
 		ExchangeMIC:    "ARCX",
 		YFinanceSymbol: "URTH",
@@ -81,7 +75,6 @@ var catalog = []Definition{
 		Ticker:         "ACWI",
 		LabelKey:       "investments.benchmark_index_msci_acwi",
 		FallbackEN:     "MSCI ACWI (all world)",
-		FallbackPL:     "MSCI ACWI (cały świat)",
 		Currency:       "USD",
 		ExchangeMIC:    "XNAS",
 		YFinanceSymbol: "ACWI",
@@ -93,7 +86,6 @@ var catalog = []Definition{
 		Ticker:         "DAX",
 		LabelKey:       "investments.benchmark_index_dax",
 		FallbackEN:     "DAX (Germany)",
-		FallbackPL:     "DAX (Niemcy)",
 		Currency:       "EUR",
 		ExchangeMIC:    "XETR",
 		YFinanceSymbol: "^GDAXI",
@@ -105,7 +97,6 @@ var catalog = []Definition{
 		Ticker:         "UKX",
 		LabelKey:       "investments.benchmark_index_ftse100",
 		FallbackEN:     "FTSE 100 (UK)",
-		FallbackPL:     "FTSE 100 (Wielka Brytania)",
 		Currency:       "GBP",
 		ExchangeMIC:    "XLON",
 		YFinanceSymbol: "^FTSE",
@@ -117,7 +108,6 @@ var catalog = []Definition{
 		Ticker:         "NKY",
 		LabelKey:       "investments.benchmark_index_nikkei225",
 		FallbackEN:     "Nikkei 225 (Japan)",
-		FallbackPL:     "Nikkei 225 (Japonia)",
 		Currency:       "JPY",
 		ExchangeMIC:    "XTKS",
 		YFinanceSymbol: "^N225",
@@ -129,7 +119,6 @@ var catalog = []Definition{
 		Ticker:         "SX5E",
 		LabelKey:       "investments.benchmark_index_eurostoxx50",
 		FallbackEN:     "Euro Stoxx 50 (Europe)",
-		FallbackPL:     "Euro Stoxx 50 (Europa)",
 		Currency:       "EUR",
 		ExchangeMIC:    "XETR",
 		YFinanceSymbol: "^STOXX50E",
@@ -141,7 +130,6 @@ var catalog = []Definition{
 		Ticker:         "CAC",
 		LabelKey:       "investments.benchmark_index_cac40",
 		FallbackEN:     "CAC 40 (France)",
-		FallbackPL:     "CAC 40 (Francja)",
 		Currency:       "EUR",
 		ExchangeMIC:    "XPAR",
 		YFinanceSymbol: "^FCHI",
@@ -150,9 +138,19 @@ var catalog = []Definition{
 	},
 }
 
+func cloneDefinition(def Definition) Definition {
+	copied := def
+	if def.Aliases != nil {
+		copied.Aliases = append([]string(nil), def.Aliases...)
+	}
+	return copied
+}
+
 func All() []Definition {
 	out := make([]Definition, len(catalog))
-	copy(out, catalog)
+	for i, def := range catalog {
+		out[i] = cloneDefinition(def)
+	}
 	return out
 }
 
@@ -163,7 +161,7 @@ func Lookup(raw string) (Definition, bool) {
 	}
 	for _, def := range catalog {
 		if matches(def, trimmed) {
-			return def, true
+			return cloneDefinition(def), true
 		}
 	}
 	return Definition{}, false

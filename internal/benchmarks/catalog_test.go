@@ -9,8 +9,9 @@ func TestAllReturnsStableCopies(t *testing.T) {
 		t.Fatalf("len(All())=%d want 11", len(first))
 	}
 	first[0].Key = "mutated"
-	if second := All(); second[0].Key != "wig20" {
-		t.Fatalf("All() exposed mutable catalog: %q", second[0].Key)
+	first[0].Aliases[0] = "mutated-alias"
+	if second := All(); second[0].Key != "wig20" || second[0].Aliases[0] != "wig" {
+		t.Fatalf("All() exposed mutable catalog: %q %v", second[0].Key, second[0].Aliases)
 	}
 	for _, def := range All() {
 		if def.Key == "" || def.Ticker == "" || def.LabelKey == "" || def.Currency == "" ||
