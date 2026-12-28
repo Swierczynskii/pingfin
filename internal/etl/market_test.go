@@ -460,6 +460,113 @@ func TestSyncMarketDataFetchesBenchmarksWithoutInstruments(t *testing.T) {
 	}
 }
 
+func TestSyncBenchmarkPanicIsolationContinuesRemaining(t *testing.T) {
+	mgr, _ := newTestManager(t)
+	defs := benchmarks.All()
+	var logs []string
+	fetcher := YFinanceFetcherFunc(func(_ context.Context, symbol, _, _ string) (RawYFinanceHistory, error) {
+		if symbol == "WIG20.WA" {
+			panic("benchmark provider exploded")
+		}
+		for _, def := range defs {
+			if def.YFinanceSymbol == symbol {
+				return RawYFinanceHistory{
+					Currency: def.Currency,
+					Prices:   []RawPriceRow{{Date: "2026-12-03", Close: 100}},
+				}, nil
+			}
+		}
+		return RawYFinanceHistory{}, nil
+	})
+	summary, err := SyncMarketData(context.Background(), mgr.DB(), mgr.Queries(), MarketSyncOptions{
+		AsOfDate: "2026-12-04", YFinanceFetcher: fetcher,
+		Log: func(msg string, args ...any) { logs = append(logs, fmt.Sprintf(msg, args...)) },
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if summary.BenchmarksTotal != len(defs) || summary.BenchmarksFailed != 1 ||
+		summary.BenchmarksSynced != len(defs)-1 || summary.BenchmarkPricesWritten != int64(len(defs)-1) {
+		t.Fatalf("summary = %+v", summary)
+	}
+	var failed *BenchmarkSyncOutcome
+	for i := range summary.BenchmarkOutcomes {
+		if summary.BenchmarkOutcomes[i].BenchmarkKey == "wig20" {
+			failed = &summary.BenchmarkOutcomes[i]
+			break
+		}
+	}
+	if failed == nil || failed.Status != "failed" || failed.Error == nil ||
+		!strings.Contains(*failed.Error, "benchmark provider exploded") {
+		t.Fatalf("wig20 outcome = %+v", failed)
+	}
+	var count int
+	if err := mgr.DB().QueryRowContext(context.Background(),
+		"SELECT COUNT(*) FROM benchmark_prices WHERE benchmark_key = 'mwig40'").Scan(&count); err != nil {
+		t.Fatal(err)
+	}
+	if count != 1 {
+		t.Fatalf("mwig40 rows = %d want 1", count)
+	}
+	foundLog := false
+	for _, entry := range logs {
+		if strings.Contains(entry, "unexpected error syncing benchmark") &&
+			strings.Contains(entry, "wig20") && strings.Contains(entry, "benchmark provider exploded") {
+			foundLog = true
+			break
+		}
+	}
+	if !foundLog {
+		t.Fatalf("warn logs = %v", logs)
+	}
+}
+
+func TestSyncThrottlesAcrossInstrumentBenchmarkBoundary(t *testing.T) {
+	mgr, _ := newTestManager(t)
+	insertInstrument(t, mgr, "XWAR", "PKN", "Orlen", "PLN")
+	defs := benchmarks.All()
+	var events []string
+	fetcher := YFinanceFetcherFunc(func(_ context.Context, symbol, _, _ string) (RawYFinanceHistory, error) {
+		events = append(events, "fetch:"+symbol)
+		if symbol == "PKN.WA" {
+			return RawYFinanceHistory{Currency: "PLN", Prices: []RawPriceRow{{Date: "2026-12-03", Close: 60}}}, nil
+		}
+		for _, def := range defs {
+			if def.YFinanceSymbol == symbol {
+				return RawYFinanceHistory{
+					Currency: def.Currency,
+					Prices:   []RawPriceRow{{Date: "2026-12-03", Close: 100}},
+				}, nil
+			}
+		}
+		return RawYFinanceHistory{}, nil
+	})
+	var sleeps int
+	summary, err := SyncMarketData(context.Background(), mgr.DB(), mgr.Queries(), MarketSyncOptions{
+		AsOfDate:           "2026-12-04",
+		YFinanceFetcher:    fetcher,
+		MinRequestInterval: time.Second,
+		Sleep: func(context.Context, time.Duration) error {
+			sleeps++
+			events = append(events, "sleep")
+			return nil
+		},
+		Log: func(string, ...any) {},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if summary.InstrumentsSynced != 1 || summary.BenchmarksSynced != len(defs) {
+		t.Fatalf("summary = %+v", summary)
+	}
+	if len(events) < 3 || events[0] != "fetch:PKN.WA" || events[1] != "sleep" || events[2] != "fetch:WIG20.WA" {
+		t.Fatalf("events = %v", events)
+	}
+	if sleeps != len(defs) {
+		t.Fatalf("sleeps = %d want %d (events=%v)", sleeps, len(defs), events)
+	}
+}
+
 func TestSyncFailureIsolationFallbackManual(t *testing.T) {
 	mgr, path := newTestManager(t)
 	badID := insertInstrument(t, mgr, "XNAS", "BROKEN", "Broken Corp", "USD")

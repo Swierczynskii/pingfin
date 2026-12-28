@@ -8,6 +8,7 @@ import (
 
 	"pingfin/internal/benchmarks"
 	pdb "pingfin/internal/db"
+	"pingfin/internal/sqlutil"
 )
 
 type BenchmarkSyncOutcome struct {
@@ -107,17 +108,18 @@ func syncSingleBenchmark(ctx context.Context, db *sql.DB, def benchmarks.Definit
 	return outcome
 }
 
-func syncBenchmarkIndices(ctx context.Context, db *sql.DB, settings pdb.MarketDataSettings, providers map[MarketDataSource]MarketProvider, endDate string, yfinanceAvailable bool, opts MarketSyncOptions, existingRows int64) (benchmarkSyncSummary, error) {
+func syncBenchmarkIndices(ctx context.Context, db *sql.DB, settings pdb.MarketDataSettings, providers map[MarketDataSource]MarketProvider, endDate string, yfinanceAvailable bool, opts MarketSyncOptions, throttle *requestThrottle, existingRows int64) (benchmarkSyncSummary, error) {
 	defs := benchmarks.All()
+	if throttle == nil {
+		throttle = newRequestThrottle(opts)
+	}
 	summary := benchmarkSyncSummary{
 		total:    len(defs),
 		outcomes: make([]BenchmarkSyncOutcome, 0, len(defs)),
 	}
-	for idx, def := range defs {
-		if idx > 0 && opts.MinRequestInterval > 0 {
-			if err := opts.sleepFn()(ctx, opts.MinRequestInterval); err != nil {
-				return summary, err
-			}
+	for _, def := range defs {
+		if err := throttle.wait(ctx); err != nil {
+			return summary, err
 		}
 		startDate := ""
 		last, has, err := lastBenchmarkPriceDate(ctx, db, def.Key)
@@ -139,7 +141,19 @@ func syncBenchmarkIndices(ctx context.Context, db *sql.DB, settings pdb.MarketDa
 			rowsNow := existingRows + summary.pricesWritten
 			_ = opts.ActiveRun.UpdateProgress(ctx, &src, &rowsNow)
 		}
-		outcome := syncSingleBenchmark(ctx, db, def, chain, providers, startDate, endDate, yfinanceAvailable, opts)
+		outcome := func() (out BenchmarkSyncOutcome) {
+			defer func() {
+				if r := recover(); r != nil {
+					opts.logWarn("unexpected error syncing benchmark",
+						"benchmark", def.Key, "ticker", def.Ticker, "error", fmt.Sprint(r))
+					out = BenchmarkSyncOutcome{
+						BenchmarkKey: def.Key, Ticker: def.Ticker,
+						Status: "failed", Error: sqlutil.StrPtr(fmt.Sprint(r)),
+					}
+				}
+			}()
+			return syncSingleBenchmark(ctx, db, def, chain, providers, startDate, endDate, yfinanceAvailable, opts)
+		}()
 		summary.outcomes = append(summary.outcomes, outcome)
 		switch outcome.Status {
 		case "synced":

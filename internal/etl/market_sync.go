@@ -93,6 +93,26 @@ func (o *MarketSyncOptions) sleepFn() func(context.Context, time.Duration) error
 	return timeutil.SleepContext
 }
 
+type requestThrottle struct {
+	prior    bool
+	interval time.Duration
+	sleep    func(context.Context, time.Duration) error
+}
+
+func newRequestThrottle(opts MarketSyncOptions) *requestThrottle {
+	return &requestThrottle{interval: opts.MinRequestInterval, sleep: opts.sleepFn()}
+}
+
+func (t *requestThrottle) wait(ctx context.Context) error {
+	if t.prior && t.interval > 0 {
+		if err := t.sleep(ctx, t.interval); err != nil {
+			return err
+		}
+	}
+	t.prior = true
+	return nil
+}
+
 func (o *MarketSyncOptions) fetchWithRetries(ctx context.Context, provider MarketProvider, instrument MarketInstrument, source MarketDataSource, startDate, endDate string) (ProviderFetchResult, error) {
 	backoff := o.Backoff429
 	if backoff <= 0 {
@@ -271,11 +291,10 @@ func SyncMarketData(ctx context.Context, db *sql.DB, q *sqlcdb.Queries, opts Mar
 		InstrumentsTotal: len(instruments),
 		Outcomes:         []InstrumentSyncOutcome{},
 	}
-	for idx, instrument := range instruments {
-		if idx > 0 && opts.MinRequestInterval > 0 {
-			if err := opts.sleepFn()(ctx, opts.MinRequestInterval); err != nil {
-				return summary, err
-			}
+	throttle := newRequestThrottle(opts)
+	for _, instrument := range instruments {
+		if err := throttle.wait(ctx); err != nil {
+			return summary, err
 		}
 		chain := ResolveProviderChain(instrument, settings, yfAvailable)
 		startDate := ""
@@ -330,7 +349,7 @@ func SyncMarketData(ctx context.Context, db *sql.DB, q *sqlcdb.Queries, opts Mar
 		}
 	}
 
-	benchmarks, err := syncBenchmarkIndices(ctx, db, settings, providers, endDate, yfAvailable, opts, opts.BaseRowsWritten+summary.RowsWritten)
+	benchmarks, err := syncBenchmarkIndices(ctx, db, settings, providers, endDate, yfAvailable, opts, throttle, opts.BaseRowsWritten+summary.RowsWritten)
 	if err != nil {
 		return summary, err
 	}
