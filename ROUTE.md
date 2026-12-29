@@ -72,7 +72,7 @@ Package-local shared files to reuse within their domains:
 - Coordination & CLI: `coordinator.go` (`etl_runs` lifecycle, stale-lock recovery, `EtlLock` via `filelock`), `cli.go` & `cli_flags.go` (`RunCLI`/`RunETLArgs`)
 - HTTP & shared primitives: `http.go` (`HTTPFetcher`), `retry.go`, `market_models.go`, `market_hours.go`
 - Macro & FX: `nbp_client.go` & `nbp_sync.go` (NBP Table A FX), `cpi_client.go` & `cpi_sync.go` (GUS DBW monthly YoY CPI)
-- Market prices & fundamentals: `market_sync.go` & `market_store.go`, `benchmark_sync.go` (curated index histories into `benchmark_prices`), `yfinance_provider.go` & `yfinance_subprocess.go` (embeds `yfinance_fetch.py`), `fundamentals.go`
+- Market prices & fundamentals: `market_sync.go`, `market_store.go`, `instrument_activity.go` (split-adjusted active holdings & closed holding window detection), `benchmark_sync.go` (curated index histories into `benchmark_prices`), `yfinance_provider.go` & `yfinance_subprocess.go` (embeds `yfinance_fetch.py`), `fundamentals.go`
 - Live quotes: `live_quotes.go` (`QuoteLock`), `live_quotes_loop.go` (background poller), `live_quotes_sync.go` & `live_quotes_parse.go`
 
 ### Broker Imports (`internal/imports/`)

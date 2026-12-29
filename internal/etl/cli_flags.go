@@ -132,6 +132,7 @@ type etlArgs struct {
 	startMonth         yearMonthValue
 	endMonth           yearMonthValue
 	force              bool
+	includeHistorical  bool
 	marketHoursOnly    bool
 	marketHoursOnlySet bool
 }
@@ -156,6 +157,7 @@ Options:
   --start-month YYYY-MM     Optional CPI backfill start month (YYYY-MM) [cpi]
   --end-month YYYY-MM       Optional CPI backfill end month (YYYY-MM, defaults to current month) [cpi]
   --force                   Bypass the 24h fundamentals staleness gate [prices, sync]
+  --include-historical      Include closed, archived, and untraded instruments in EOD price sync [prices, sync]
   --market-hours-only       Skip polling outside exchange hours (default: from settings) [quotes]
 `
 
@@ -207,6 +209,7 @@ func parseETLArgs(args []string, stderr io.Writer) (etlArgs, int) {
 	}
 	if command == "prices" || command == "sync" {
 		sub.BoolVar(&out.force, "force", false, "")
+		sub.BoolVar(&out.includeHistorical, "include-historical", false, "")
 	}
 	if command == "quotes" {
 		sub.BoolVar(&out.marketHoursOnly, "market-hours-only", true, "")

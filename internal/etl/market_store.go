@@ -19,18 +19,28 @@ func ResolveProviderChain(instrument MarketInstrument, _ pdb.MarketDataSettings,
 	return []MarketDataSource{}
 }
 
-func getLastPriceDate(ctx context.Context, db *sql.DB, instrumentID int64) (string, bool, error) {
-	var maxDate sql.NullString
+type priceDateBounds struct {
+	minDate string
+	maxDate string
+	has     bool
+}
+
+func getPriceDateBounds(ctx context.Context, db *sql.DB, instrumentID int64) (priceDateBounds, error) {
+	var minDate, maxDate sql.NullString
 	err := db.QueryRowContext(ctx,
-		"SELECT MAX(price_date) AS max_date FROM market_prices WHERE instrument_id = ?", instrumentID,
-	).Scan(&maxDate)
+		"SELECT MIN(price_date), MAX(price_date) FROM market_prices WHERE instrument_id = ?", instrumentID,
+	).Scan(&minDate, &maxDate)
 	if err != nil {
-		return "", false, err
+		return priceDateBounds{}, err
 	}
-	if !maxDate.Valid || strings.TrimSpace(maxDate.String) == "" {
-		return "", false, nil
+	if !minDate.Valid || !maxDate.Valid || strings.TrimSpace(minDate.String) == "" || strings.TrimSpace(maxDate.String) == "" {
+		return priceDateBounds{}, nil
 	}
-	return strings.TrimSpace(maxDate.String), true, nil
+	return priceDateBounds{
+		minDate: strings.TrimSpace(minDate.String),
+		maxDate: strings.TrimSpace(maxDate.String),
+		has:     true,
+	}, nil
 }
 
 type marketDB interface {

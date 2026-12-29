@@ -67,7 +67,20 @@ type insertOpts struct {
 	isin, yfSymbol, pref, assetClass string
 }
 
-func withPref(p string) func(*insertOpts)  { return func(o *insertOpts) { o.pref = p } }
+func withPref(p string) func(*insertOpts) { return func(o *insertOpts) { o.pref = p } }
+
+func seedOpenPositions(t *testing.T, mgr *db.DBManager, instrumentIDs ...int64) {
+	t.Helper()
+	var accID int64
+	err := mgr.DB().QueryRowContext(context.Background(),
+		`SELECT id FROM accounts WHERE is_archived = 0 ORDER BY id LIMIT 1`).Scan(&accID)
+	if err != nil {
+		accID = insertAccount(t, mgr, "Main Brokerage")
+	}
+	for _, id := range instrumentIDs {
+		insertTransaction(t, mgr, accID, id, "BUY", 100_000_000, "2026-01-05")
+	}
+}
 func withISIN(v string) func(*insertOpts)  { return func(o *insertOpts) { o.isin = v } }
 func withAsset(v string) func(*insertOpts) { return func(o *insertOpts) { o.assetClass = v } }
 
@@ -198,6 +211,7 @@ func TestYFinanceSubprocessFetcher(t *testing.T) {
 func TestIncrementalSyncUpsertsAndCursor(t *testing.T) {
 	mgr, _ := newTestManager(t)
 	aaplID := insertInstrument(t, mgr, "XNAS", "AAPL", "Apple Inc.", "USD")
+	seedOpenPositions(t, mgr, aaplID)
 
 	first := &fakeYFFetcher{responses: map[string]any{
 		"AAPL": RawYFinanceHistory{
@@ -390,7 +404,8 @@ func TestSyncBenchmarkPanicIsolationContinuesRemaining(t *testing.T) {
 
 func TestSyncThrottlesAcrossInstrumentBenchmarkBoundary(t *testing.T) {
 	mgr, _ := newTestManager(t)
-	insertInstrument(t, mgr, "XWAR", "PKN", "Orlen", "PLN")
+	pknID := insertInstrument(t, mgr, "XWAR", "PKN", "Orlen", "PLN")
+	seedOpenPositions(t, mgr, pknID)
 	defs := benchmarks.All()
 	var events []string
 	fetcher := YFinanceFetcherFunc(func(_ context.Context, symbol, _, _ string) (RawYFinanceHistory, error) {
@@ -439,6 +454,7 @@ func TestSyncFailureIsolationAndManual(t *testing.T) {
 	badID := insertInstrument(t, mgr, "XNAS", "BROKEN", "Broken Corp", "USD")
 	manualID := insertInstrument(t, mgr, "XWAR", "DELISTED", "Delisted Co", "PLN", withPref("MANUAL"))
 	okID := insertInstrument(t, mgr, "XETR", "IWDA", "iShares Core MSCI World", "EUR")
+	seedOpenPositions(t, mgr, badID, manualID, okID)
 
 	exec(t, mgr, `INSERT INTO manual_prices (instrument_id, price_date, price_micros, currency, notes) VALUES (?, '2026-12-01', 42000000, 'PLN', 'Manual override')`, manualID)
 
@@ -504,6 +520,7 @@ func TestSyncUCITSETFFallbackPersistsAndNoData(t *testing.T) {
 	mgr, _ := newTestManager(t)
 	vuaaID := insertInstrument(t, mgr, "XWAR", "VUAA", "Vanguard S&P 500 UCITS ETF", "PLN", withISIN("IE00BFMXXD54"), withAsset("ETF"))
 	deadID := insertInstrument(t, mgr, "XNAS", "DEAD", "Delisted Corp", "USD")
+	seedOpenPositions(t, mgr, vuaaID, deadID)
 
 	fetcher := &fakeYFFetcher{responses: map[string]any{
 		"VUAA.WA": RawYFinanceHistory{Prices: []RawPriceRow{}, Currency: "PLN"},
@@ -561,7 +578,8 @@ func TestResolveProviderChainModes(t *testing.T) {
 func TestCLIPricesYFinance(t *testing.T) {
 	t.Setenv("PINGFIN_YFINANCE_CMD", "")
 	mgr, path := newTestManager(t)
-	insertInstrument(t, mgr, "XWAR", "PKN", "Orlen", "PLN")
+	pknID := insertInstrument(t, mgr, "XWAR", "PKN", "Orlen", "PLN")
+	seedOpenPositions(t, mgr, pknID)
 	yf := &fakeYFFetcher{responses: map[string]any{
 		"PKN.WA": RawYFinanceHistory{
 			Currency: "PLN",

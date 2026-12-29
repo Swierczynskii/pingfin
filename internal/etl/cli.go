@@ -44,33 +44,6 @@ func (o *CLIOptions) resolve() {
 	if o.Stderr == nil {
 		o.Stderr = os.Stderr
 	}
-	if o.PricesSync == nil {
-		yfFetcher := o.YFinanceFetcher
-		yfCmd := o.YfinanceCmd
-		nowFn := o.Now
-		o.PricesSync = func(ctx context.Context, dbh *sql.DB, q *sqlcdb.Queries, active *ActiveRun, baseRows int64) (map[string]any, int64, error) {
-			opts := MarketSyncOptions{
-				ActiveRun:          active,
-				BaseRowsWritten:    baseRows,
-				YFinanceFetcher:    yfFetcher,
-				YfinanceCmd:        resolveYFinanceCmd(yfCmd),
-				MinRequestInterval: DefaultMarketRequestInterval,
-				Max429Retries:      DefaultMarket429Retries,
-				Backoff429:         DefaultMarket429Backoff,
-			}
-			if yfFetcher != nil {
-				opts.MinRequestInterval = 0
-			}
-			if nowFn != nil {
-				opts.Now = nowFn
-			}
-			summary, err := SyncMarketData(ctx, dbh, q, opts)
-			if err != nil {
-				return nil, 0, err
-			}
-			return summaryToMap(summary), summary.RowsWritten, nil
-		}
-	}
 	if o.Now == nil {
 		o.Now = time.Now
 	}
@@ -235,7 +208,33 @@ func runETLCommand(a etlArgs, opts CLIOptions) int {
 			}
 		case "PRICES":
 			_ = active.UpdateProgress(ctx, sqlutil.StrPtr(source), &totalRows)
-			priceSummary, written, perr := opts.PricesSync(ctx, mgr.DB(), q, active, totalRows)
+			var priceSummary map[string]any
+			var written int64
+			var perr error
+			if opts.PricesSync != nil {
+				priceSummary, written, perr = opts.PricesSync(ctx, mgr.DB(), q, active, totalRows)
+			} else {
+				marketOpts := MarketSyncOptions{
+					ActiveRun:          active,
+					BaseRowsWritten:    totalRows,
+					IncludeHistorical:  a.includeHistorical,
+					YFinanceFetcher:    opts.YFinanceFetcher,
+					YfinanceCmd:        resolveYFinanceCmd(opts.YfinanceCmd),
+					MinRequestInterval: DefaultMarketRequestInterval,
+					Max429Retries:      DefaultMarket429Retries,
+					Backoff429:         DefaultMarket429Backoff,
+					Now:                opts.Now,
+				}
+				if opts.YFinanceFetcher != nil {
+					marketOpts.MinRequestInterval = 0
+				}
+				var mSummary MarketSyncSummary
+				mSummary, perr = SyncMarketData(ctx, mgr.DB(), q, marketOpts)
+				if perr == nil {
+					priceSummary = summaryToMap(mSummary)
+					written = mSummary.RowsWritten
+				}
+			}
 			if perr != nil {
 				_, _ = fmt.Fprintf(opts.Stderr, "pingfin etl %s: %v\n", a.command, perr)
 				return 1

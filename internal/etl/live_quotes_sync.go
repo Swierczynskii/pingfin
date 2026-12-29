@@ -86,9 +86,9 @@ func SyncLiveQuotesLocked(ctx context.Context, mgr *db.DBManager, opts LiveQuote
 	if err != nil {
 		return summary, err
 	}
-	instruments, err := mgr.ReadQueries().ListInstrumentsWithOpenQuantity(ctx)
+	instruments, err := listActiveInstruments(ctx, mgr.ReadQueries())
 	if err != nil {
-		return summary, fmt.Errorf("list instruments with open quantity: %w", err)
+		return summary, fmt.Errorf("list active instruments: %w", err)
 	}
 	summary.InstrumentsTotal = len(instruments)
 	if len(instruments) == 0 {

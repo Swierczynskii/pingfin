@@ -217,11 +217,8 @@ type fundamentalsTarget struct {
 }
 
 func SyncFundamentals(ctx context.Context, q *sqlcdb.Queries, opts FundamentalsSyncOptions) (FundamentalsSyncSummary, error) {
-	instrumentRows, err := q.ListInstruments(ctx)
+	instrumentRows, err := listActiveInstruments(ctx, q)
 	if err != nil {
-		if sqlutil.IsNoSuchTable(err) {
-			return FundamentalsSyncSummary{}, nil
-		}
 		return FundamentalsSyncSummary{}, err
 	}
 	existingFetched := map[int64]string{}
@@ -242,6 +239,10 @@ func SyncFundamentals(ctx context.Context, q *sqlcdb.Queries, opts FundamentalsS
 	requestedSymbols := map[string]bool{}
 	for _, row := range instrumentRows {
 		instrument := MarketInstrumentFromRow(row)
+		if instrument.PreferredProvider == PreferredManual {
+			summary.InstrumentsSkipped++
+			continue
+		}
 		symbol := strings.TrimSpace(ResolveYFinanceSymbol(instrument))
 		if symbol == "" {
 			summary.InstrumentsFailed++

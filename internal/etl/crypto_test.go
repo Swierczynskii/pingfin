@@ -137,6 +137,7 @@ func TestYFinanceProviderCryptoHistoryCurrency(t *testing.T) {
 func TestSyncMarketDataCryptoHistorical(t *testing.T) {
 	mgr, _ := newTestManager(t)
 	id := insertInstrument(t, mgr, "XXXX", "BITCOIN", "BITCOIN", "PLN", withAsset("OTHER"))
+	seedOpenPositions(t, mgr, id)
 	fetcher := &fakeYFFetcher{responses: map[string]any{
 		"BTC-USD": RawYFinanceHistory{
 			Currency: "USD",

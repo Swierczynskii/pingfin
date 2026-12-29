@@ -60,17 +60,11 @@ WHERE EXISTS (
 )
 ORDER BY i.ticker COLLATE NOCASE ASC, i.exchange_mic ASC, i.id ASC;
 
--- name: ListInstrumentsWithOpenQuantity :many
-SELECT i.id, i.isin, i.exchange_mic, i.ticker, i.name, i.asset_class, i.currency,
-       i.yfinance_symbol, i.preferred_provider, i.created_at, i.updated_at
-FROM instruments i
-WHERE EXISTS (
-    SELECT 1 FROM transactions t
-    JOIN accounts a ON a.id = t.account_id
-    WHERE t.instrument_id = i.id
-      AND a.is_archived = 0
-      AND t.tx_type IN ('BUY', 'SELL')
-    GROUP BY t.instrument_id
-    HAVING SUM(CASE WHEN t.tx_type = 'BUY' THEN ABS(t.quantity_e8) ELSE -ABS(t.quantity_e8) END) > 0
-)
-ORDER BY i.ticker COLLATE NOCASE ASC, i.exchange_mic ASC, i.id ASC;
+-- name: ListActiveAccountTradeEvents :many
+SELECT t.account_id, t.instrument_id, t.tx_type, t.trade_date, t.quantity_e8
+FROM transactions t
+JOIN accounts a ON a.id = t.account_id
+WHERE a.is_archived = 0
+  AND t.instrument_id IS NOT NULL
+  AND t.tx_type IN ('BUY', 'SELL')
+ORDER BY t.instrument_id ASC, t.trade_date ASC, t.id ASC;

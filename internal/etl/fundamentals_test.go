@@ -53,6 +53,7 @@ func TestSyncFundamentalsScalesAndHandlesPartialPayloads(t *testing.T) {
 	q := mgr.Queries()
 	aaplID := insertInstrument(t, mgr, "XNAS", "AAPL", "Apple Inc.", "USD")
 	pknID := insertInstrument(t, mgr, "XWAR", "PKN", "Orlen", "PLN")
+	seedOpenPositions(t, mgr, aaplID, pknID)
 	payload := `[
 {"symbol":"AAPL","pe_trailing":28.5,"pe_forward":25.1234,"pb_ratio":45.25,"dividend_yield":0.0245,"market_cap":3000000000000,"market_cap_currency":"usd","week52_low":150.25,"week52_high":250.5,"beta":1.28,"expense_ratio":0.0009,"sector":"Technology","industry":"Consumer Electronics","category":null,"next_earnings_date":"2027-01-28"},
 {"symbol":"PKN.WA","sector":"Energy"}
@@ -138,6 +139,7 @@ func TestSyncFundamentalsTwentyFourHourGateAndForce(t *testing.T) {
 	q := mgr.Queries()
 	aaplID := insertInstrument(t, mgr, "XNAS", "AAPL", "Apple Inc.", "USD")
 	pknID := insertInstrument(t, mgr, "XWAR", "PKN", "Orlen", "PLN")
+	seedOpenPositions(t, mgr, aaplID, pknID)
 	fixedNow := time.Date(2026, 12, 19, 12, 0, 0, 0, time.UTC)
 	if _, err := q.UpsertInstrumentFundamentals(ctx, sqlcdb.UpsertInstrumentFundamentalsParams{
 		InstrumentID: aaplID,
@@ -220,7 +222,8 @@ func TestSyncFundamentalsTwentyFourHourGateAndForce(t *testing.T) {
 
 func TestCLIFundamentalsStepIsWiredAndNonFatal(t *testing.T) {
 	mgr, path := newTestManager(t)
-	insertInstrument(t, mgr, "XNAS", "AAPL", "Apple Inc.", "USD")
+	aaplID := insertInstrument(t, mgr, "XNAS", "AAPL", "Apple Inc.", "USD")
+	seedOpenPositions(t, mgr, aaplID)
 	fixedNow := time.Date(2026, 12, 19, 12, 0, 0, 0, time.UTC)
 	dir := t.TempDir()
 	okScript := filepath.Join(dir, "ok.sh")
@@ -278,7 +281,8 @@ func TestCLIFundamentalsStepIsWiredAndNonFatal(t *testing.T) {
 	}
 
 	mgr2, path2 := newTestManager(t)
-	insertInstrument(t, mgr2, "XNAS", "AAPL", "Apple Inc.", "USD")
+	aaplID2 := insertInstrument(t, mgr2, "XNAS", "AAPL", "Apple Inc.", "USD")
+	seedOpenPositions(t, mgr2, aaplID2)
 	failScript := filepath.Join(dir, "fail.sh")
 	failBody := "#!/bin/sh\n" +
 		"case \" $* \" in\n" +
@@ -330,7 +334,8 @@ func TestCLIFundamentalsStepIsWiredAndNonFatal(t *testing.T) {
 
 func TestSyncFundamentalsSubprocessErrorAndInvalidJSON(t *testing.T) {
 	mgr, _ := newTestManager(t)
-	insertInstrument(t, mgr, "XNAS", "AAPL", "Apple Inc.", "USD")
+	aaplID := insertInstrument(t, mgr, "XNAS", "AAPL", "Apple Inc.", "USD")
+	seedOpenPositions(t, mgr, aaplID)
 	dir := t.TempDir()
 	badJSON := filepath.Join(dir, "bad.sh")
 	if err := os.WriteFile(badJSON, []byte("#!/bin/sh\necho not-json\n"), 0o755); err != nil {
@@ -362,6 +367,7 @@ func TestSyncFundamentalsPerSymbolFailurePreservesCacheAndRetries(t *testing.T) 
 	q := mgr.Queries()
 	aaplID := insertInstrument(t, mgr, "XNAS", "AAPL", "Apple Inc.", "USD")
 	badID := insertInstrument(t, mgr, "XNAS", "BAD", "Bad Corp", "USD")
+	seedOpenPositions(t, mgr, aaplID, badID)
 	if _, err := q.UpsertInstrumentFundamentals(ctx, sqlcdb.UpsertInstrumentFundamentalsParams{
 		InstrumentID: badID,
 		PeTrailingE4: sql.NullInt64{Int64: 123400, Valid: true},
@@ -464,6 +470,7 @@ func TestSyncFundamentalsAllNullPayloadPreservesCache(t *testing.T) {
 	ctx := context.Background()
 	q := mgr.Queries()
 	aaplID := insertInstrument(t, mgr, "XNAS", "AAPL", "Apple Inc.", "USD")
+	seedOpenPositions(t, mgr, aaplID)
 	if _, err := q.UpsertInstrumentFundamentals(ctx, sqlcdb.UpsertInstrumentFundamentalsParams{
 		InstrumentID: aaplID,
 		PeTrailingE4: sql.NullInt64{Int64: 123400, Valid: true},
@@ -508,6 +515,7 @@ func TestCLIFundamentalsPartialUpsertFailureCountsRows(t *testing.T) {
 	mgr, path := newTestManager(t)
 	aaplID := insertInstrument(t, mgr, "XNAS", "AAPL", "Apple Inc.", "USD")
 	badID := insertInstrument(t, mgr, "XNAS", "BAD", "Bad Corp", "USD")
+	seedOpenPositions(t, mgr, aaplID, badID)
 	if _, err := mgr.DB().ExecContext(context.Background(),
 		fmt.Sprintf("CREATE TRIGGER fail_bad_fundamentals BEFORE INSERT ON instrument_fundamentals "+
 			"WHEN NEW.instrument_id = %d BEGIN SELECT RAISE(ABORT, 'upsert boom'); END", badID)); err != nil {
@@ -569,6 +577,7 @@ func TestCLIFundamentalsPartialFetchWarnsAndPreservesCache(t *testing.T) {
 	mgr, path := newTestManager(t)
 	aaplID := insertInstrument(t, mgr, "XNAS", "AAPL", "Apple Inc.", "USD")
 	badID := insertInstrument(t, mgr, "XNAS", "BAD", "Bad Corp", "USD")
+	seedOpenPositions(t, mgr, aaplID, badID)
 	if _, err := mgr.Queries().UpsertInstrumentFundamentals(context.Background(), sqlcdb.UpsertInstrumentFundamentalsParams{
 		InstrumentID: badID,
 		PeTrailingE4: sql.NullInt64{Int64: 123400, Valid: true},

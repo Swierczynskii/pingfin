@@ -122,6 +122,53 @@ func (q *Queries) InstrumentExists(ctx context.Context, id int64) (int64, error)
 	return column_1, err
 }
 
+const listActiveAccountTradeEvents = `-- name: ListActiveAccountTradeEvents :many
+SELECT t.account_id, t.instrument_id, t.tx_type, t.trade_date, t.quantity_e8
+FROM transactions t
+JOIN accounts a ON a.id = t.account_id
+WHERE a.is_archived = 0
+  AND t.instrument_id IS NOT NULL
+  AND t.tx_type IN ('BUY', 'SELL')
+ORDER BY t.instrument_id ASC, t.trade_date ASC, t.id ASC
+`
+
+type ListActiveAccountTradeEventsRow struct {
+	AccountID    int64
+	InstrumentID sql.NullInt64
+	TxType       string
+	TradeDate    string
+	QuantityE8   int64
+}
+
+func (q *Queries) ListActiveAccountTradeEvents(ctx context.Context) ([]ListActiveAccountTradeEventsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listActiveAccountTradeEvents)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListActiveAccountTradeEventsRow
+	for rows.Next() {
+		var i ListActiveAccountTradeEventsRow
+		if err := rows.Scan(
+			&i.AccountID,
+			&i.InstrumentID,
+			&i.TxType,
+			&i.TradeDate,
+			&i.QuantityE8,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listInstruments = `-- name: ListInstruments :many
 SELECT id, isin, exchange_mic, ticker, name, asset_class, currency,
        yfinance_symbol, preferred_provider, created_at, updated_at
@@ -257,57 +304,6 @@ func (q *Queries) ListInstrumentsWithMarketPrices(ctx context.Context) ([]ListIn
 			&i.Name,
 			&i.AssetClass,
 			&i.Currency,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listInstrumentsWithOpenQuantity = `-- name: ListInstrumentsWithOpenQuantity :many
-SELECT i.id, i.isin, i.exchange_mic, i.ticker, i.name, i.asset_class, i.currency,
-       i.yfinance_symbol, i.preferred_provider, i.created_at, i.updated_at
-FROM instruments i
-WHERE EXISTS (
-    SELECT 1 FROM transactions t
-    JOIN accounts a ON a.id = t.account_id
-    WHERE t.instrument_id = i.id
-      AND a.is_archived = 0
-      AND t.tx_type IN ('BUY', 'SELL')
-    GROUP BY t.instrument_id
-    HAVING SUM(CASE WHEN t.tx_type = 'BUY' THEN ABS(t.quantity_e8) ELSE -ABS(t.quantity_e8) END) > 0
-)
-ORDER BY i.ticker COLLATE NOCASE ASC, i.exchange_mic ASC, i.id ASC
-`
-
-func (q *Queries) ListInstrumentsWithOpenQuantity(ctx context.Context) ([]Instrument, error) {
-	rows, err := q.db.QueryContext(ctx, listInstrumentsWithOpenQuantity)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []Instrument
-	for rows.Next() {
-		var i Instrument
-		if err := rows.Scan(
-			&i.ID,
-			&i.Isin,
-			&i.ExchangeMic,
-			&i.Ticker,
-			&i.Name,
-			&i.AssetClass,
-			&i.Currency,
-			&i.YfinanceSymbol,
-			&i.PreferredProvider,
-			&i.CreatedAt,
-			&i.UpdatedAt,
 		); err != nil {
 			return nil, err
 		}

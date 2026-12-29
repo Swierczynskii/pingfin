@@ -59,6 +59,7 @@ type MarketSyncOptions struct {
 	ActiveRun          *ActiveRun
 	BaseRowsWritten    int64
 	AsOfDate           string
+	IncludeHistorical  bool
 	Providers          map[MarketDataSource]MarketProvider
 	YFinanceFetcher    YFinanceFetcher
 	YfinanceCmd        string
@@ -272,33 +273,80 @@ func SyncMarketData(ctx context.Context, db *sql.DB, q *sqlcdb.Queries, opts Mar
 		}
 	}
 
-	lastDates := map[int64]string{}
-	for _, inst := range instruments {
-		last, has, err := getLastPriceDate(ctx, db, inst.ID)
+	var activity map[int64]instrumentActivity
+	if !opts.IncludeHistorical {
+		activity, err = loadInstrumentActivity(ctx, q)
 		if err != nil {
 			return MarketSyncSummary{}, err
 		}
-		if has {
-			lastDates[inst.ID] = last
+	}
+
+	type instrumentSyncTarget struct {
+		instrument MarketInstrument
+		startDate  string
+		endDate    string
+	}
+	targets := make([]instrumentSyncTarget, 0, len(instruments))
+	for _, inst := range instruments {
+		bounds, berr := getPriceDateBounds(ctx, db, inst.ID)
+		if berr != nil {
+			return MarketSyncSummary{}, berr
+		}
+		if opts.IncludeHistorical {
+			startDate := ""
+			if bounds.has {
+				if t, err := parseDate(bounds.maxDate); err == nil {
+					startDate = formatDate(t.AddDate(0, 0, 1))
+				}
+			}
+			targets = append(targets, instrumentSyncTarget{
+				instrument: inst,
+				startDate:  startDate,
+				endDate:    endDate,
+			})
+			continue
+		}
+		act := activity[inst.ID]
+		if act.hasOpenPosition {
+			startDate := ""
+			if bounds.has {
+				if t, err := parseDate(bounds.maxDate); err == nil {
+					startDate = formatDate(t.AddDate(0, 0, 1))
+				}
+			}
+			targets = append(targets, instrumentSyncTarget{
+				instrument: inst,
+				startDate:  startDate,
+				endDate:    endDate,
+			})
+			continue
+		}
+		if act.hasClosedWindow && inst.PreferredProvider != PreferredManual {
+			startDate, targetEnd, needsSync := closedWindowSyncRange(inst, act.firstBuyDate, act.lastSellDate, endDate, bounds)
+			if needsSync {
+				targets = append(targets, instrumentSyncTarget{
+					instrument: inst,
+					startDate:  startDate,
+					endDate:    targetEnd,
+				})
+			}
 		}
 	}
 
 	summary := MarketSyncSummary{
-		InstrumentsTotal: len(instruments),
+		InstrumentsTotal: len(targets),
 		Outcomes:         []InstrumentSyncOutcome{},
 	}
 	throttle := newRequestThrottle(opts)
-	for _, instrument := range instruments {
-		if err := throttle.wait(ctx); err != nil {
-			return summary, err
-		}
-		chain := ResolveProviderChain(instrument, settings, yfAvailable)
-		startDate := ""
-		if last, ok := lastDates[instrument.ID]; ok {
-			if t, err := parseDate(last); err == nil {
-				startDate = formatDate(t.AddDate(0, 0, 1))
+	for _, target := range targets {
+		instrument := target.instrument
+		if instrument.PreferredProvider != PreferredManual &&
+			(target.startDate == "" || target.endDate == "" || target.startDate <= target.endDate) {
+			if err := throttle.wait(ctx); err != nil {
+				return summary, err
 			}
 		}
+		chain := ResolveProviderChain(instrument, settings, yfAvailable)
 		if opts.ActiveRun != nil {
 			label := "PRICES"
 			if len(chain) > 0 {
@@ -320,7 +368,7 @@ func SyncMarketData(ctx context.Context, db *sql.DB, q *sqlcdb.Queries, opts Mar
 					}
 				}
 			}()
-			return syncSingleInstrument(ctx, db, instrument, chain, providers, startDate, endDate, yfAvailable, opts)
+			return syncSingleInstrument(ctx, db, instrument, chain, providers, target.startDate, target.endDate, yfAvailable, opts)
 		}()
 		summary.Outcomes = append(summary.Outcomes, outcome)
 		switch outcome.Status {
