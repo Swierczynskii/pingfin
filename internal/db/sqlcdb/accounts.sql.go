@@ -25,15 +25,24 @@ const countAccountsPage = `-- name: CountAccountsPage :one
 SELECT COUNT(*) FROM accounts
 WHERE (?1 IS NULL OR instr(lower(name), lower(?1)) > 0 OR instr(lower(broker), lower(?1)) > 0)
   AND (?2 IS NULL OR account_type = ?2)
+  AND (?3 IS NULL OR tax_wrapper = ?3)
+  AND (?4 IS NULL OR is_archived = ?4)
 `
 
 type CountAccountsPageParams struct {
 	SearchTerm  interface{}
 	AccountType interface{}
+	TaxWrapper  interface{}
+	IsArchived  interface{}
 }
 
 func (q *Queries) CountAccountsPage(ctx context.Context, arg CountAccountsPageParams) (int64, error) {
-	row := q.db.QueryRowContext(ctx, countAccountsPage, arg.SearchTerm, arg.AccountType)
+	row := q.db.QueryRowContext(ctx, countAccountsPage,
+		arg.SearchTerm,
+		arg.AccountType,
+		arg.TaxWrapper,
+		arg.IsArchived,
+	)
 	var count int64
 	err := row.Scan(&count)
 	return count, err
@@ -182,24 +191,45 @@ func (q *Queries) ListAccounts(ctx context.Context) ([]Account, error) {
 
 const listAccountsPage = `-- name: ListAccountsPage :many
 SELECT id, name, broker, account_type, tax_wrapper, currency, notes, is_archived, created_at, updated_at
-FROM accounts
-WHERE (?1 IS NULL OR instr(lower(name), lower(?1)) > 0 OR instr(lower(broker), lower(?1)) > 0)
-  AND (?2 IS NULL OR account_type = ?2)
-ORDER BY is_archived ASC, name COLLATE NOCASE ASC, id ASC
-LIMIT ?4 OFFSET ?3
+FROM accounts, (SELECT CAST(?1 AS TEXT) AS sk) _sort
+WHERE (?2 IS NULL OR instr(lower(name), lower(?2)) > 0 OR instr(lower(broker), lower(?2)) > 0)
+  AND (?3 IS NULL OR account_type = ?3)
+  AND (?4 IS NULL OR tax_wrapper = ?4)
+  AND (?5 IS NULL OR is_archived = ?5)
+ORDER BY
+  CASE WHEN _sort.sk = 'name_asc' THEN name END COLLATE NOCASE ASC,
+  CASE WHEN _sort.sk = 'name_desc' THEN name END COLLATE NOCASE DESC,
+  CASE WHEN _sort.sk = 'broker_asc' THEN broker END COLLATE NOCASE ASC,
+  CASE WHEN _sort.sk = 'broker_desc' THEN broker END COLLATE NOCASE DESC,
+  CASE WHEN _sort.sk = 'type_asc' THEN account_type END ASC,
+  CASE WHEN _sort.sk = 'type_desc' THEN account_type END DESC,
+  CASE WHEN _sort.sk = 'wrapper_asc' THEN tax_wrapper END ASC,
+  CASE WHEN _sort.sk = 'wrapper_desc' THEN tax_wrapper END DESC,
+  CASE WHEN _sort.sk = 'currency_asc' THEN currency END ASC,
+  CASE WHEN _sort.sk = 'currency_desc' THEN currency END DESC,
+  CASE WHEN _sort.sk = 'status_asc' THEN is_archived END ASC,
+  CASE WHEN _sort.sk = 'status_desc' THEN is_archived END DESC,
+  is_archived ASC, name COLLATE NOCASE ASC, id ASC
+LIMIT ?7 OFFSET ?6
 `
 
 type ListAccountsPageParams struct {
+	SortKey     string
 	SearchTerm  interface{}
 	AccountType interface{}
+	TaxWrapper  interface{}
+	IsArchived  interface{}
 	Offset      int64
 	Limit       int64
 }
 
 func (q *Queries) ListAccountsPage(ctx context.Context, arg ListAccountsPageParams) ([]Account, error) {
 	rows, err := q.db.QueryContext(ctx, listAccountsPage,
+		arg.SortKey,
 		arg.SearchTerm,
 		arg.AccountType,
+		arg.TaxWrapper,
+		arg.IsArchived,
 		arg.Offset,
 		arg.Limit,
 	)

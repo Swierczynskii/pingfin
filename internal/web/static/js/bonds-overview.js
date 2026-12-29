@@ -5,6 +5,7 @@
   let activeCpiChart = null;
   let activeCpiOverlay = null;
   let unbindResize = null;
+  let activePortfolioRange = "ALL";
   let activeCpiRange = "ALL";
 
   function destroyCharts() {
@@ -158,6 +159,20 @@
     activeCpiChart = renderCpiChart(cpiContainer, series, tokens);
   }
 
+  function applyPortfolioRange(portfolioContainer, fullSeries, tokens) {
+    if (!portfolioContainer) return;
+    if (activePortfolioOverlay) {
+      activePortfolioOverlay.hide();
+      activePortfolioOverlay = null;
+    }
+    if (activePortfolioChart) {
+      activePortfolioChart.remove();
+      activePortfolioChart = null;
+    }
+    const filtered = PingFinCharts.filterByRange(fullSeries, activePortfolioRange);
+    activePortfolioChart = renderPortfolioChart(portfolioContainer, filtered, tokens);
+  }
+
   function syncCpiRangeButtons(buttons, hasFirstBond) {
     buttons.forEach((btn) => {
       const isSinceFirstBond = btn.dataset.cpiRange === "SINCE_FIRST_BOND";
@@ -170,7 +185,9 @@
           btn.title = I18N.sinceFirstBondDisabled;
         }
       }
-      btn.classList.toggle("is-active", btn.dataset.cpiRange === activeCpiRange);
+      const active = btn.dataset.cpiRange === activeCpiRange;
+      btn.classList.toggle("is-active", active);
+      btn.setAttribute("aria-pressed", active ? "true" : "false");
     });
   }
 
@@ -185,11 +202,28 @@
     fetch(seriesUrl)
       .then((res) => res.json())
       .then((payload) => {
-        activePortfolioChart = renderPortfolioChart(
-          portfolioContainer,
-          payload.series || [],
-          tokens
+        const portfolioSeries = payload.series || [];
+        const portfolioRangeButtons = Array.from(
+          document.querySelectorAll("[data-bonds-range]")
         );
+        activePortfolioRange = PingFinCharts.syncRangeButtons(
+          portfolioRangeButtons,
+          portfolioSeries,
+          activePortfolioRange
+        );
+        applyPortfolioRange(portfolioContainer, portfolioSeries, tokens);
+        portfolioRangeButtons.forEach((btn) => {
+          btn.onclick = function () {
+            if (btn.disabled) return;
+            activePortfolioRange = btn.dataset.range || "ALL";
+            activePortfolioRange = PingFinCharts.syncRangeButtons(
+              portfolioRangeButtons,
+              portfolioSeries,
+              activePortfolioRange
+            );
+            applyPortfolioRange(portfolioContainer, portfolioSeries, tokens);
+          };
+        });
         const hasFirstBond = Boolean(payload.first_bond_date);
         const cpiRangeButtons = Array.from(
           document.querySelectorAll("[data-cpi-range]")

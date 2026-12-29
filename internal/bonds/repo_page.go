@@ -13,6 +13,13 @@ type BondLotPageFilter struct {
 	Wrapper string
 	Search  string
 	Status  string
+	SortKey string
+}
+
+type BondRedemptionPageFilter struct {
+	Search         string
+	RedemptionType string
+	SortKey        string
 }
 
 func ListBondLotsPage(ctx context.Context, q *sqlcdb.Queries, f BondLotPageFilter, page, perPage int64) ([]BondLot, int64, int64, error) {
@@ -32,10 +39,19 @@ func ListBondLotsPage(ctx context.Context, q *sqlcdb.Queries, f BondLotPageFilte
 		return nil, 0, sqlutil.ClampPage(page, perPage, 0), err
 	}
 	page = sqlutil.ClampPage(page, perPage, total)
-	rows, err := q.ListBondPurchasesPage(ctx, sqlcdb.ListBondPurchasesPageParams{
-		SeriesType: carg.SeriesType, TaxWrapper: carg.TaxWrapper, SearchTerm: carg.SearchTerm,
-		Status: carg.Status, Limit: perPage, Offset: (page - 1) * perPage,
-	})
+	sortKey := strings.ToLower(strings.TrimSpace(f.SortKey))
+	var rows []sqlcdb.BondPurchase
+	if sortKey == "" {
+		rows, err = q.ListBondPurchasesPage(ctx, sqlcdb.ListBondPurchasesPageParams{
+			SeriesType: carg.SeriesType, TaxWrapper: carg.TaxWrapper, SearchTerm: carg.SearchTerm,
+			Status: carg.Status, Limit: perPage, Offset: (page - 1) * perPage,
+		})
+	} else {
+		rows, err = q.ListBondPurchasesPageSorted(ctx, sqlcdb.ListBondPurchasesPageSortedParams{
+			SeriesType: carg.SeriesType, TaxWrapper: carg.TaxWrapper, SearchTerm: carg.SearchTerm,
+			Status: carg.Status, SortKey: sortKey, Limit: perPage, Offset: (page - 1) * perPage,
+		})
+	}
 	if err != nil {
 		return nil, 0, page, err
 	}
@@ -54,15 +70,45 @@ func ListBondLotsPage(ctx context.Context, q *sqlcdb.Queries, f BondLotPageFilte
 	return lots, total, page, nil
 }
 
-func ListBondRedemptionsPage(ctx context.Context, q *sqlcdb.Queries, page, perPage int64) ([]sqlcdb.ListBondRedemptionsPageRow, int64, int64, error) {
+func ListBondRedemptionsPage(ctx context.Context, q *sqlcdb.Queries, f BondRedemptionPageFilter, page, perPage int64) ([]sqlcdb.ListBondRedemptionsPageRow, int64, int64, error) {
 	perPage = sqlutil.ClampPerPage(perPage)
-	total, err := q.CountBondRedemptionsPage(ctx)
+	search := strings.TrimSpace(f.Search)
+	redTypeStr := strings.ToUpper(strings.TrimSpace(f.RedemptionType))
+	sortKey := strings.ToLower(strings.TrimSpace(f.SortKey))
+	if search == "" && redTypeStr == "" && sortKey == "" {
+		total, err := q.CountBondRedemptionsPage(ctx)
+		if err != nil {
+			return nil, 0, sqlutil.ClampPage(page, perPage, 0), err
+		}
+		page = sqlutil.ClampPage(page, perPage, total)
+		rows, err := q.ListBondRedemptionsPage(ctx, sqlcdb.ListBondRedemptionsPageParams{Limit: perPage, Offset: (page - 1) * perPage})
+		return rows, total, page, err
+	}
+	searchTerm := sqlutil.OptStrArg(search)
+	redType := sqlutil.OptStrArg(redTypeStr)
+	total, err := q.CountBondRedemptionsPageFiltered(ctx, sqlcdb.CountBondRedemptionsPageFilteredParams{
+		SearchTerm:     searchTerm,
+		RedemptionType: redType,
+	})
 	if err != nil {
 		return nil, 0, sqlutil.ClampPage(page, perPage, 0), err
 	}
 	page = sqlutil.ClampPage(page, perPage, total)
-	rows, err := q.ListBondRedemptionsPage(ctx, sqlcdb.ListBondRedemptionsPageParams{Limit: perPage, Offset: (page - 1) * perPage})
-	return rows, total, page, err
+	filteredRows, err := q.ListBondRedemptionsPageFiltered(ctx, sqlcdb.ListBondRedemptionsPageFilteredParams{
+		SearchTerm:     searchTerm,
+		RedemptionType: redType,
+		SortKey:        sortKey,
+		Limit:          perPage,
+		Offset:         (page - 1) * perPage,
+	})
+	if err != nil {
+		return nil, total, page, err
+	}
+	out := make([]sqlcdb.ListBondRedemptionsPageRow, len(filteredRows))
+	for i, r := range filteredRows {
+		out[i] = sqlcdb.ListBondRedemptionsPageRow(r)
+	}
+	return out, total, page, nil
 }
 
 func ListCPIMonthlyPage(ctx context.Context, q *sqlcdb.Queries, search string, page, perPage int64) ([]CPIMonthlyRecord, int64, int64, error) {

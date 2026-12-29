@@ -88,6 +88,49 @@
       {{ end }}
     </nav>
   </div>
+  <dialog id="pingfin-confirm-dialog" class="confirm-dialog" aria-labelledby="confirm-dialog-title">
+    <div class="confirm-dialog-body">
+      <div id="confirm-dialog-title" class="banner-title">{{ t "common.confirm_title" }}</div>
+      <div id="confirm-dialog-message" class="banner-message"></div>
+      <div class="confirm-dialog-actions">
+        <button type="button" class="btn btn-sm btn-danger" data-confirm-ok>{{ t "common.confirm_ok" }}</button>
+        <button type="button" class="btn btn-sm" data-confirm-cancel>{{ t "common.cancel" }}</button>
+      </div>
+    </div>
+  </dialog>
+  <script>
+    (function () {
+      var dialog = document.getElementById("pingfin-confirm-dialog");
+      if (!dialog || typeof dialog.showModal !== "function") return;
+      var msgEl = document.getElementById("confirm-dialog-message");
+      var okBtn = dialog.querySelector("[data-confirm-ok]");
+      var cancelBtn = dialog.querySelector("[data-confirm-cancel]");
+      var pending = null;
+      function closeDialog() {
+        pending = null;
+        if (dialog.open) dialog.close();
+      }
+      okBtn.addEventListener("click", function () {
+        var fn = pending;
+        closeDialog();
+        if (fn) fn();
+      });
+      cancelBtn.addEventListener("click", closeDialog);
+      dialog.addEventListener("cancel", function () {
+        pending = null;
+      });
+      document.body.addEventListener("htmx:confirm", function (evt) {
+        if (!evt.detail || !evt.detail.question) return;
+        evt.preventDefault();
+        msgEl.textContent = evt.detail.question;
+        pending = function () {
+          evt.detail.issueRequest(true);
+        };
+        dialog.showModal();
+        cancelBtn.focus();
+      });
+    })();
+  </script>
   <script>
     (function () {
       var STORAGE_KEY = "pingfin_privacy";

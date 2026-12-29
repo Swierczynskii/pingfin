@@ -15,23 +15,26 @@ SELECT COUNT(*) FROM transactions t
 JOIN accounts a ON a.id = t.account_id
 LEFT JOIN instruments i ON i.id = t.instrument_id
 WHERE (?1 IS NULL OR t.account_id = ?1)
-  AND (?2 IS NULL OR t.tx_type = ?2)
-  AND (?3 IS NULL OR instr(lower(i.ticker), lower(?3)) > 0 OR instr(lower(i.name), lower(?3)) > 0 OR instr(lower(i.exchange_mic), lower(?3)) > 0 OR instr(lower(i.isin), lower(?3)) > 0)
-  AND (?4 IS NULL OR t.trade_date >= ?4)
-  AND (?5 IS NULL OR t.trade_date <= ?5)
+  AND (?2 IS NULL OR t.instrument_id = ?2)
+  AND (?3 IS NULL OR t.tx_type = ?3)
+  AND (?4 IS NULL OR instr(lower(i.ticker), lower(?4)) > 0 OR instr(lower(i.name), lower(?4)) > 0 OR instr(lower(i.exchange_mic), lower(?4)) > 0 OR instr(lower(i.isin), lower(?4)) > 0 OR instr(lower(t.notes), lower(?4)) > 0)
+  AND (?5 IS NULL OR t.trade_date >= ?5)
+  AND (?6 IS NULL OR t.trade_date <= ?6)
 `
 
 type CountTransactionsPageParams struct {
-	AccountID  interface{}
-	TxType     interface{}
-	SearchTerm interface{}
-	DateFrom   interface{}
-	DateTo     interface{}
+	AccountID    interface{}
+	InstrumentID interface{}
+	TxType       interface{}
+	SearchTerm   interface{}
+	DateFrom     interface{}
+	DateTo       interface{}
 }
 
 func (q *Queries) CountTransactionsPage(ctx context.Context, arg CountTransactionsPageParams) (int64, error) {
 	row := q.db.QueryRowContext(ctx, countTransactionsPage,
 		arg.AccountID,
+		arg.InstrumentID,
 		arg.TxType,
 		arg.SearchTerm,
 		arg.DateFrom,
@@ -206,22 +209,24 @@ FROM transactions t
 JOIN accounts a ON a.id = t.account_id
 LEFT JOIN instruments i ON i.id = t.instrument_id
 WHERE (?1 IS NULL OR t.account_id = ?1)
-  AND (?2 IS NULL OR t.tx_type = ?2)
-  AND (?3 IS NULL OR instr(lower(i.ticker), lower(?3)) > 0 OR instr(lower(i.name), lower(?3)) > 0 OR instr(lower(i.exchange_mic), lower(?3)) > 0 OR instr(lower(i.isin), lower(?3)) > 0)
-  AND (?4 IS NULL OR t.trade_date >= ?4)
-  AND (?5 IS NULL OR t.trade_date <= ?5)
+  AND (?2 IS NULL OR t.instrument_id = ?2)
+  AND (?3 IS NULL OR t.tx_type = ?3)
+  AND (?4 IS NULL OR instr(lower(i.ticker), lower(?4)) > 0 OR instr(lower(i.name), lower(?4)) > 0 OR instr(lower(i.exchange_mic), lower(?4)) > 0 OR instr(lower(i.isin), lower(?4)) > 0 OR instr(lower(t.notes), lower(?4)) > 0)
+  AND (?5 IS NULL OR t.trade_date >= ?5)
+  AND (?6 IS NULL OR t.trade_date <= ?6)
 ORDER BY t.trade_date DESC, t.id DESC
-LIMIT ?7 OFFSET ?6
+LIMIT ?8 OFFSET ?7
 `
 
 type ListTransactionsPageParams struct {
-	AccountID  interface{}
-	TxType     interface{}
-	SearchTerm interface{}
-	DateFrom   interface{}
-	DateTo     interface{}
-	Offset     int64
-	Limit      int64
+	AccountID    interface{}
+	InstrumentID interface{}
+	TxType       interface{}
+	SearchTerm   interface{}
+	DateFrom     interface{}
+	DateTo       interface{}
+	Offset       int64
+	Limit        int64
 }
 
 type ListTransactionsPageRow struct {
@@ -251,6 +256,7 @@ type ListTransactionsPageRow struct {
 func (q *Queries) ListTransactionsPage(ctx context.Context, arg ListTransactionsPageParams) ([]ListTransactionsPageRow, error) {
 	rows, err := q.db.QueryContext(ctx, listTransactionsPage,
 		arg.AccountID,
+		arg.InstrumentID,
 		arg.TxType,
 		arg.SearchTerm,
 		arg.DateFrom,
@@ -265,6 +271,132 @@ func (q *Queries) ListTransactionsPage(ctx context.Context, arg ListTransactions
 	var items []ListTransactionsPageRow
 	for rows.Next() {
 		var i ListTransactionsPageRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.AccountID,
+			&i.AccountName,
+			&i.InstrumentID,
+			&i.InstrumentTicker,
+			&i.InstrumentMic,
+			&i.TxType,
+			&i.TradeDate,
+			&i.SettlementDate,
+			&i.QuantityE8,
+			&i.UnitPriceMicros,
+			&i.GrossAmountMinor,
+			&i.FeeMinor,
+			&i.TaxMinor,
+			&i.NetAmountMinor,
+			&i.Currency,
+			&i.FxRateE6,
+			&i.Source,
+			&i.Notes,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listTransactionsPageSorted = `-- name: ListTransactionsPageSorted :many
+SELECT
+    t.id, t.account_id, a.name AS account_name,
+    t.instrument_id,
+    i.ticker AS instrument_ticker,
+    i.exchange_mic AS instrument_mic,
+    t.tx_type, t.trade_date, t.settlement_date,
+    t.quantity_e8, t.unit_price_micros,
+    t.gross_amount_minor, t.fee_minor, t.tax_minor, t.net_amount_minor,
+    t.currency, t.fx_rate_e6, t.source, t.notes, t.created_at, t.updated_at
+FROM transactions t
+JOIN accounts a ON a.id = t.account_id
+JOIN (SELECT CAST(?1 AS TEXT) AS sk) _sort ON 1 = 1
+LEFT JOIN instruments i ON i.id = t.instrument_id
+WHERE (?2 IS NULL OR t.account_id = ?2)
+  AND (?3 IS NULL OR t.instrument_id = ?3)
+  AND (?4 IS NULL OR t.tx_type = ?4)
+  AND (?5 IS NULL OR instr(lower(i.ticker), lower(?5)) > 0 OR instr(lower(i.name), lower(?5)) > 0 OR instr(lower(i.exchange_mic), lower(?5)) > 0 OR instr(lower(i.isin), lower(?5)) > 0 OR instr(lower(t.notes), lower(?5)) > 0)
+  AND (?6 IS NULL OR t.trade_date >= ?6)
+  AND (?7 IS NULL OR t.trade_date <= ?7)
+ORDER BY
+  CASE WHEN _sort.sk = 'date_asc' THEN t.trade_date END ASC,
+  CASE WHEN _sort.sk = 'date_desc' THEN t.trade_date END DESC,
+  CASE WHEN _sort.sk = 'account_asc' THEN a.name END COLLATE NOCASE ASC,
+  CASE WHEN _sort.sk = 'account_desc' THEN a.name END COLLATE NOCASE DESC,
+  CASE WHEN _sort.sk = 'type_asc' THEN t.tx_type END ASC,
+  CASE WHEN _sort.sk = 'type_desc' THEN t.tx_type END DESC,
+  CASE WHEN _sort.sk = 'instrument_asc' THEN COALESCE(i.ticker, '') END COLLATE NOCASE ASC,
+  CASE WHEN _sort.sk = 'instrument_desc' THEN COALESCE(i.ticker, '') END COLLATE NOCASE DESC,
+  CASE WHEN _sort.sk = 'amount_asc' THEN t.net_amount_minor END ASC,
+  CASE WHEN _sort.sk = 'amount_desc' THEN t.net_amount_minor END DESC,
+  t.trade_date DESC, t.id DESC
+LIMIT ?9 OFFSET ?8
+`
+
+type ListTransactionsPageSortedParams struct {
+	SortKey      string
+	AccountID    interface{}
+	InstrumentID interface{}
+	TxType       interface{}
+	SearchTerm   interface{}
+	DateFrom     interface{}
+	DateTo       interface{}
+	Offset       int64
+	Limit        int64
+}
+
+type ListTransactionsPageSortedRow struct {
+	ID               int64
+	AccountID        int64
+	AccountName      string
+	InstrumentID     sql.NullInt64
+	InstrumentTicker sql.NullString
+	InstrumentMic    sql.NullString
+	TxType           string
+	TradeDate        string
+	SettlementDate   sql.NullString
+	QuantityE8       int64
+	UnitPriceMicros  int64
+	GrossAmountMinor int64
+	FeeMinor         int64
+	TaxMinor         int64
+	NetAmountMinor   int64
+	Currency         string
+	FxRateE6         sql.NullInt64
+	Source           string
+	Notes            string
+	CreatedAt        string
+	UpdatedAt        string
+}
+
+func (q *Queries) ListTransactionsPageSorted(ctx context.Context, arg ListTransactionsPageSortedParams) ([]ListTransactionsPageSortedRow, error) {
+	rows, err := q.db.QueryContext(ctx, listTransactionsPageSorted,
+		arg.SortKey,
+		arg.AccountID,
+		arg.InstrumentID,
+		arg.TxType,
+		arg.SearchTerm,
+		arg.DateFrom,
+		arg.DateTo,
+		arg.Offset,
+		arg.Limit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListTransactionsPageSortedRow
+	for rows.Next() {
+		var i ListTransactionsPageSortedRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.AccountID,

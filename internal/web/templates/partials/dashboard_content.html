@@ -99,7 +99,7 @@
   </span>
   {{ end }}
   {{ if $f.HasMissingCPI }}
-  <a href="/bonds/cpi" class="freshness-badge freshness-badge-warning" style="text-decoration: none;">
+  <a href="/transactions/bonds?cpi=1" class="freshness-badge freshness-badge-warning" style="text-decoration: none;">
     {{ t "dashboard.missing_cpi" }} <strong>{{ if eq $f.MissingCPICount 1 }}{{ t "dashboard.edo_lot_singular" "count" $f.MissingCPICount }}{{ else }}{{ t "dashboard.edo_lot_plural" "count" $f.MissingCPICount }}{{ end }}</strong>
   </a>
   {{ end }}
@@ -445,7 +445,7 @@
       {{ t "dashboard.legend_cost_basis" "ccy" $ccy }}
     </span>
     <span class="legend-item" data-legend-series="real" hidden>
-      <span class="legend-swatch" style="background-color: var(--color-loss, #b85d43);" aria-hidden="true"></span>
+      <span class="legend-swatch" style="background-color: var(--color-loss);" aria-hidden="true"></span>
       {{ t "dashboard.legend_real_cost_basis" "ccy" $ccy }}
     </span>
     <span class="legend-item" data-legend-series="investments" hidden>

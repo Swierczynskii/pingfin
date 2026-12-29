@@ -69,7 +69,9 @@
       </div>
     </div>
 
-    <form class="crud-filters{{if gt .pagination.ActiveFilterCount 0}} crud-filters--active{{end}}" method="get" action="/manual-prices" hx-get="/manual-prices" hx-target="#crud-workspace" hx-swap="outerHTML" hx-push-url="true">
+    <form class="crud-filters{{if gt .pagination.ActiveFilterCount 0}} crud-filters--active{{end}}" method="get" action="/manual-prices" hx-get="/manual-prices" hx-target="#crud-workspace" hx-swap="outerHTML" hx-push-url="true" data-crud-filter-form>
+      {{with index .filter_values "sort"}}<input type="hidden" name="sort" value="{{.}}">{{end}}
+      {{with index .filter_values "dir"}}<input type="hidden" name="dir" value="{{.}}">{{end}}
       <div class="crud-filters-row">
         <div class="form-field crud-filter-search">
           <label class="form-label" for="mp-search">{{t "crud.filter_search"}}</label>
@@ -85,7 +87,7 @@
         </div>
         <div class="form-field crud-filter-per-page">
           <label class="form-label" for="mp-per-page">{{t "crud.pagination.per_page"}}</label>
-          <select id="mp-per-page" name="per_page" class="form-select">
+          <select id="mp-per-page" name="per_page" class="form-select" data-auto-submit>
             <option value="10"{{if eq .pagination.PerPage 10}} selected{{end}}>10</option>
             <option value="25"{{if eq .pagination.PerPage 25}} selected{{end}}>25</option>
             <option value="50"{{if eq .pagination.PerPage 50}} selected{{end}}>50</option>
@@ -102,10 +104,10 @@
     {{if .manual_prices}}
     <div class="table-wrap"><table class="data-table">
       <thead><tr>
-        <th scope="col">{{t "common.date"}}</th>
-        <th scope="col">{{t "common.instrument"}}</th>
-        <th scope="col" class="num">{{t "common.price"}}</th>
-        <th scope="col">{{t "common.currency"}}</th>
+        <th scope="col" aria-sort="{{.sort_cols.date.AriaSort}}"><a class="sort-btn" href="{{.sort_cols.date.URL}}" hx-get="{{.sort_cols.date.URL}}" hx-target="#crud-workspace" hx-swap="outerHTML" hx-push-url="true"><span class="sort-label">{{t "common.date"}}</span><span class="sort-arrow" aria-hidden="true"></span></a></th>
+        <th scope="col" aria-sort="{{.sort_cols.instrument.AriaSort}}"><a class="sort-btn" href="{{.sort_cols.instrument.URL}}" hx-get="{{.sort_cols.instrument.URL}}" hx-target="#crud-workspace" hx-swap="outerHTML" hx-push-url="true"><span class="sort-label">{{t "common.instrument"}}</span><span class="sort-arrow" aria-hidden="true"></span></a></th>
+        <th scope="col" class="num" aria-sort="{{.sort_cols.price.AriaSort}}"><a class="sort-btn" href="{{.sort_cols.price.URL}}" hx-get="{{.sort_cols.price.URL}}" hx-target="#crud-workspace" hx-swap="outerHTML" hx-push-url="true"><span class="sort-label">{{t "common.price"}}</span><span class="sort-arrow" aria-hidden="true"></span></a></th>
+        <th scope="col" aria-sort="{{.sort_cols.currency.AriaSort}}"><a class="sort-btn" href="{{.sort_cols.currency.URL}}" hx-get="{{.sort_cols.currency.URL}}" hx-target="#crud-workspace" hx-swap="outerHTML" hx-push-url="true"><span class="sort-label">{{t "common.currency"}}</span><span class="sort-arrow" aria-hidden="true"></span></a></th>
         <th scope="col">{{t "common.notes"}}</th>
         <th scope="col" class="num">{{t "common.actions"}}</th>
       </tr></thead>
@@ -114,7 +116,7 @@
         <tr{{if eq $.edit_id .ID}} class="is-editing"{{end}}>
           <td class="mono">{{.PriceDate}}</td>
           <td class="mono"><strong>{{if .InstrumentLabel}}{{.InstrumentLabel}}{{else}}{{.InstrumentID}}{{end}}</strong></td>
-          <td class="num"><strong>{{.PriceFmt}}</strong></td>
+          <td class="num privacy-mask"><strong>{{.PriceFmt}}</strong></td>
           <td class="mono">{{.Currency}}</td>
           <td class="text-muted table-notes" title="{{.Notes}}">{{if .Notes}}{{.Notes}}{{else}}<span class="text-subtle">&mdash;</span>{{end}}</td>
           <td class="num"><span class="table-actions">
@@ -159,7 +161,7 @@
         <tr>
           <td class="mono"><strong>{{if .InstrumentLabel}}{{.InstrumentLabel}}{{else}}{{.InstrumentID}}{{end}}</strong></td>
           <td class="mono">{{.PriceDate}}</td>
-          <td class="num">{{.PriceFmt}}</td>
+          <td class="num privacy-mask">{{.PriceFmt}}</td>
           <td class="mono">{{.Currency}}</td>
           <td><span class="badge{{if .IsManual}} badge-manual{{end}}">{{.Source}}</span></td>
         </tr>

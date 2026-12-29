@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -54,15 +55,70 @@ func bondsFilterMatch(row bondRowView, series, wrapper, search string) bool {
 	return true
 }
 
-func (h *bondsHandlers) crudContext(ctx context.Context, r *http.Request, asOf time.Time, notice *Banner, formErrors []string, purchaseValues, redemptionValues, cpiValues formValues, openPurchase, openRedemption, openCPI bool) map[string]any {
+func bondsSortRowViews(rows []bondRowView, sortCol, sortDir string) {
+	if sortCol == "" {
+		return
+	}
+	desc := sortDir == "desc"
+	sort.SliceStable(rows, func(i, j int) bool {
+		a, b := rows[i].Lot, rows[j].Lot
+		var cmp int
+		switch sortCol {
+		case "emission":
+			cmp = strings.Compare(strings.ToLower(a.EmissionCode), strings.ToLower(b.EmissionCode))
+		case "series":
+			cmp = strings.Compare(string(a.SeriesType), string(b.SeriesType))
+		case "wrapper":
+			cmp = strings.Compare(string(a.TaxWrapper), string(b.TaxWrapper))
+		case "date":
+			cmp = strings.Compare(rows[i].PurchaseDateFmt, rows[j].PurchaseDateFmt)
+		case "qty":
+			if a.Quantity < b.Quantity {
+				cmp = -1
+			} else if a.Quantity > b.Quantity {
+				cmp = 1
+			}
+		}
+		if cmp == 0 {
+			return a.ID > b.ID
+		}
+		if desc {
+			return cmp > 0
+		}
+		return cmp < 0
+	})
+}
+
+func bondsLotFormValues(lot bondsPkg.BondLot) formValues {
+	return formValues{
+		"emission_code":        lot.EmissionCode,
+		"series_type":          string(lot.SeriesType),
+		"purchase_date":        lot.PurchaseDate.Format(timeutil.DateLayout),
+		"quantity":             strconv.FormatInt(lot.Quantity, 10),
+		"purchase_price":       money.ScaledIntToDecimal(lot.PurchasePriceMinor, money.ScaleMinor).StringFixed(2),
+		"tax_wrapper":          string(lot.TaxWrapper),
+		"first_period_rate":    money.ScaledIntToDecimal(lot.FirstPeriodRateBps, money.ScaleBps).StringFixed(2),
+		"margin":               money.ScaledIntToDecimal(lot.MarginBps, money.ScaleBps).StringFixed(2),
+		"early_redemption_fee": money.ScaledIntToDecimal(lot.EarlyRedemptionFeeMinor, money.ScaleMinor).StringFixed(2),
+		"notes":                lot.Notes,
+	}
+}
+
+func (h *bondsHandlers) crudContext(ctx context.Context, r *http.Request, asOf time.Time, opts bondsCRUDOpts) map[string]any {
+	notice := opts.notice
 	collected, collectErr := bondsCollectRows(ctx, h.readQueries(), asOf)
 	if collectErr != nil && notice == nil {
-		notice = &Banner{Level: "warning", Title: "Database schema missing", Message: "Apply the PingFin schema before recording ledger entries.", Dismissible: false}
+		notice = &Banner{
+			Level:       "warning",
+			Title:       h.t(ctx, "crud.notice_schema_missing_title"),
+			Message:     h.t(ctx, "crud.notice_schema_missing_msg"),
+			Dismissible: false,
+		}
 	}
 	activeRows := make([]bondRowView, 0, len(collected.rows))
 	selLot := ""
-	if redemptionValues != nil {
-		selLot = redemptionValues.Get("lot_id")
+	if opts.redemptionValues != nil {
+		selLot = opts.redemptionValues.Get("lot_id")
 	}
 	byID := map[int64]bondRowView{}
 	for i := range collected.rows {
@@ -90,13 +146,26 @@ func (h *bondsHandlers) crudContext(ctx context.Context, r *http.Request, asOf t
 		status = ""
 	}
 	search := strings.TrimSpace(vals["search"])
+	redSearch := strings.TrimSpace(vals["redemption_search"])
+	redType := strings.ToUpper(strings.TrimSpace(vals["redemption_type"]))
+	if redType != "" && !bondsValidRedemptionTypes[redType] {
+		redType = ""
+	}
+	allowedLotSort := []string{"emission", "series", "wrapper", "date", "qty"}
+	lotSortCol, lotSortDir, lotSortKey := crudNormalizeSort(vals, "sort", "dir", allowedLotSort)
+	allowedRedSort := []string{"emission", "date", "type", "qty", "payout"}
+	redSortCol, redSortDir, redSortKey := crudNormalizeSort(vals, "redemption_sort", "redemption_dir", allowedRedSort)
 	page, perPage := crudPageParams(vals, "page", "per_page")
 	cpiPage, cpiPerPage := crudPageParams(vals, "cpi_page", "cpi_per_page")
 	redPage, redPerPage := crudPageParams(vals, "redemption_page", "redemption_per_page")
 	allFilters := map[string]string{
+		"as_of":  asOf.Format(timeutil.DateLayout),
 		"series": series, "wrapper": wrapper, "status": status, "search": search,
-		"cpi_search": vals["cpi_search"],
-		"page":       vals["page"], "per_page": vals["per_page"],
+		"sort": lotSortCol, "dir": lotSortDir,
+		"cpi_search":        vals["cpi_search"],
+		"redemption_search": redSearch, "redemption_type": redType,
+		"redemption_sort": redSortCol, "redemption_dir": redSortDir,
+		"page": vals["page"], "per_page": vals["per_page"],
 		"cpi_page": vals["cpi_page"], "cpi_per_page": vals["cpi_per_page"],
 		"redemption_page": vals["redemption_page"], "redemption_per_page": vals["redemption_per_page"],
 	}
@@ -115,6 +184,7 @@ func (h *bondsHandlers) crudContext(ctx context.Context, r *http.Request, asOf t
 				filtered = append(filtered, row)
 			}
 		}
+		bondsSortRowViews(filtered, lotSortCol, lotSortDir)
 		lotsTotal = int64(len(filtered))
 		lotsPage = sqlutil.ClampPage(page, perPage, lotsTotal)
 		start := (lotsPage - 1) * perPage
@@ -127,7 +197,7 @@ func (h *bondsHandlers) crudContext(ctx context.Context, r *http.Request, asOf t
 		}
 	} else if collectErr == nil {
 		lots, total, effPage, err := bondsPkg.ListBondLotsPage(ctx, h.readQueries(),
-			bondsPkg.BondLotPageFilter{Series: series, Wrapper: wrapper, Search: search, Status: status}, page, perPage)
+			bondsPkg.BondLotPageFilter{Series: series, Wrapper: wrapper, Search: search, Status: status, SortKey: lotSortKey}, page, perPage)
 		if err == nil {
 			lotsTotal, lotsPage = total, effPage
 			for _, lot := range lots {
@@ -152,7 +222,9 @@ func (h *bondsHandlers) crudContext(ctx context.Context, r *http.Request, asOf t
 	var redTotal int64
 	redEffPage := redPage
 	if collectErr == nil {
-		rowsPg, total, eff, err := bondsPkg.ListBondRedemptionsPage(ctx, h.readQueries(), redPage, redPerPage)
+		rowsPg, total, eff, err := bondsPkg.ListBondRedemptionsPage(ctx, h.readQueries(),
+			bondsPkg.BondRedemptionPageFilter{Search: redSearch, RedemptionType: redType, SortKey: redSortKey},
+			redPage, redPerPage)
 		if err == nil {
 			redTotal, redEffPage = total, eff
 			for _, rr := range rowsPg {
@@ -175,27 +247,37 @@ func (h *bondsHandlers) crudContext(ctx context.Context, r *http.Request, asOf t
 			}
 		}
 	}
+	purchaseValues := opts.purchaseValues
 	if purchaseValues == nil {
 		purchaseValues = formValues{}
 	}
+	redemptionValues := opts.redemptionValues
 	if redemptionValues == nil {
 		redemptionValues = formValues{}
 	}
+	cpiValues := opts.cpiValues
 	if cpiValues == nil {
 		cpiValues = formValues{}
 	}
+	formErrors := opts.formErrors
 	if formErrors == nil {
 		formErrors = []string{}
 	}
+	fieldErrors := opts.fieldErrors
+	if fieldErrors == nil {
+		fieldErrors = map[string][]string{}
+	}
+	openCPI := opts.openCPI
 	if !openCPI && (strings.TrimSpace(vals["cpi_search"]) != "" || cpiEffPage > 1) {
 		openCPI = true
 	}
+	openPurchase := opts.openPurchase || opts.editLotID > 0
 	lotsPag := crudBuildPagination("/transactions/bonds", "page", "per_page", allFilters, lotsPage, perPage, lotsTotal)
 	lotsPag.ActiveFilterCount = crudCountActiveFilters(vals, "series", "wrapper", "status", "search")
 	cpiPag := crudBuildPagination("/transactions/bonds", "cpi_page", "cpi_per_page", allFilters, cpiEffPage, cpiPerPage, cpiTotal)
 	cpiPag.ActiveFilterCount = crudCountActiveFilters(vals, "cpi_search")
 	redPag := crudBuildPagination("/transactions/bonds", "redemption_page", "redemption_per_page", allFilters, redEffPage, redPerPage, redTotal)
-	redPag.ActiveFilterCount = 0
+	redPag.ActiveFilterCount = crudCountActiveFilters(vals, "redemption_search", "redemption_type")
 	data := map[string]any{
 		"Title":                  "PingFin | Bonds",
 		"ActiveNav":              "transactions",
@@ -208,99 +290,116 @@ func (h *bondsHandlers) crudContext(ctx context.Context, r *http.Request, asOf t
 		"cpi_records":            bondsCPIViews(cpiRecords),
 		"missing_cpi_months":     collected.missingCPIMonths,
 		"form_errors":            formErrors,
+		"errors":                 fieldErrors,
+		"edit_id":                opts.editLotID,
 		"form_values":            purchaseValues,
 		"redemption_form_values": redemptionValues,
 		"cpi_form_values":        cpiValues,
 		"open_purchase_form":     openPurchase,
-		"open_redemption_form":   openRedemption,
+		"open_redemption_form":   opts.openRedemption,
 		"open_cpi_panel":         openCPI,
 		"pagination":             lotsPag,
 		"cpi_pagination":         cpiPag,
 		"redemption_pagination":  redPag,
+		"sort_cols":              crudBuildSortColumns("/transactions/bonds", "page", "per_page", "sort", "dir", allFilters, perPage, lotSortCol, lotSortDir, allowedLotSort),
+		"redemption_sort_cols":   crudBuildSortColumns("/transactions/bonds", "redemption_page", "redemption_per_page", "redemption_sort", "redemption_dir", allFilters, redPerPage, redSortCol, redSortDir, allowedRedSort),
 		"filter_values":          vals,
 	}
 	setBanner(data, notice, "notice")
 	return data
 }
 
-func bondsParsePurchaseForm(form formValues) (bondsPkg.BondPurchaseInput, error) {
+func bondsParsePurchaseFormWithErrors(form formValues) (bondsPkg.BondPurchaseInput, map[string][]string, error) {
 	var out bondsPkg.BondPurchaseInput
+	errs := map[string][]string{}
+	addErr := func(field, msg string) {
+		errs[field] = append(errs[field], msg)
+	}
 	emissionCode := strings.ToUpper(strings.TrimSpace(form.Get("emission_code")))
 	if emissionCode == "" {
-		return out, bondsValidationErrorf("Emission code is required (e.g. EDO0334, TOS1027, OTS0725).")
+		addErr("emission_code", "Emission code is required (e.g. EDO0334, TOS1027, OTS0725).")
 	}
 	seriesRaw := strings.ToUpper(strings.TrimSpace(form.Get("series_type")))
 	if !bondsValidSeries[seriesRaw] {
-		return out, bondsValidationErrorf("Series type must be one of EDO, TOS, or OTS.")
+		addErr("series_type", "Series type must be one of EDO, TOS, or OTS.")
 	}
 	purchaseDate, err := time.Parse(timeutil.DateLayout, strings.TrimSpace(form.Get("purchase_date")))
 	if err != nil {
-		return out, bondsValidationErrorf("Purchase date must be a valid YYYY-MM-DD date.")
+		addErr("purchase_date", "Purchase date must be a valid YYYY-MM-DD date.")
+	} else {
+		purchaseDate = bondsPkg.Date(purchaseDate.Year(), purchaseDate.Month(), purchaseDate.Day())
 	}
-	purchaseDate = bondsPkg.Date(purchaseDate.Year(), purchaseDate.Month(), purchaseDate.Day())
-	quantityRaw := strings.TrimSpace(form.Get("quantity"))
-	quantity, err := strconv.ParseInt(quantityRaw, 10, 64)
+	quantity, err := strconv.ParseInt(strings.TrimSpace(form.Get("quantity")), 10, 64)
 	if err != nil {
-		return out, bondsValidationErrorf("Quantity must be a positive integer.")
-	}
-	if quantity <= 0 {
-		return out, bondsValidationErrorf("Quantity must be greater than 0.")
+		addErr("quantity", "Quantity must be a positive integer.")
+	} else if quantity <= 0 {
+		addErr("quantity", "Quantity must be greater than 0.")
 	}
 	priceRaw := strings.TrimSpace(form.Get("purchase_price"))
 	purchasePriceMinor := int64(bondsPkg.NominalMinor)
 	if priceRaw != "" {
-		purchasePriceMinor, err = bondsParseScaled100(form.Get("purchase_price"), "Purchase price")
-		if err != nil {
-			return out, err
+		if v, perr := bondsParseScaled100(form.Get("purchase_price"), "Purchase price"); perr != nil {
+			addErr("purchase_price", perr.Error())
+		} else {
+			purchasePriceMinor = v
 		}
 	}
-	if purchasePriceMinor <= 0 {
-		return out, bondsValidationErrorf("Purchase price must be greater than 0.")
+	if len(errs["purchase_price"]) == 0 && purchasePriceMinor <= 0 {
+		addErr("purchase_price", "Purchase price must be greater than 0.")
 	}
 	wrapperRaw := strings.ToUpper(strings.TrimSpace(form.Get("tax_wrapper")))
 	if wrapperRaw == "" {
 		wrapperRaw = "STANDARD"
 	}
 	if !bondsValidWrappers[wrapperRaw] {
-		return out, bondsValidationErrorf("Tax wrapper must be STANDARD, IKE, IKZE, or OKI.")
+		addErr("tax_wrapper", "Tax wrapper must be STANDARD, IKE, IKZE, or OKI.")
 	}
 	firstRateBps, err := bondsParseScaled100(form.Get("first_period_rate"), "First period rate (%)")
 	if err != nil {
-		return out, err
-	}
-	if firstRateBps < 0 {
-		return out, bondsValidationErrorf("First period rate cannot be negative.")
+		addErr("first_period_rate", err.Error())
+	} else if firstRateBps < 0 {
+		addErr("first_period_rate", "First period rate cannot be negative.")
 	}
 	marginRaw := strings.TrimSpace(form.Get("margin"))
 	var marginBps int64
 	if seriesRaw == "EDO" && marginRaw != "" {
-		marginBps, err = bondsParseScaled100(form.Get("margin"), "Margin (%)")
-		if err != nil {
-			return out, err
+		if v, perr := bondsParseScaled100(form.Get("margin"), "Margin (%)"); perr != nil {
+			addErr("margin", perr.Error())
+		} else {
+			marginBps = v
 		}
 	}
-	if marginBps < 0 {
-		return out, bondsValidationErrorf("Margin cannot be negative.")
+	if len(errs["margin"]) == 0 && marginBps < 0 {
+		addErr("margin", "Margin cannot be negative.")
 	}
 	feeRaw := strings.TrimSpace(form.Get("early_redemption_fee"))
 	var feeMinor int64
 	if feeRaw == "" {
-		feeMinor = bondsPkg.DefaultEarlyRedemptionFeeMinor(bondsPkg.SeriesType(seriesRaw), purchaseDate)
-	} else {
-		feeMinor, err = bondsParseScaled100(form.Get("early_redemption_fee"), "Early redemption fee")
-		if err != nil {
-			return out, err
+		if bondsValidSeries[seriesRaw] {
+			feeMinor = bondsPkg.DefaultEarlyRedemptionFeeMinor(bondsPkg.SeriesType(seriesRaw), purchaseDate)
 		}
+	} else if v, perr := bondsParseScaled100(form.Get("early_redemption_fee"), "Early redemption fee"); perr != nil {
+		addErr("early_redemption_fee", perr.Error())
+	} else {
+		feeMinor = v
 	}
-	if feeMinor < 0 {
-		return out, bondsValidationErrorf("Early redemption fee cannot be negative.")
+	if len(errs["early_redemption_fee"]) == 0 && feeMinor < 0 {
+		addErr("early_redemption_fee", "Early redemption fee cannot be negative.")
+	}
+	if len(errs) > 0 {
+		order := []string{"emission_code", "series_type", "purchase_date", "quantity", "purchase_price", "tax_wrapper", "first_period_rate", "margin", "early_redemption_fee"}
+		for _, k := range order {
+			if msgs := errs[k]; len(msgs) > 0 {
+				return out, errs, bondsValidationErrorf("%s", msgs[0])
+			}
+		}
 	}
 	return bondsPkg.BondPurchaseInput{
 		EmissionCode: emissionCode, SeriesType: bondsPkg.SeriesType(seriesRaw), PurchaseDate: purchaseDate,
 		Quantity: quantity, PurchasePriceMinor: purchasePriceMinor, TaxWrapper: bondsPkg.TaxWrapper(wrapperRaw),
 		FirstPeriodRateBps: firstRateBps, MarginBps: marginBps, EarlyRedemptionFeeMinor: feeMinor,
 		Notes: strings.TrimSpace(form.Get("notes")),
-	}, nil
+	}, nil, nil
 }
 
 func (h *bondsHandlers) createRedemptionFromForm(ctx context.Context, lot bondsPkg.BondLot, form formValues) (int64, bondsPkg.RedemptionType, error) {

@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -34,6 +35,10 @@ type bondsHandlers struct {
 
 func (h *bondsHandlers) queries() *sqlcdb.Queries     { return h.mgr.Queries() }
 func (h *bondsHandlers) readQueries() *sqlcdb.Queries { return h.mgr.ReadQueries() }
+
+func (h *bondsHandlers) t(ctx context.Context, key string, args ...any) string {
+	return h.s.Translator().Translate(LangFromContext(ctx), key, args...)
+}
 
 func bondsIsCRUDView(r *http.Request, form formValues) bool {
 	if strings.TrimSpace(r.Header.Get("HX-Target")) == "crud-workspace" {
@@ -98,8 +103,21 @@ func (h *bondsHandlers) renderOverview(w http.ResponseWriter, r *http.Request, a
 	h.s.RenderPageOrPartial(w, r, "bonds_index", "overview_content", data, status)
 }
 
-func (h *bondsHandlers) renderCRUD(w http.ResponseWriter, r *http.Request, asOf time.Time, notice *Banner, formErrors []string, formValues, redemptionFormValues, cpiFormValues formValues, openPurchase, openRedemption, openCPI bool, status int) {
-	data := h.crudContext(r.Context(), r, asOf, notice, formErrors, formValues, redemptionFormValues, cpiFormValues, openPurchase, openRedemption, openCPI)
+type bondsCRUDOpts struct {
+	notice           *Banner
+	formErrors       []string
+	fieldErrors      map[string][]string
+	purchaseValues   formValues
+	redemptionValues formValues
+	cpiValues        formValues
+	editLotID        int64
+	openPurchase     bool
+	openRedemption   bool
+	openCPI          bool
+}
+
+func (h *bondsHandlers) renderCRUD(w http.ResponseWriter, r *http.Request, asOf time.Time, opts bondsCRUDOpts, status int) {
+	data := h.crudContext(r.Context(), r, asOf, opts)
 	h.s.RenderPageOrPartial(w, r, "bonds_crud", "crud_workspace", data, status)
 }
 
@@ -133,7 +151,7 @@ func (h *bondsHandlers) renderDetailPartial(w http.ResponseWriter, r *http.Reque
 func (h *bondsHandlers) finishCRUDOrOverview(w http.ResponseWriter, r *http.Request, isCRUD, openCPI bool, asOf time.Time, asOfRaw string, preserveVals map[string]string, crudNotice, overviewNotice *Banner) {
 	if isCRUD {
 		if IsHtmxRequest(r) {
-			h.renderCRUD(w, r, asOf, crudNotice, nil, nil, nil, nil, false, false, openCPI, http.StatusOK)
+			h.renderCRUD(w, r, asOf, bondsCRUDOpts{notice: crudNotice, openCPI: openCPI}, http.StatusOK)
 			return
 		}
 		http.Redirect(w, r, bondsRedirectPreserved("/transactions/bonds", asOfRaw, preserveVals), http.StatusSeeOther)
@@ -192,6 +210,7 @@ func RegisterBondsRoutes(s *Server, mgr *db.DBManager) {
 	h := &bondsHandlers{s: s, mgr: mgr}
 	s.HandleFunc("GET /bonds", h.handleOverview)
 	s.HandleFunc("POST /bonds/purchases", h.handleCreatePurchase)
+	s.HandleFunc("GET /bonds/purchases/{lot_id}/edit", h.handleEditPurchaseForm)
 	s.HandleFunc("POST /bonds/purchases/{lot_id}/edit", h.handleEditPurchase)
 	s.HandleFunc("POST /bonds/purchases/{lot_id}/delete", h.handleDeletePurchase)
 	s.HandleFunc("DELETE /bonds/purchases/{lot_id}", h.handleDeletePurchase)

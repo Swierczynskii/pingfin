@@ -214,14 +214,26 @@ func (q *Queries) ListInstruments(ctx context.Context) ([]Instrument, error) {
 const listInstrumentsPage = `-- name: ListInstrumentsPage :many
 SELECT id, isin, exchange_mic, ticker, name, asset_class, currency,
        yfinance_symbol, preferred_provider, created_at, updated_at
-FROM instruments
-WHERE (?1 IS NULL OR instr(lower(ticker), lower(?1)) > 0 OR instr(lower(name), lower(?1)) > 0 OR instr(lower(exchange_mic), lower(?1)) > 0 OR instr(lower(isin), lower(?1)) > 0)
-  AND (?2 IS NULL OR asset_class = ?2)
-ORDER BY ticker COLLATE NOCASE ASC, exchange_mic ASC, id ASC
-LIMIT ?4 OFFSET ?3
+FROM instruments, (SELECT CAST(?1 AS TEXT) AS sk) _sort
+WHERE (?2 IS NULL OR instr(lower(ticker), lower(?2)) > 0 OR instr(lower(name), lower(?2)) > 0 OR instr(lower(exchange_mic), lower(?2)) > 0 OR instr(lower(isin), lower(?2)) > 0)
+  AND (?3 IS NULL OR asset_class = ?3)
+ORDER BY
+  CASE WHEN _sort.sk = 'ticker_asc' THEN ticker END COLLATE NOCASE ASC,
+  CASE WHEN _sort.sk = 'ticker_desc' THEN ticker END COLLATE NOCASE DESC,
+  CASE WHEN _sort.sk = 'mic_asc' THEN exchange_mic END ASC,
+  CASE WHEN _sort.sk = 'mic_desc' THEN exchange_mic END DESC,
+  CASE WHEN _sort.sk = 'name_asc' THEN name END COLLATE NOCASE ASC,
+  CASE WHEN _sort.sk = 'name_desc' THEN name END COLLATE NOCASE DESC,
+  CASE WHEN _sort.sk = 'class_asc' THEN asset_class END ASC,
+  CASE WHEN _sort.sk = 'class_desc' THEN asset_class END DESC,
+  CASE WHEN _sort.sk = 'currency_asc' THEN currency END ASC,
+  CASE WHEN _sort.sk = 'currency_desc' THEN currency END DESC,
+  ticker COLLATE NOCASE ASC, exchange_mic ASC, id ASC
+LIMIT ?5 OFFSET ?4
 `
 
 type ListInstrumentsPageParams struct {
+	SortKey    string
 	SearchTerm interface{}
 	AssetClass interface{}
 	Offset     int64
@@ -230,6 +242,7 @@ type ListInstrumentsPageParams struct {
 
 func (q *Queries) ListInstrumentsPage(ctx context.Context, arg ListInstrumentsPageParams) ([]Instrument, error) {
 	rows, err := q.db.QueryContext(ctx, listInstrumentsPage,
+		arg.SortKey,
 		arg.SearchTerm,
 		arg.AssetClass,
 		arg.Offset,

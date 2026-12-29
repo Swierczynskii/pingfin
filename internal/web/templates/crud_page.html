@@ -1,7 +1,9 @@
 {{define "content"}}
 <header class="page-header">
-  <h1 class="page-title">{{t "crud.title"}}</h1>
-  <span class="page-meta">{{t "crud.subtitle"}}</span>
+  <div>
+    <h1 class="page-title">{{t "crud.title"}}</h1>
+    <p class="page-meta">{{t "crud.subtitle"}}</p>
+  </div>
 </header>
 {{template "crud_workspace" .}}
 {{end}}

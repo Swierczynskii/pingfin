@@ -1,7 +1,9 @@
 {{define "content"}}
 <header class="page-header">
-  <h1 class="page-title">{{t "settings.title"}}</h1>
-  <span class="page-meta">{{t "settings.subtitle"}}</span>
+  <div>
+    <h1 class="page-title">{{t "settings.title"}}</h1>
+    <p class="page-meta">{{t "settings.subtitle"}}</p>
+  </div>
 </header>
 {{template "settings_tabs" .}}
 {{template "settings_form" .}}

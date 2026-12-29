@@ -55,8 +55,10 @@ type CashBalance struct {
 type CashBalancePageFilter struct {
 	AccountID *int64
 	Currency  string
+	Search    string
 	DateFrom  string
 	DateTo    string
+	SortKey   string
 }
 
 func cashRowToBalance(id, accountID int64, accountName, asOf, currency string, minor int64, notes, created, updated string) CashBalance {
@@ -74,26 +76,31 @@ func cashRowToBalance(id, accountID int64, accountName, asOf, currency string, m
 func ListCashBalancesPage(ctx context.Context, q *sqlcdb.Queries, f CashBalancePageFilter, pp PageParams) ([]CashBalance, int64, int64, error) {
 	accountID := sqlutil.OptIntArg(f.AccountID)
 	currency := sqlutil.OptStrArg(strings.ToUpper(f.Currency))
+	searchTerm := sqlutil.OptStrArg(f.Search)
 	dateFrom := optDateArg(f.DateFrom)
 	dateTo := optDateArg(f.DateTo)
+	sortKey := strings.ToLower(strings.TrimSpace(f.SortKey))
 	return paginatePage(
 		pp,
 		func() (int64, error) {
 			return q.CountCashBalancesPage(ctx, sqlcdb.CountCashBalancesPageParams{
-				AccountID: accountID,
-				Currency:  currency,
-				DateFrom:  dateFrom,
-				DateTo:    dateTo,
+				AccountID:  accountID,
+				Currency:   currency,
+				SearchTerm: searchTerm,
+				DateFrom:   dateFrom,
+				DateTo:     dateTo,
 			})
 		},
 		func(limit, offset int64) ([]sqlcdb.ListCashBalancesPageRow, error) {
 			return q.ListCashBalancesPage(ctx, sqlcdb.ListCashBalancesPageParams{
-				AccountID: accountID,
-				Currency:  currency,
-				DateFrom:  dateFrom,
-				DateTo:    dateTo,
-				Limit:     limit,
-				Offset:    offset,
+				AccountID:  accountID,
+				Currency:   currency,
+				SearchTerm: searchTerm,
+				DateFrom:   dateFrom,
+				DateTo:     dateTo,
+				SortKey:    sortKey,
+				Limit:      limit,
+				Offset:     offset,
 			})
 		},
 		func(r sqlcdb.ListCashBalancesPageRow) CashBalance {

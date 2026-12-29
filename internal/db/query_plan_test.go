@@ -309,6 +309,15 @@ var queryPlanCases = []queryPlanCase{
 		note:       "bond_purchases is small and the optional filters cannot be indexed; each correlated redemption SUM seeks idx_bond_redemptions_lot_date",
 	},
 	{
+		name:       "ListBondPurchasesPageSorted",
+		file:       "bonds.sql",
+		wantSearch: []string{"r"},
+		wantScan:   []string{"CONSTANT", "_sort", "bp"},
+		wantIndex:  []string{"idx_bond_redemptions_lot_date"},
+		allowTemp:  true,
+		note:       "dynamic user-chosen sort on small bond_purchases table uses a temp B-tree only when explicit sorting is requested",
+	},
+	{
 		name:       "CountBondPurchasesPage",
 		file:       "bonds.sql",
 		wantSearch: []string{"r"},
@@ -326,11 +335,26 @@ var queryPlanCases = []queryPlanCase{
 		note:       "bond_redemptions is small; the index scan plus temp sort for ORDER BY redemption_date DESC is acceptable",
 	},
 	{
+		name:       "ListBondRedemptionsPageFiltered",
+		file:       "bonds.sql",
+		wantSearch: []string{"bp"},
+		wantScan:   []string{"CONSTANT", "_sort", "r"},
+		allowTemp:  true,
+		note:       "filtered/sorted bond redemptions page on small bond_redemptions table",
+	},
+	{
 		name:      "CountBondRedemptionsPage",
 		file:      "bonds.sql",
 		wantScan:  []string{"bond_redemptions"},
 		wantIndex: []string{"COVERING INDEX idx_bond_redemptions_lot_date"},
 		note:      "unfiltered COUNT(*) is answered by a covering index scan of the small bond_redemptions table",
+	},
+	{
+		name:       "CountBondRedemptionsPageFiltered",
+		file:       "bonds.sql",
+		wantSearch: []string{"bp"},
+		wantScan:   []string{"r"},
+		note:       "filtered COUNT(*) joins bond_purchases on PK for emission code search",
 	},
 	{
 		name:       "GetTransaction",
@@ -345,6 +369,14 @@ var queryPlanCases = []queryPlanCase{
 		wantScan:   []string{"t"},
 		wantIndex:  []string{"idx_transactions_trade_date"},
 		note:       "paged list has no selective filter; the backward index scan stops after LIMIT rows and needs no temp sort",
+	},
+	{
+		name:       "ListTransactionsPageSorted",
+		file:       "transactions.sql",
+		wantSearch: []string{"i", "t"},
+		wantScan:   []string{"CONSTANT", "_sort", "a"},
+		allowTemp:  true,
+		note:       "dynamic user-chosen sort on transactions page uses a temp B-tree only when explicit sorting is requested",
 	},
 	{
 		name:       "CountTransactionsPage",

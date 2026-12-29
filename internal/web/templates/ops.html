@@ -1,7 +1,9 @@
 {{define "content"}}
 <header class="page-header">
-  <h1 class="page-title">{{t "ops.title"}}</h1>
-  <span class="page-meta">{{t "ops.database"}} <span class="mono">{{.DBPath}}</span>{{if .DBExists}} &middot; <span class="mono">{{.DBSizeBytes}}</span> {{t "ops.bytes"}}{{else}} &middot; {{t "ops.not_initialized"}}{{end}}</span>
+  <div>
+    <h1 class="page-title">{{t "ops.title"}}</h1>
+    <p class="page-meta">{{t "ops.database"}} <span class="mono">{{.DBPath}}</span>{{if .DBExists}} &middot; <span class="mono">{{.DBSizeBytes}}</span> {{t "ops.bytes"}}{{else}} &middot; {{t "ops.not_initialized"}}{{end}}</p>
+  </div>
 </header>
 {{template "settings_tabs" .}}
 <section class="section" aria-labelledby="backup-heading">

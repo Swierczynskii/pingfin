@@ -57,6 +57,7 @@ type ManualPricePageFilter struct {
 	Search   string
 	DateFrom string
 	DateTo   string
+	SortKey  string
 }
 
 func manualRow(id, instrumentID int64, ticker, mic, date string, micros int64, currency, notes, created, updated string) ManualPrice {
@@ -71,6 +72,7 @@ func ListManualPricesPage(ctx context.Context, q *sqlcdb.Queries, f ManualPriceP
 	searchTerm := sqlutil.OptStrArg(f.Search)
 	dateFrom := optDateArg(f.DateFrom)
 	dateTo := optDateArg(f.DateTo)
+	sortKey := strings.ToLower(strings.TrimSpace(f.SortKey))
 	return paginatePage(
 		pp,
 		func() (int64, error) {
@@ -85,6 +87,7 @@ func ListManualPricesPage(ctx context.Context, q *sqlcdb.Queries, f ManualPriceP
 				SearchTerm: searchTerm,
 				DateFrom:   dateFrom,
 				DateTo:     dateTo,
+				SortKey:    sortKey,
 				Limit:      limit,
 				Offset:     offset,
 			})

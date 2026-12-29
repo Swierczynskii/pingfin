@@ -1,7 +1,9 @@
 {{define "content"}}
 <header class="page-header">
-  <h1 class="page-title">{{t "import.unified_title"}}</h1>
-  <span class="page-meta">{{t "import.unified_subtitle"}}</span>
+  <div>
+    <h1 class="page-title">{{t "import.unified_title"}}</h1>
+    <p class="page-meta">{{t "import.unified_subtitle"}}</p>
+  </div>
 </header>
 {{template "crud_tabs" .}}
 <section class="crud-panel" aria-labelledby="unified-upload-heading">
@@ -21,14 +23,14 @@
     <div class="upload-bar">
       <div class="upload-bar-input-group">
         <label class="form-label" for="unified-account">{{t "import.unified_account_label"}}</label>
-        <select id="unified-account" name="account_id">
+        <select id="unified-account" name="account_id" class="form-select">
           <option value="">{{t "import.unified_account_auto"}}</option>
           {{range .accounts}}<option value="{{printf "%d" .ID}}"{{if eq (printf "%d" .ID) $.selected_account_id}} selected{{end}}>{{.Name}} ({{.TaxWrapper}})</option>{{end}}
         </select>
       </div>
       <div class="upload-bar-input-group">
         <label class="form-label" for="unified-tax-wrapper">{{t "import.unified_tax_wrapper_label"}}</label>
-        <select id="unified-tax-wrapper" name="tax_wrapper">
+        <select id="unified-tax-wrapper" name="tax_wrapper" class="form-select">
           <option value=""{{if eq .tax_wrapper ""}} selected{{end}}>{{t "import.unified_tax_wrapper_auto"}}</option>
           <option value="STANDARD"{{if eq .tax_wrapper "STANDARD"}} selected{{end}}>STANDARD</option>
           <option value="IKE"{{if eq .tax_wrapper "IKE"}} selected{{end}}>IKE</option>

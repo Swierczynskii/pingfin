@@ -16,19 +16,31 @@ func crudSpecs(h *crudHandlers) []*crudSpec {
 
 	return []*crudSpec{
 		{
-			section: "accounts", title: "PingFin | Accounts", singular: "Account", page: "crud_accounts", fields: accountFields,
+			section: "accounts", title: "PingFin | Accounts", singular: "Account", entityKey: "crud.entity_account", page: "crud_accounts", fields: accountFields,
 			loadData: func(ctx context.Context, vals map[string]string) (map[string]any, error) {
 				page, perPage := crudPageParams(vals, "page", "per_page")
-				filters := map[string]string{"search": vals["search"], "account_type": vals["account_type"]}
+				allowedSort := []string{"name", "broker", "type", "wrapper", "currency", "status"}
+				sortCol, sortDir, sortKey := crudNormalizeSort(vals, "sort", "dir", allowedSort)
+				filters := map[string]string{
+					"search": vals["search"], "account_type": vals["account_type"],
+					"tax_wrapper": vals["tax_wrapper"], "active": vals["active"],
+					"sort": sortCol, "dir": sortDir,
+				}
 				rows, total, effPage, err := db.ListAccountsPage(ctx, h.mgr.ReadQueries(),
-					db.AccountPageFilter{Search: vals["search"], AccountType: vals["account_type"]},
+					db.AccountPageFilter{
+						Search: vals["search"], AccountType: vals["account_type"],
+						TaxWrapper: vals["tax_wrapper"], Active: vals["active"], SortKey: sortKey,
+					},
 					db.PageParams{Page: page, PerPage: perPage})
 				if err != nil {
 					return nil, err
 				}
-				return map[string]any{"accounts": crudAccountViews(rows),
+				return map[string]any{
+					"accounts":      crudAccountViews(rows),
 					"pagination":    crudBuildPagination("/accounts", "page", "per_page", filters, effPage, perPage, total),
-					"filter_values": vals}, nil
+					"sort_cols":     crudBuildSortColumns("/accounts", "page", "per_page", "sort", "dir", filters, perPage, sortCol, sortDir, allowedSort),
+					"filter_values": vals,
+				}, nil
 			},
 			editForm: func(ctx context.Context, id int64) (formValues, bool, error) {
 				rec, err := db.GetAccount(ctx, h.mgr.ReadQueries(), id)
@@ -67,19 +79,24 @@ func crudSpecs(h *crudHandlers) []*crudSpec {
 			delCascade: func(ctx context.Context, id int64) error { return db.DeleteAccountCascade(ctx, h.mgr, id) },
 		},
 		{
-			section: "instruments", title: "PingFin | Instruments", singular: "Instrument", page: "crud_instruments", fields: instrumentFields,
+			section: "instruments", title: "PingFin | Instruments", singular: "Instrument", entityKey: "crud.entity_instrument", page: "crud_instruments", fields: instrumentFields,
 			loadData: func(ctx context.Context, vals map[string]string) (map[string]any, error) {
 				page, perPage := crudPageParams(vals, "page", "per_page")
-				filters := map[string]string{"search": vals["search"], "asset_class": vals["asset_class"]}
+				allowedSort := []string{"ticker", "mic", "name", "class", "currency"}
+				sortCol, sortDir, sortKey := crudNormalizeSort(vals, "sort", "dir", allowedSort)
+				filters := map[string]string{"search": vals["search"], "asset_class": vals["asset_class"], "sort": sortCol, "dir": sortDir}
 				rows, total, effPage, err := db.ListInstrumentsPage(ctx, h.mgr.ReadQueries(),
-					db.InstrumentPageFilter{Search: vals["search"], AssetClass: vals["asset_class"]},
+					db.InstrumentPageFilter{Search: vals["search"], AssetClass: vals["asset_class"], SortKey: sortKey},
 					db.PageParams{Page: page, PerPage: perPage})
 				if err != nil {
 					return nil, err
 				}
-				return map[string]any{"instruments": crudInstrumentViews(ctx, h, rows),
+				return map[string]any{
+					"instruments":   crudInstrumentViews(ctx, h, rows),
 					"pagination":    crudBuildPagination("/instruments", "page", "per_page", filters, effPage, perPage, total),
-					"filter_values": vals}, nil
+					"sort_cols":     crudBuildSortColumns("/instruments", "page", "per_page", "sort", "dir", filters, perPage, sortCol, sortDir, allowedSort),
+					"filter_values": vals,
+				}, nil
 			},
 			editForm: func(ctx context.Context, id int64) (formValues, bool, error) {
 				rec, err := db.GetInstrument(ctx, h.mgr.ReadQueries(), id)
@@ -107,12 +124,23 @@ func crudSpecs(h *crudHandlers) []*crudSpec {
 			del: func(ctx context.Context, id int64) error { return db.DeleteInstrument(ctx, h.mgr.Queries(), id) },
 		},
 		{
-			section: "transactions", title: "PingFin | Transactions", singular: "Transaction", page: "crud_transactions", fields: txFields,
+			section: "transactions", title: "PingFin | Transactions", singular: "Transaction", entityKey: "crud.entity_transaction", page: "crud_transactions", fields: txFields,
 			loadData: func(ctx context.Context, vals map[string]string) (map[string]any, error) {
 				page, perPage := crudPageParams(vals, "page", "per_page")
-				filters := map[string]string{"account_id": vals["account_id"], "tx_type": vals["tx_type"], "search": vals["search"], "date_from": vals["date_from"], "date_to": vals["date_to"]}
+				allowedSort := []string{"date", "account", "type", "instrument", "amount"}
+				sortCol, sortDir, sortKey := crudNormalizeSort(vals, "sort", "dir", allowedSort)
+				filters := map[string]string{
+					"account_id": vals["account_id"], "instrument_id": vals["instrument_id"],
+					"tx_type": vals["tx_type"], "search": vals["search"],
+					"date_from": vals["date_from"], "date_to": vals["date_to"],
+					"sort": sortCol, "dir": sortDir,
+				}
 				txs, total, effPage, err := db.ListTransactionsPage(ctx, h.mgr.ReadQueries(),
-					db.TransactionPageFilter{AccountID: crudFilterInt(vals, "account_id"), TxType: vals["tx_type"], Search: vals["search"], DateFrom: vals["date_from"], DateTo: vals["date_to"]},
+					db.TransactionPageFilter{
+						AccountID: crudFilterInt(vals, "account_id"), InstrumentID: crudFilterInt(vals, "instrument_id"),
+						TxType: vals["tx_type"], Search: vals["search"],
+						DateFrom: vals["date_from"], DateTo: vals["date_to"], SortKey: sortKey,
+					},
 					db.PageParams{Page: page, PerPage: perPage})
 				if err != nil {
 					return nil, err
@@ -130,6 +158,7 @@ func crudSpecs(h *crudHandlers) []*crudSpec {
 					"accounts":      crudAccountViews(accs),
 					"instruments":   crudInstrumentViews(ctx, h, insts),
 					"pagination":    crudBuildPagination("/transactions", "page", "per_page", filters, effPage, perPage, total),
+					"sort_cols":     crudBuildSortColumns("/transactions", "page", "per_page", "sort", "dir", filters, perPage, sortCol, sortDir, allowedSort),
 					"filter_values": vals,
 				}, nil
 			},
@@ -184,12 +213,21 @@ func crudSpecs(h *crudHandlers) []*crudSpec {
 			del: func(ctx context.Context, id int64) error { return db.DeleteTransaction(ctx, h.mgr.Queries(), id) },
 		},
 		{
-			section: "cash-balances", title: "PingFin | Cash Balances", singular: "Cash balance", page: "crud_cash_balances", fields: cbFields,
+			section: "cash-balances", title: "PingFin | Cash Balances", singular: "Cash balance", entityKey: "crud.entity_cash_balance", page: "crud_cash_balances", fields: cbFields,
 			loadData: func(ctx context.Context, vals map[string]string) (map[string]any, error) {
 				page, perPage := crudPageParams(vals, "page", "per_page")
-				filters := map[string]string{"account_id": vals["account_id"], "currency": vals["currency"], "date_from": vals["date_from"], "date_to": vals["date_to"]}
+				allowedSort := []string{"date", "account", "currency", "balance"}
+				sortCol, sortDir, sortKey := crudNormalizeSort(vals, "sort", "dir", allowedSort)
+				filters := map[string]string{
+					"search": vals["search"], "account_id": vals["account_id"],
+					"currency": vals["currency"], "date_from": vals["date_from"], "date_to": vals["date_to"],
+					"sort": sortCol, "dir": sortDir,
+				}
 				rows, total, effPage, err := db.ListCashBalancesPage(ctx, h.mgr.ReadQueries(),
-					db.CashBalancePageFilter{AccountID: crudFilterInt(vals, "account_id"), Currency: vals["currency"], DateFrom: vals["date_from"], DateTo: vals["date_to"]},
+					db.CashBalancePageFilter{
+						AccountID: crudFilterInt(vals, "account_id"), Currency: vals["currency"],
+						Search: vals["search"], DateFrom: vals["date_from"], DateTo: vals["date_to"], SortKey: sortKey,
+					},
 					db.PageParams{Page: page, PerPage: perPage})
 				if err != nil {
 					return nil, err
@@ -198,9 +236,13 @@ func crudSpecs(h *crudHandlers) []*crudSpec {
 				if err != nil {
 					return nil, err
 				}
-				return map[string]any{"cash_balances": crudCashBalanceViews(rows), "accounts": crudAccountViews(accs),
+				return map[string]any{
+					"cash_balances": crudCashBalanceViews(rows),
+					"accounts":      crudAccountViews(accs),
 					"pagination":    crudBuildPagination("/cash-balances", "page", "per_page", filters, effPage, perPage, total),
-					"filter_values": vals}, nil
+					"sort_cols":     crudBuildSortColumns("/cash-balances", "page", "per_page", "sort", "dir", filters, perPage, sortCol, sortDir, allowedSort),
+					"filter_values": vals,
+				}, nil
 			},
 			editForm: func(ctx context.Context, id int64) (formValues, bool, error) {
 				rec, err := db.GetCashBalance(ctx, h.mgr.ReadQueries(), id)
@@ -234,12 +276,14 @@ func crudSpecs(h *crudHandlers) []*crudSpec {
 			del: func(ctx context.Context, id int64) error { return db.DeleteCashBalance(ctx, h.mgr.Queries(), id) },
 		},
 		{
-			section: "manual-prices", title: "PingFin | Manual Prices", singular: "Manual price", page: "crud_manual_prices", fields: mpFields,
+			section: "manual-prices", title: "PingFin | Manual Prices", singular: "Manual price", entityKey: "crud.entity_manual_price", page: "crud_manual_prices", fields: mpFields,
 			loadData: func(ctx context.Context, vals map[string]string) (map[string]any, error) {
 				page, perPage := crudPageParams(vals, "page", "per_page")
-				filters := map[string]string{"search": vals["search"], "date_from": vals["date_from"], "date_to": vals["date_to"]}
+				allowedSort := []string{"date", "instrument", "price", "currency"}
+				sortCol, sortDir, sortKey := crudNormalizeSort(vals, "sort", "dir", allowedSort)
+				filters := map[string]string{"search": vals["search"], "date_from": vals["date_from"], "date_to": vals["date_to"], "sort": sortCol, "dir": sortDir}
 				rows, total, effPage, err := db.ListManualPricesPage(ctx, h.mgr.ReadQueries(),
-					db.ManualPricePageFilter{Search: vals["search"], DateFrom: vals["date_from"], DateTo: vals["date_to"]},
+					db.ManualPricePageFilter{Search: vals["search"], DateFrom: vals["date_from"], DateTo: vals["date_to"], SortKey: sortKey},
 					db.PageParams{Page: page, PerPage: perPage})
 				if err != nil {
 					return nil, err
@@ -257,6 +301,7 @@ func crudSpecs(h *crudHandlers) []*crudSpec {
 					"effective_prices": crudEffectivePriceViews(eff),
 					"instruments":      crudInstrumentViews(ctx, h, insts),
 					"pagination":       crudBuildPagination("/manual-prices", "page", "per_page", filters, effPage, perPage, total),
+					"sort_cols":        crudBuildSortColumns("/manual-prices", "page", "per_page", "sort", "dir", filters, perPage, sortCol, sortDir, allowedSort),
 					"filter_values":    vals,
 				}, nil
 			},

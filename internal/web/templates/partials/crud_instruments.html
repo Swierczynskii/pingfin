@@ -96,7 +96,9 @@
       </div>
     </div>
 
-    <form class="crud-filters{{if gt .pagination.ActiveFilterCount 0}} crud-filters--active{{end}}" method="get" action="/instruments" hx-get="/instruments" hx-target="#crud-workspace" hx-swap="outerHTML" hx-push-url="true">
+    <form class="crud-filters{{if gt .pagination.ActiveFilterCount 0}} crud-filters--active{{end}}" method="get" action="/instruments" hx-get="/instruments" hx-target="#crud-workspace" hx-swap="outerHTML" hx-push-url="true" data-crud-filter-form>
+      {{with index .filter_values "sort"}}<input type="hidden" name="sort" value="{{.}}">{{end}}
+      {{with index .filter_values "dir"}}<input type="hidden" name="dir" value="{{.}}">{{end}}
       <div class="crud-filters-row">
         <div class="form-field crud-filter-search">
           <label class="form-label" for="inst-search">{{t "crud.filter_search"}}</label>
@@ -104,14 +106,14 @@
         </div>
         <div class="form-field">
           <label class="form-label" for="inst-class-f">{{t "crud.field_asset_class"}}</label>
-          <select id="inst-class-f" name="asset_class" class="form-select">
+          <select id="inst-class-f" name="asset_class" class="form-select" data-auto-submit>
             <option value="">{{t "crud.pagination.all"}}</option>
             {{range .asset_classes}}<option value="{{.}}"{{if eq (index $.filter_values "asset_class") .}} selected{{end}}>{{.}}</option>{{end}}
           </select>
         </div>
         <div class="form-field crud-filter-per-page">
           <label class="form-label" for="inst-per-page">{{t "crud.pagination.per_page"}}</label>
-          <select id="inst-per-page" name="per_page" class="form-select">
+          <select id="inst-per-page" name="per_page" class="form-select" data-auto-submit>
             <option value="10"{{if eq .pagination.PerPage 10}} selected{{end}}>10</option>
             <option value="25"{{if eq .pagination.PerPage 25}} selected{{end}}>25</option>
             <option value="50"{{if eq .pagination.PerPage 50}} selected{{end}}>50</option>
@@ -128,12 +130,12 @@
     {{if .instruments}}
     <div class="table-wrap"><table class="data-table">
       <thead><tr>
-        <th scope="col">{{t "crud.field_ticker"}}</th>
-        <th scope="col">{{t "crud.col_mic"}}</th>
+        <th scope="col" aria-sort="{{.sort_cols.ticker.AriaSort}}"><a class="sort-btn" href="{{.sort_cols.ticker.URL}}" hx-get="{{.sort_cols.ticker.URL}}" hx-target="#crud-workspace" hx-swap="outerHTML" hx-push-url="true"><span class="sort-label">{{t "crud.field_ticker"}}</span><span class="sort-arrow" aria-hidden="true"></span></a></th>
+        <th scope="col" aria-sort="{{.sort_cols.mic.AriaSort}}"><a class="sort-btn" href="{{.sort_cols.mic.URL}}" hx-get="{{.sort_cols.mic.URL}}" hx-target="#crud-workspace" hx-swap="outerHTML" hx-push-url="true"><span class="sort-label">{{t "crud.col_mic"}}</span><span class="sort-arrow" aria-hidden="true"></span></a></th>
         <th scope="col">ISIN</th>
-        <th scope="col">{{t "crud.field_name"}}</th>
-        <th scope="col">{{t "crud.col_class"}}</th>
-        <th scope="col">{{t "common.currency"}}</th>
+        <th scope="col" aria-sort="{{.sort_cols.name.AriaSort}}"><a class="sort-btn" href="{{.sort_cols.name.URL}}" hx-get="{{.sort_cols.name.URL}}" hx-target="#crud-workspace" hx-swap="outerHTML" hx-push-url="true"><span class="sort-label">{{t "crud.field_name"}}</span><span class="sort-arrow" aria-hidden="true"></span></a></th>
+        <th scope="col" aria-sort="{{.sort_cols.class.AriaSort}}"><a class="sort-btn" href="{{.sort_cols.class.URL}}" hx-get="{{.sort_cols.class.URL}}" hx-target="#crud-workspace" hx-swap="outerHTML" hx-push-url="true"><span class="sort-label">{{t "crud.col_class"}}</span><span class="sort-arrow" aria-hidden="true"></span></a></th>
+        <th scope="col" aria-sort="{{.sort_cols.currency.AriaSort}}"><a class="sort-btn" href="{{.sort_cols.currency.URL}}" hx-get="{{.sort_cols.currency.URL}}" hx-target="#crud-workspace" hx-swap="outerHTML" hx-push-url="true"><span class="sort-label">{{t "common.currency"}}</span><span class="sort-arrow" aria-hidden="true"></span></a></th>
         <th scope="col">{{t "crud.col_symbols"}}</th>
         <th scope="col" class="num">{{t "common.actions"}}</th>
       </tr></thead>

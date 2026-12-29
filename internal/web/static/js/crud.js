@@ -1,4 +1,11 @@
 (function () {
+  var CASH_ONLY_TX_TYPES = {
+    DEPOSIT: true,
+    WITHDRAWAL: true,
+    FEE: true,
+    INTEREST: true,
+  };
+
   function syncBondMarginFields(root) {
     var scope = root || document;
     scope.querySelectorAll("[data-bond-series-select]").forEach(function (select) {
@@ -15,17 +22,76 @@
     });
   }
 
+  function syncTransactionForm(root) {
+    var scope = root || document;
+    scope.querySelectorAll("[data-tx-form]").forEach(function (form) {
+      var typeSelect = form.querySelector("[data-tx-type-select]");
+      if (!typeSelect) return;
+      var txType = (typeSelect.value || "").toUpperCase();
+      var isCashOnly = Boolean(CASH_ONLY_TX_TYPES[txType]);
+      form.querySelectorAll("[data-tx-trade-field]").forEach(function (field) {
+        field.hidden = isCashOnly;
+        field.querySelectorAll("input, select").forEach(function (ctrl) {
+          ctrl.disabled = isCashOnly;
+        });
+      });
+    });
+  }
+
+  function parseDecimalInput(raw) {
+    if (typeof raw !== "string") return NaN;
+    var cleaned = raw.trim().replace(/\s+/g, "").replace(",", ".");
+    if (!cleaned) return NaN;
+    return Number(cleaned);
+  }
+
+  function updateGrossAmount(form) {
+    if (!form || form.hasAttribute("data-crud-editing-form")) return;
+    var grossInput = form.querySelector("[data-tx-gross]");
+    var qtyInput = form.querySelector("[data-tx-quantity]");
+    var priceInput = form.querySelector("[data-tx-price]");
+    if (!grossInput || !qtyInput || !priceInput) return;
+    if (grossInput.dataset.userEdited === "1") return;
+    if (qtyInput.disabled || priceInput.disabled) return;
+    var qty = parseDecimalInput(qtyInput.value);
+    var price = parseDecimalInput(priceInput.value);
+    if (!Number.isFinite(qty) || !Number.isFinite(price)) return;
+    var gross = qty * price;
+    if (Number.isFinite(gross)) {
+      grossInput.value = gross.toFixed(2);
+    }
+  }
+
   document.body.addEventListener("input", function (evt) {
-    if (evt.target && evt.target.matches("[data-currency-input]")) {
+    if (!evt.target) return;
+    if (evt.target.matches("[data-currency-input]") || evt.target.matches("[data-tx-gross]")) {
       evt.target.dataset.userEdited = "1";
+    }
+    if (evt.target.matches("[data-tx-quantity], [data-tx-price]")) {
+      updateGrossAmount(evt.target.closest("[data-tx-form]"));
     }
   });
 
   document.body.addEventListener("change", function (evt) {
-    if (evt.target && evt.target.matches("[data-bond-series-select]")) {
+    if (!evt.target) return;
+    if (evt.target.matches("[data-auto-submit]")) {
+      var filterForm = evt.target.closest("[data-crud-filter-form]");
+      if (filterForm) {
+        if (typeof filterForm.requestSubmit === "function") {
+          filterForm.requestSubmit();
+        } else {
+          filterForm.submit();
+        }
+      }
+      return;
+    }
+    if (evt.target.matches("[data-bond-series-select]")) {
       syncBondMarginFields(evt.target.closest("form") || document);
     }
-    if (evt.target && evt.target.matches("[data-sync-currency]")) {
+    if (evt.target.matches("[data-tx-type-select]")) {
+      syncTransactionForm(evt.target.closest("form") || document);
+    }
+    if (evt.target.matches("[data-sync-currency]")) {
       var targetSel = evt.target.getAttribute("data-sync-currency");
       var opt = evt.target.options[evt.target.selectedIndex];
       var ccy = opt ? opt.getAttribute("data-currency") : "";
@@ -74,6 +140,7 @@
   document.body.addEventListener("htmx:afterSwap", function (evt) {
     var root = evt.detail.elt || document;
     syncBondMarginFields(root);
+    syncTransactionForm(root);
     var editingPanel = root.querySelector ? root.querySelector("[data-crud-editing]") : null;
     if (editingPanel && editingPanel.scrollIntoView) {
       var rect = editingPanel.getBoundingClientRect();
@@ -83,11 +150,14 @@
     }
   });
 
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", function () {
-      syncBondMarginFields(document);
-    });
-  } else {
+  function init() {
     syncBondMarginFields(document);
+    syncTransactionForm(document);
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", init);
+  } else {
+    init();
   }
 })();

@@ -74,6 +74,9 @@ type Account struct {
 type AccountPageFilter struct {
 	Search      string
 	AccountType string
+	TaxWrapper  string
+	Active      string
+	SortKey     string
 }
 
 func rowToAccount(r sqlcdb.Account) Account {
@@ -106,18 +109,32 @@ func ListAccounts(ctx context.Context, q *sqlcdb.Queries, activeOnly bool) ([]Ac
 func ListAccountsPage(ctx context.Context, q *sqlcdb.Queries, f AccountPageFilter, pp PageParams) ([]Account, int64, int64, error) {
 	searchTerm := sqlutil.OptStrArg(f.Search)
 	accountType := sqlutil.OptStrArg(strings.ToUpper(f.AccountType))
+	taxWrapper := sqlutil.OptStrArg(strings.ToUpper(f.TaxWrapper))
+	var isArchived sql.NullInt64
+	switch strings.ToLower(strings.TrimSpace(f.Active)) {
+	case "active", "true", "1":
+		isArchived = sql.NullInt64{Int64: 0, Valid: true}
+	case "archived", "false", "0":
+		isArchived = sql.NullInt64{Int64: 1, Valid: true}
+	}
+	sortKey := strings.ToLower(strings.TrimSpace(f.SortKey))
 	return paginatePage(
 		pp,
 		func() (int64, error) {
 			return q.CountAccountsPage(ctx, sqlcdb.CountAccountsPageParams{
 				SearchTerm:  searchTerm,
 				AccountType: accountType,
+				TaxWrapper:  taxWrapper,
+				IsArchived:  isArchived,
 			})
 		},
 		func(limit, offset int64) ([]sqlcdb.Account, error) {
 			return q.ListAccountsPage(ctx, sqlcdb.ListAccountsPageParams{
 				SearchTerm:  searchTerm,
 				AccountType: accountType,
+				TaxWrapper:  taxWrapper,
+				IsArchived:  isArchived,
+				SortKey:     sortKey,
 				Limit:       limit,
 				Offset:      offset,
 			})
