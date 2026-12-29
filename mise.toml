@@ -90,7 +90,7 @@ go test -race ./...
 # behind a reverse proxy (e.g. Caddy) that terminates TLS/HTTP2 at the edge
 # and reverse-proxies HTTP/1.1 to the Go upstream; there is no h2c or
 # ServeTLS path anywhere in the server.
-# Outbound ETL fetches (NBP/GUS/Stooq) are plain REST/CSV over HTTPS and
+# Outbound ETL fetches (NBP/GUS) are plain REST over HTTPS and
 # negotiate HTTP/1.1 fine without the bundled h2 client (Yahoo goes through
 # the external yfinance subprocess). tools/bench buildServer() must keep the
 # same tag so bench binary sizes stay honest.

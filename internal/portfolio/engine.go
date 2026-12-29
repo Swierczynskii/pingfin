@@ -34,7 +34,6 @@ type PriceSourceLabel string
 const (
 	PriceSourceManual   PriceSourceLabel = "MANUAL"
 	PriceSourceYFinance PriceSourceLabel = "YFINANCE"
-	PriceSourceStooq    PriceSourceLabel = "STOOQ"
 	PriceSourceCost     PriceSourceLabel = "COST"
 )
 

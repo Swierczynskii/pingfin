@@ -38,7 +38,6 @@ func benchmarkMarketInstrument(def benchmarks.Definition) MarketInstrument {
 		Currency:          def.Currency,
 		AssetClass:        "INDEX",
 		YfinanceSymbol:    def.YFinanceSymbol,
-		StooqSymbol:       def.StooqSymbol,
 		PreferredProvider: PreferredAuto,
 	}
 }

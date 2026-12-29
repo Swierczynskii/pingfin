@@ -22,7 +22,7 @@ const (
 	JobCPI      = "CPI"
 	JobPrices   = "PRICES"
 	JobYfinance = "YFINANCE"
-	JobStooq    = "STOOQ"
+	JobQuotes   = "QUOTES"
 )
 
 const (
@@ -41,7 +41,7 @@ const StaleLockErrorMessage = "Marked failed after stale lock recovery (process 
 
 var validJobTypes = map[string]bool{
 	JobAll: true, JobNBP: true, JobCPI: true,
-	JobPrices: true, JobYfinance: true, JobStooq: true,
+	JobPrices: true, JobYfinance: true, JobQuotes: true,
 }
 
 var validTriggerSources = map[string]bool{
@@ -321,7 +321,7 @@ func getLatestStatus(ctx context.Context, dbPath string, readQ, writeQ *sqlcdb.Q
 	if locked {
 		return Status{IsRunning: true, ActiveRun: active, LatestRun: latest}, nil
 	}
-	if active != nil && active.JobType == JobStooq && IsLiveQuoteLockHeld(dbPath) {
+	if active != nil && active.JobType == JobQuotes && IsLiveQuoteLockHeld(dbPath) {
 		return Status{IsRunning: true, ActiveRun: active, LatestRun: latest}, nil
 	}
 	if active != nil {

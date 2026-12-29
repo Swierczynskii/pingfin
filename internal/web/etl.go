@@ -26,7 +26,7 @@ var jobTypeToSubcommand = map[string]string{
 	etl.JobCPI:      "cpi",
 	etl.JobPrices:   "prices",
 	etl.JobYfinance: "prices",
-	etl.JobStooq:    "prices",
+	etl.JobQuotes:   "quotes",
 }
 
 var triggerableJobTypes = map[string]string{

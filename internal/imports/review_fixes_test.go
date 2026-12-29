@@ -355,12 +355,12 @@ func TestReviewBossaAdapterOverridesSymbolsAndSkippedWarnings(t *testing.T) {
 	if err := mgr.DB().QueryRow("SELECT tax_wrapper FROM accounts").Scan(&wrapper); err != nil || wrapper != "IKE" {
 		t.Errorf("account wrapper = %q err=%v", wrapper, err)
 	}
-	var yf, stooq *string
-	if err := mgr.DB().QueryRow("SELECT yfinance_symbol, stooq_symbol FROM instruments WHERE ticker='KTY'").Scan(&yf, &stooq); err != nil {
+	var yf *string
+	if err := mgr.DB().QueryRow("SELECT yfinance_symbol FROM instruments WHERE ticker='KTY'").Scan(&yf); err != nil {
 		t.Fatal(err)
 	}
-	if yf == nil || *yf != "KTY.WA" || stooq == nil || *stooq != "kty" {
-		t.Errorf("BOSSA symbols = %v/%v", yf, stooq)
+	if yf == nil || *yf != "KTY.WA" {
+		t.Errorf("BOSSA yfinance_symbol = %v", yf)
 	}
 
 	var accountID int64
@@ -439,12 +439,12 @@ func TestReviewXTBAdapterOverridesMultiFileAndSymbols(t *testing.T) {
 	if err := mgr.DB().QueryRow("SELECT COUNT(*) FROM instruments WHERE ticker='ACME'").Scan(&count); err != nil || count != 2 {
 		t.Errorf("instruments same ticker diff MIC count=%d err=%v", count, err)
 	}
-	var shelfYF, shelfStooq *string
-	if err := mgr.DB().QueryRow("SELECT yfinance_symbol, stooq_symbol FROM instruments WHERE ticker='ACME' AND exchange_mic='XNAS'").Scan(&shelfYF, &shelfStooq); err != nil {
+	var shelfYF *string
+	if err := mgr.DB().QueryRow("SELECT yfinance_symbol FROM instruments WHERE ticker='ACME' AND exchange_mic='XNAS'").Scan(&shelfYF); err != nil {
 		t.Fatal(err)
 	}
-	if shelfYF == nil || *shelfYF != "ACME" || shelfStooq == nil || *shelfStooq != "acme.us" {
-		t.Errorf("XTB symbols = %v/%v", shelfYF, shelfStooq)
+	if shelfYF == nil || *shelfYF != "ACME" {
+		t.Errorf("XTB yfinance_symbol = %v", shelfYF)
 	}
 	var wrapper string
 	if err := mgr.DB().QueryRow("SELECT tax_wrapper FROM accounts").Scan(&wrapper); err != nil || wrapper != "IKE" {
@@ -522,13 +522,13 @@ func TestReviewDelimiterTieAndPreamble(t *testing.T) {
 }
 
 func TestReviewInferSymbolsNoDoubleSuffix(t *testing.T) {
-	yf, stooq := InferMarketSymbols("CDR.WA", "XWAR")
-	if yf == nil || *yf != "CDR.WA" || stooq == nil || *stooq != "cdr" {
-		t.Errorf("CDR.WA symbols = %v/%v", yf, stooq)
+	yf := InferMarketSymbols("CDR.WA", "XWAR")
+	if yf == nil || *yf != "CDR.WA" {
+		t.Errorf("CDR.WA yfinance_symbol = %v", yf)
 	}
-	yf, stooq = InferMarketSymbols("SAP.DE", "XETR")
-	if yf == nil || *yf != "SAP.DE" || stooq == nil || *stooq != "sap.de" {
-		t.Errorf("SAP.DE symbols = %v/%v", yf, stooq)
+	yf = InferMarketSymbols("SAP.DE", "XETR")
+	if yf == nil || *yf != "SAP.DE" {
+		t.Errorf("SAP.DE yfinance_symbol = %v", yf)
 	}
 }
 
@@ -972,9 +972,9 @@ func TestReviewMICInferenceAndISINTickerFallback(t *testing.T) {
 	if got := inferExchangeMIC("ZZ0000000001", "PLN"); got != "XWAR" {
 		t.Errorf("unknown ISIN prefix MIC = %q, want currency fallback XWAR", got)
 	}
-	yf, stooq := InferMarketSymbols("ABC", "XWBO")
-	if yf == nil || *yf != "ABC.VI" || stooq == nil || *stooq != "abc.at" {
-		t.Errorf("XWBO symbols = %v/%v, want ABC.VI/abc.at", yf, stooq)
+	yf := InferMarketSymbols("ABC", "XWBO")
+	if yf == nil || *yf != "ABC.VI" {
+		t.Errorf("XWBO yfinance_symbol = %v, want ABC.VI", yf)
 	}
 	mgr := engineOpenSeededDB(t)
 	ctx := context.Background()

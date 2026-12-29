@@ -5,12 +5,9 @@ import (
 	"database/sql"
 	"fmt"
 	"math"
-	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -39,50 +36,23 @@ func (f *fakeYFFetcher) FetchHistory(_ context.Context, symbol, start, end strin
 	}
 }
 
-type fakeStooqFetcher struct {
-	responses map[string]any
-	urls      []string
-}
-
-func (f *fakeStooqFetcher) FetchText(_ context.Context, url string) (string, error) {
-	f.urls = append(f.urls, url)
-	keys := make([]string, 0, len(f.responses))
-	for k := range f.responses {
-		keys = append(keys, k)
-	}
-	for _, token := range keys {
-		if strings.Contains(url, token) {
-			switch v := f.responses[token].(type) {
-			case error:
-				return "", v
-			case string:
-				return v, nil
-			}
-		}
-	}
-	return "No data", nil
-}
-
 func insertInstrument(t *testing.T, mgr *db.DBManager, mic, ticker, name, currency string, opts ...func(*insertOpts)) int64 {
 	t.Helper()
 	o := insertOpts{assetClass: "EQUITY", pref: "AUTO"}
 	for _, fn := range opts {
 		fn(&o)
 	}
-	var isin, yf, sq any
+	var isin, yf any
 	if o.isin != "" {
 		isin = o.isin
 	}
 	if o.yfSymbol != "" {
 		yf = o.yfSymbol
 	}
-	if o.stooqSymbol != "" {
-		sq = o.stooqSymbol
-	}
 	res, err := mgr.DB().ExecContext(context.Background(),
-		`INSERT INTO instruments (isin, exchange_mic, ticker, name, asset_class, currency, yfinance_symbol, stooq_symbol, preferred_provider)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		isin, mic, ticker, name, o.assetClass, currency, yf, sq, o.pref)
+		`INSERT INTO instruments (isin, exchange_mic, ticker, name, asset_class, currency, yfinance_symbol, preferred_provider)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+		isin, mic, ticker, name, o.assetClass, currency, yf, o.pref)
 	if err != nil {
 		t.Fatalf("insert instrument %s: %v", ticker, err)
 	}
@@ -94,7 +64,7 @@ func insertInstrument(t *testing.T, mgr *db.DBManager, mic, ticker, name, curren
 }
 
 type insertOpts struct {
-	isin, yfSymbol, stooqSymbol, pref, assetClass string
+	isin, yfSymbol, pref, assetClass string
 }
 
 func withPref(p string) func(*insertOpts)  { return func(o *insertOpts) { o.pref = p } }
@@ -116,20 +86,6 @@ func TestResolveSymbols(t *testing.T) {
 		inst := MarketInstrument{ExchangeMIC: c.mic, Ticker: c.ticker, YfinanceSymbol: c.override}
 		if got := ResolveYFinanceSymbol(inst); got != c.want {
 			t.Errorf("yfinance %s/%s = %q want %q", c.mic, c.ticker, got, c.want)
-		}
-	}
-	sqCases := []struct{ mic, ticker, override, want string }{
-		{"XWAR", "PKN", "", "pkn"},
-		{"XNAS", "AAPL", "", "aapl.us"},
-		{"XNYS", "KO", "", "ko.us"},
-		{"XLON", "VWRL", "", "vwrl.uk"},
-		{"XETR", "IWDA", "", "iwda.de"},
-		{"XWAR", "PKN", "pkn.pl", "pkn.pl"},
-	}
-	for _, c := range sqCases {
-		inst := MarketInstrument{ExchangeMIC: c.mic, Ticker: c.ticker, StooqSymbol: c.override}
-		if got := ResolveStooqSymbol(inst); got != c.want {
-			t.Errorf("stooq %s/%s = %q want %q", c.mic, c.ticker, got, c.want)
 		}
 	}
 	inst := MarketInstrument{ExchangeMIC: "XWAR", Ticker: "VUAA", ISIN: "IE00BFMXXD54", AssetClass: "ETF"}
@@ -188,95 +144,6 @@ func deref(p *int64) int64 {
 		return -1
 	}
 	return *p
-}
-
-func TestStooqURLAndCSVParser(t *testing.T) {
-	t.Parallel()
-	config := StooqConfig{Enabled: true, BaseURL: "https://stooq.example/q/d/l/?s={symbol}&i=d", APIKey: "secret-token-123"}
-	urlStr, err := BuildStooqURL(config, "pkn", "2026-12-01", "2026-12-04")
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, want := range []string{"s=pkn", "d1=20261201", "d2=20261204", "apikey=secret-token-123"} {
-		if !strings.Contains(urlStr, want) {
-			t.Errorf("url %q missing %q", urlStr, want)
-		}
-	}
-	csvPayload := "Date,Open,High,Low,Close,Volume\n2026-12-01,62.10,63.50,61.80,63.20,1234567\n2026-12-02,63.20,64.00,62.90,63.75,987654\n"
-	bars, err := ParseStooqCSV(csvPayload, "pln", "2026-12-02", "2026-12-04")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(bars) != 1 || bars[0].PriceDate != "2026-12-02" || bars[0].CloseMicros != 63_750_000 ||
-		deref(bars[0].Volume) != 987654 || bars[0].Currency != "PLN" || bars[0].Source != SourceStooq {
-		t.Errorf("bars = %+v", bars)
-	}
-	for _, empty := range []string{"No data\n", "Brak danych", ""} {
-		b, err := ParseStooqCSV(empty, "PLN", "", "")
-		if err != nil || len(b) != 0 {
-			t.Errorf("empty %q -> %v %v", empty, b, err)
-		}
-	}
-	if _, err := ParseStooqCSV("Exceeded the daily hits limit", "PLN", "", ""); err == nil ||
-		!strings.Contains(err.Error(), "rate limit") {
-		t.Errorf("rate limit err = %v", err)
-	}
-	bars2, err := ParseStooqCSV("Data,Otwarcie,Najwyzszy,Najnizszy,Zamkniecie,Wolumen\n2026-12-01,1,2,0.5,1.5,10\n", "PLN", "", "")
-	if err != nil || len(bars2) != 1 || bars2[0].CloseMicros != 1_500_000 {
-		t.Errorf("polish bars = %+v err=%v", bars2, err)
-	}
-}
-
-func TestStooqProviderHTTPServer(t *testing.T) {
-	t.Parallel()
-	var gotQuery string
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		gotQuery = r.URL.RawQuery
-		_, _ = w.Write([]byte("Date,Open,High,Low,Close,Volume\n2026-12-03,180.00,185.50,179.25,184.75,450000\n"))
-	}))
-	defer srv.Close()
-	inst := MarketInstrument{ID: 1, ExchangeMIC: "XWAR", Ticker: "CDR", Currency: "PLN", AssetClass: "EQUITY"}
-	config := StooqConfig{Enabled: true, BaseURL: srv.URL + "/csv?s={symbol}&key={api_key}", APIKey: "my-custom-key", Timeout: 5 * time.Second}
-	provider := NewStooqProvider(config, nil)
-	result, err := provider.Fetch(context.Background(), inst, "2026-12-01", "2026-12-05")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(gotQuery, "s=cdr") || !strings.Contains(gotQuery, "key=my-custom-key") {
-		t.Errorf("query = %q", gotQuery)
-	}
-	if len(result.Prices) != 1 || result.Prices[0].CloseMicros != 184_750_000 {
-		t.Errorf("result = %+v", result.Prices)
-	}
-	disabled := NewStooqProvider(StooqConfig{Enabled: false}, nil)
-	if _, err := disabled.Fetch(context.Background(), inst, "", ""); err == nil {
-		t.Errorf("disabled provider should error")
-	}
-}
-
-func TestStooqProvider429BoundedRetry(t *testing.T) {
-	t.Parallel()
-	var hits atomic.Int64
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		if hits.Add(1) <= 2 {
-			w.WriteHeader(http.StatusTooManyRequests)
-			return
-		}
-		_, _ = w.Write([]byte("Date,Open,High,Low,Close,Volume\n2026-12-03,1,1,1,2,10\n"))
-	}))
-	defer srv.Close()
-	config := StooqConfig{Enabled: true, BaseURL: srv.URL + "/csv?s={symbol}", Timeout: 5 * time.Second}
-	provider := NewStooqProvider(config, nil)
-	provider.Backoff = time.Millisecond
-	provider.Sleep = func(_ context.Context, _ time.Duration) error { return nil }
-	inst := MarketInstrument{ExchangeMIC: "XWAR", Ticker: "PKN", Currency: "PLN"}
-	result, err := provider.Fetch(context.Background(), inst, "", "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if hits.Load() != 3 || len(result.Prices) != 1 {
-		t.Errorf("hits=%d prices=%+v", hits.Load(), result.Prices)
-	}
 }
 
 func writeFakeYFinanceScript(t *testing.T) string {
@@ -567,32 +434,17 @@ func TestSyncThrottlesAcrossInstrumentBenchmarkBoundary(t *testing.T) {
 	}
 }
 
-func TestSyncFailureIsolationFallbackManual(t *testing.T) {
+func TestSyncFailureIsolationAndManual(t *testing.T) {
 	mgr, path := newTestManager(t)
 	badID := insertInstrument(t, mgr, "XNAS", "BROKEN", "Broken Corp", "USD")
-	fallbackID := insertInstrument(t, mgr, "XWAR", "PKN", "Orlen", "PLN")
 	manualID := insertInstrument(t, mgr, "XWAR", "DELISTED", "Delisted Co", "PLN", withPref("MANUAL"))
 	okID := insertInstrument(t, mgr, "XETR", "IWDA", "iShares Core MSCI World", "EUR")
 
 	exec(t, mgr, `INSERT INTO manual_prices (instrument_id, price_date, price_micros, currency, notes) VALUES (?, '2026-12-01', 42000000, 'PLN', 'Manual override')`, manualID)
-	for _, kv := range [][2]string{
-		{"market_data_provider", "yfinance_with_stooq_fallback"},
-		{"stooq_enabled", "1"},
-		{"stooq_base_url", "https://stooq.test/q/d/l/?s={symbol}&i=d"},
-		{"stooq_api_key", "api-key-from-settings"},
-		{"reporting_currency", "PLN"},
-	} {
-		exec(t, mgr, `INSERT INTO app_settings ("key","value",is_secret,updated_at) VALUES (?, ?, 0, '2026-12-01T00:00:00Z')`, kv[0], kv[1])
-	}
 
 	yf := &fakeYFFetcher{responses: map[string]any{
 		"BROKEN":  &YFinanceFetchError{Msg: "404 symbol not found"},
-		"PKN.WA":  &YFinanceFetchError{Msg: "temporary timeout"},
 		"IWDA.DE": RawYFinanceHistory{Currency: "EUR", Prices: []RawPriceRow{{Date: "2026-12-03", Open: 95.0, High: 96.0, Low: 94.5, Close: 95.80, Volume: 200000}}},
-	}}
-	sq := &fakeStooqFetcher{responses: map[string]any{
-		"s=broken.us": &StooqFetchError{Msg: "upstream 503"},
-		"s=pkn":       "Date,Open,High,Low,Close,Volume\n2026-12-03,60.00,61.50,59.80,61.25,750000\n",
 	}}
 
 	coord := NewCoordinator(path, mgr.Queries())
@@ -603,7 +455,7 @@ func TestSyncFailureIsolationFallbackManual(t *testing.T) {
 	defer active.Release()
 	summary, err := SyncMarketData(context.Background(), mgr.DB(), mgr.Queries(), MarketSyncOptions{
 		ActiveRun: active, AsOfDate: "2026-12-04",
-		YFinanceFetcher: yf, StooqFetcher: sq, Log: func(string, ...any) {},
+		YFinanceFetcher: yf, Log: func(string, ...any) {},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -614,8 +466,8 @@ func TestSyncFailureIsolationFallbackManual(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if summary.InstrumentsTotal != 4 || summary.InstrumentsSynced != 2 || summary.InstrumentsSkipped != 1 ||
-		summary.InstrumentsFailed != 1 || summary.RowsWritten != 2 {
+	if summary.InstrumentsTotal != 3 || summary.InstrumentsSynced != 1 || summary.InstrumentsSkipped != 1 ||
+		summary.InstrumentsFailed != 1 || summary.RowsWritten != 1 {
 		t.Fatalf("summary = %+v", summary)
 	}
 	byID := map[int64]InstrumentSyncOutcome{}
@@ -623,26 +475,14 @@ func TestSyncFailureIsolationFallbackManual(t *testing.T) {
 		byID[o.InstrumentID] = o
 	}
 	if byID[badID].Status != "failed" || byID[badID].Error == nil ||
-		!strings.Contains(*byID[badID].Error, "YFINANCE") || !strings.Contains(*byID[badID].Error, "STOOQ") {
+		!strings.Contains(*byID[badID].Error, "YFINANCE") {
 		t.Errorf("bad outcome = %+v", byID[badID])
-	}
-	if byID[fallbackID].Status != "synced" || byID[fallbackID].ProviderUsed == nil || *byID[fallbackID].ProviderUsed != "STOOQ" {
-		t.Errorf("fallback outcome = %+v", byID[fallbackID])
 	}
 	if byID[manualID].Status != "skipped_manual" {
 		t.Errorf("manual outcome = %+v", byID[manualID])
 	}
 	if byID[okID].Status != "synced" || byID[okID].ProviderUsed == nil || *byID[okID].ProviderUsed != "YFINANCE" {
 		t.Errorf("ok outcome = %+v", byID[okID])
-	}
-	foundKey := false
-	for _, u := range sq.urls {
-		if strings.Contains(u, "apikey=api-key-from-settings") {
-			foundKey = true
-		}
-	}
-	if !foundKey {
-		t.Errorf("stooq urls missing api key: %v", sq.urls)
 	}
 	var manualMicros int64
 	if err := mgr.DB().QueryRowContext(context.Background(), "SELECT price_micros FROM manual_prices WHERE instrument_id = ?", manualID).Scan(&manualMicros); err != nil {
@@ -651,19 +491,11 @@ func TestSyncFailureIsolationFallbackManual(t *testing.T) {
 	if manualMicros != 42_000_000 {
 		t.Errorf("manual micros = %d", manualMicros)
 	}
-	var pknClose int64
-	var pknSource string
-	if err := mgr.DB().QueryRowContext(context.Background(), "SELECT close_micros, source FROM market_prices WHERE instrument_id = ?", fallbackID).Scan(&pknClose, &pknSource); err != nil {
-		t.Fatal(err)
-	}
-	if pknClose != 61_250_000 || pknSource != "STOOQ" {
-		t.Errorf("pkn = %d %s", pknClose, pknSource)
-	}
 	status, err := coord.GetLatestStatus(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if status.LatestRun == nil || status.LatestRun.Status != RunSucceeded || status.LatestRun.RowsWritten != 2 {
+	if status.LatestRun == nil || status.LatestRun.Status != RunSucceeded || status.LatestRun.RowsWritten != 1 {
 		t.Errorf("status = %+v", status.LatestRun)
 	}
 }
@@ -704,122 +536,39 @@ func TestSyncUCITSETFFallbackPersistsAndNoData(t *testing.T) {
 	}
 }
 
-func TestSyncStooqOnlyModeWhenYFinanceUnset(t *testing.T) {
-	t.Setenv("PINGFIN_YFINANCE_CMD", "")
-	mgr, _ := newTestManager(t)
-	id := insertInstrument(t, mgr, "XWAR", "PKN", "Orlen", "PLN")
-	inst := MarketInstrument{ID: id, ExchangeMIC: "XWAR", Ticker: "PKN", Currency: "PLN", PreferredProvider: PreferredAuto}
-	if chain := ResolveProviderChain(inst, db.DefaultMarketDataSettings(), false); len(chain) != 0 {
-		t.Fatalf("default chain without yfinance = %v, want empty", chain)
-	}
-	fallbackSettings := db.MarketDataSettings{MarketDataProvider: db.ProviderYfinanceWithStooqFallback}
-	chain := ResolveProviderChain(inst, fallbackSettings, false)
-	if len(chain) != 1 || chain[0] != SourceStooq {
-		t.Fatalf("chain = %v", chain)
-	}
-	exec(t, mgr, `INSERT INTO app_settings ("key","value",is_secret,updated_at) VALUES (?, ?, 0, '2026-12-01T00:00:00Z')`,
-		db.KeyMarketDataProvider, db.ProviderYfinanceWithStooqFallback)
-	sq := &fakeStooqFetcher{responses: map[string]any{
-		"s=pkn": "Date,Open,High,Low,Close,Volume\n2026-12-03,60.00,61.50,59.80,61.25,750000\n",
-	}}
-	summary, err := SyncMarketData(context.Background(), mgr.DB(), mgr.Queries(), MarketSyncOptions{
-		AsOfDate: "2026-12-04", StooqFetcher: sq, YfinanceCmd: "", Log: func(string, ...any) {},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if summary.InstrumentsSynced != 1 || summary.RowsWritten != 1 {
-		t.Fatalf("summary = %+v", summary)
-	}
-}
-
 func TestResolveProviderChainModes(t *testing.T) {
 	t.Parallel()
-	inst := MarketInstrument{PreferredProvider: PreferredAuto}
-	cases := []struct {
-		mode  string
-		avail bool
-		want  string
-	}{
-		{"yfinance_with_stooq_fallback", true, "YFINANCE,STOOQ"},
-		{"yfinance_with_stooq_fallback", false, "STOOQ"},
-		{"yfinance", true, "YFINANCE"},
-		{"yfinance", false, ""},
-		{"stooq_with_yfinance_fallback", true, "STOOQ,YFINANCE"},
-		{"stooq_with_yfinance_fallback", false, "STOOQ"},
-		{"stooq", true, "STOOQ"},
-		{"stooq", false, "STOOQ"},
+	autoInst := MarketInstrument{PreferredProvider: PreferredAuto}
+	if chain := ResolveProviderChain(autoInst, db.DefaultMarketDataSettings(), true); len(chain) != 1 || chain[0] != SourceYFinance {
+		t.Errorf("auto avail=true -> %v", chain)
 	}
-	for _, c := range cases {
-		settings := db.MarketDataSettings{MarketDataProvider: c.mode}
-		chain := ResolveProviderChain(inst, settings, c.avail)
-		parts := make([]string, 0, len(chain))
-		for _, s := range chain {
-			parts = append(parts, string(s))
-		}
-		if strings.Join(parts, ",") != c.want {
-			t.Errorf("%s avail=%v -> %v want %q", c.mode, c.avail, parts, c.want)
-		}
+	if chain := ResolveProviderChain(autoInst, db.DefaultMarketDataSettings(), false); len(chain) != 0 {
+		t.Errorf("auto avail=false -> %v", chain)
 	}
 	manual := MarketInstrument{PreferredProvider: PreferredManual}
-	if chain := ResolveProviderChain(manual, db.MarketDataSettings{}, true); len(chain) != 0 {
+	if chain := ResolveProviderChain(manual, db.DefaultMarketDataSettings(), true); len(chain) != 0 {
 		t.Errorf("manual chain = %v", chain)
 	}
-	stooqOverride := MarketInstrument{PreferredProvider: PreferredStooq}
-	if chain := ResolveProviderChain(stooqOverride, db.MarketDataSettings{MarketDataProvider: db.ProviderYfinance}, false); len(chain) != 1 || chain[0] != SourceStooq {
-		t.Errorf("stooq override chain = %v", chain)
-	}
 	yfOverride := MarketInstrument{PreferredProvider: PreferredYFinance}
-	if chain := ResolveProviderChain(yfOverride, db.MarketDataSettings{MarketDataProvider: db.ProviderStooq}, false); len(chain) != 0 {
+	if chain := ResolveProviderChain(yfOverride, db.DefaultMarketDataSettings(), false); len(chain) != 0 {
 		t.Errorf("yfinance override without yfinance = %v", chain)
 	}
-	if chain := ResolveProviderChain(yfOverride, db.MarketDataSettings{MarketDataProvider: db.ProviderStooq}, true); len(chain) != 1 || chain[0] != SourceYFinance {
+	if chain := ResolveProviderChain(yfOverride, db.DefaultMarketDataSettings(), true); len(chain) != 1 || chain[0] != SourceYFinance {
 		t.Errorf("yfinance override chain = %v", chain)
 	}
 }
 
-func TestSyncPreferredStooqOverrideWithYfinanceMode(t *testing.T) {
-	t.Setenv("PINGFIN_YFINANCE_CMD", "")
-	mgr, _ := newTestManager(t)
-	overrideID := insertInstrument(t, mgr, "XWAR", "PKN", "Orlen", "PLN", withPref("STOOQ"))
-	autoID := insertInstrument(t, mgr, "XNAS", "AAPL", "Apple Inc.", "USD")
-	for _, kv := range [][2]string{
-		{"market_data_provider", db.ProviderYfinance},
-		{"stooq_enabled", "0"},
-		{"stooq_base_url", "https://stooq.test/q/d/l/?s={symbol}&i=d"},
-		{"reporting_currency", "PLN"},
-	} {
-		exec(t, mgr, `INSERT INTO app_settings ("key","value",is_secret,updated_at) VALUES (?, ?, 0, '2026-12-01T00:00:00Z')`, kv[0], kv[1])
-	}
-	sq := &fakeStooqFetcher{responses: map[string]any{
-		"s=pkn": "Date,Open,High,Low,Close,Volume\n2026-12-03,60.00,61.50,59.80,61.25,750000\n",
-	}}
-	summary, err := SyncMarketData(context.Background(), mgr.DB(), mgr.Queries(), MarketSyncOptions{
-		AsOfDate: "2026-12-04", StooqFetcher: sq, YfinanceCmd: "", Log: func(string, ...any) {},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	byID := map[int64]InstrumentSyncOutcome{}
-	for _, o := range summary.Outcomes {
-		byID[o.InstrumentID] = o
-	}
-	if byID[overrideID].Status != "synced" || byID[overrideID].ProviderUsed == nil || *byID[overrideID].ProviderUsed != "STOOQ" {
-		t.Errorf("preferred STOOQ outcome = %+v", byID[overrideID])
-	}
-	if byID[autoID].Status != "failed" || byID[autoID].Error == nil || !strings.Contains(*byID[autoID].Error, "PINGFIN_YFINANCE_CMD") {
-		t.Errorf("yfinance-only AUTO outcome = %+v", byID[autoID])
-	}
-}
-
-func TestCLIPricesStooqOnly(t *testing.T) {
+func TestCLIPricesYFinance(t *testing.T) {
 	t.Setenv("PINGFIN_YFINANCE_CMD", "")
 	mgr, path := newTestManager(t)
-	insertInstrument(t, mgr, "XWAR", "PKN", "Orlen", "PLN", withPref("STOOQ"))
-	sq := &fakeStooqFetcher{responses: map[string]any{
-		"s=pkn": "Date,Open,High,Low,Close,Volume\n2026-12-03,60.00,61.50,59.80,61.25,750000\n",
+	insertInstrument(t, mgr, "XWAR", "PKN", "Orlen", "PLN")
+	yf := &fakeYFFetcher{responses: map[string]any{
+		"PKN.WA": RawYFinanceHistory{
+			Currency: "PLN",
+			Prices:   []RawPriceRow{{Date: "2026-12-03", Open: 60.0, High: 61.5, Low: 59.8, Close: 61.25, Volume: 750000}},
+		},
 	}}
-	code, stdout, stderr := runCLI(t, []string{"prices", "--db", path}, CLIOptions{StooqFetcher: sq})
+	code, stdout, stderr := runCLI(t, []string{"prices", "--db", path}, CLIOptions{YFinanceFetcher: yf})
 	if code != 0 {
 		t.Fatalf("exit=%d stdout=%q stderr=%q", code, stdout, stderr)
 	}

@@ -249,7 +249,6 @@ func TestPositionDetailFundamentalsCard(t *testing.T) {
 		"ui_language":          {"pl"},
 		"market_data_provider": {"yfinance"},
 		"reporting_currency":   {"PLN"},
-		"stooq_base_url":       {"https://stooq.com/q/d/l/?s={symbol}&i=d"},
 	})
 	plPage := e.mustGet("/investments/positions/1?as_of=" + asOf)
 	for _, want := range []string{

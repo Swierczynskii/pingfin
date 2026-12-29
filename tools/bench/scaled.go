@@ -101,7 +101,7 @@ func generateScaledFixture(path string, p scaledParams) error {
 	}
 	_ = fxStmt.Close()
 
-	priceStmt, err := tx.Prepare(`INSERT INTO market_prices (instrument_id, price_date, close_micros, currency, source) VALUES (?, ?, ?, ?, 'STOOQ')`)
+	priceStmt, err := tx.Prepare(`INSERT INTO market_prices (instrument_id, price_date, close_micros, currency, source) VALUES (?, ?, ?, ?, 'YFINANCE')`)
 	if err != nil {
 		return err
 	}

@@ -39,48 +39,38 @@ func TestInferMarketSymbols(t *testing.T) {
 		ticker string
 		mic    string
 		yf     string
-		stooq  *string
 	}{
-		{"cdr", "xwar", "CDR.WA", strPtr("cdr")},
-		{"SAP", "XETR", "SAP.DE", strPtr("sap.de")},
-		{"SAP", "XFRA", "SAP.DE", strPtr("sap.de")},
-		{"AZN", "XLON", "AZN.L", strPtr("azn.uk")},
-		{"MC", "XPAR", "MC.PA", strPtr("mc.fr")},
-		{"ASML", "XAMS", "ASML.AS", strPtr("asml.nl")},
-		{"AAPL", "XNAS", "AAPL", strPtr("aapl.us")},
-		{"IBM", "XNYS", "IBM", strPtr("ibm.us")},
-		{"SPY", "ARCX", "SPY", strPtr("spy.us")},
-		{"BITCOIN", "XXXX", "BTC-USD", nil},
-		{"BTC", "", "BTC-USD", nil},
-		{"Ethereum", "XXXX", "ETH-USD", nil},
-		{"BTC-USD", "XXXX", "BTC-USD", nil},
-		{"DASH", "XNAS", "DASH", strPtr("dash.us")},
-		{"XYZ", "XXXX", "XYZ", nil},
-		{"XYZ", "", "XYZ", nil},
-		{"", "XWAR", "", nil},
+		{"cdr", "xwar", "CDR.WA"},
+		{"SAP", "XETR", "SAP.DE"},
+		{"SAP", "XFRA", "SAP.DE"},
+		{"AZN", "XLON", "AZN.L"},
+		{"MC", "XPAR", "MC.PA"},
+		{"ASML", "XAMS", "ASML.AS"},
+		{"AAPL", "XNAS", "AAPL"},
+		{"IBM", "XNYS", "IBM"},
+		{"SPY", "ARCX", "SPY"},
+		{"BITCOIN", "XXXX", "BTC-USD"},
+		{"BTC", "", "BTC-USD"},
+		{"Ethereum", "XXXX", "ETH-USD"},
+		{"BTC-USD", "XXXX", "BTC-USD"},
+		{"DASH", "XNAS", "DASH"},
+		{"XYZ", "XXXX", "XYZ"},
+		{"XYZ", "", "XYZ"},
+		{"", "XWAR", ""},
 	}
 	for _, tc := range cases {
-		yf, stooq := InferMarketSymbols(tc.ticker, tc.mic)
+		yf := InferMarketSymbols(tc.ticker, tc.mic)
 		if tc.yf == "" {
-			if yf != nil || stooq != nil {
-				t.Errorf("InferMarketSymbols(%q,%q) = %v,%v want nil,nil", tc.ticker, tc.mic, yf, stooq)
+			if yf != nil {
+				t.Errorf("InferMarketSymbols(%q,%q) = %v want nil", tc.ticker, tc.mic, yf)
 			}
 			continue
 		}
 		if yf == nil || *yf != tc.yf {
 			t.Errorf("InferMarketSymbols(%q,%q) yf = %v want %q", tc.ticker, tc.mic, yf, tc.yf)
 		}
-		if tc.stooq == nil {
-			if stooq != nil {
-				t.Errorf("InferMarketSymbols(%q,%q) stooq = %q want nil", tc.ticker, tc.mic, *stooq)
-			}
-		} else if stooq == nil || *stooq != *tc.stooq {
-			t.Errorf("InferMarketSymbols(%q,%q) stooq = %v want %q", tc.ticker, tc.mic, stooq, *tc.stooq)
-		}
 	}
 }
-
-func strPtr(s string) *string { return &s }
 
 func TestGetOrCreateCryptoInstrumentDefaults(t *testing.T) {
 	mgr := engineOpenSeededDB(t)
@@ -103,14 +93,14 @@ func TestGetOrCreateCryptoInstrumentDefaults(t *testing.T) {
 	if id == nil || !created {
 		t.Fatalf("id=%v created=%v", id, created)
 	}
-	var mic, assetClass, currency, yfSymbol, stooqSymbol string
+	var mic, assetClass, currency, yfSymbol string
 	if err := mgr.DB().QueryRowContext(ctx,
-		"SELECT exchange_mic, asset_class, currency, COALESCE(yfinance_symbol, ''), COALESCE(stooq_symbol, '') FROM instruments WHERE id = ?",
-		*id).Scan(&mic, &assetClass, &currency, &yfSymbol, &stooqSymbol); err != nil {
+		"SELECT exchange_mic, asset_class, currency, COALESCE(yfinance_symbol, '') FROM instruments WHERE id = ?",
+		*id).Scan(&mic, &assetClass, &currency, &yfSymbol); err != nil {
 		t.Fatal(err)
 	}
-	if mic != "XXXX" || assetClass != "CRYPTO" || currency != "PLN" || yfSymbol != "BTC-USD" || stooqSymbol != "" {
-		t.Fatalf("crypto instrument = mic:%q asset:%q ccy:%q yf:%q stooq:%q", mic, assetClass, currency, yfSymbol, stooqSymbol)
+	if mic != "XXXX" || assetClass != "CRYPTO" || currency != "PLN" || yfSymbol != "BTC-USD" {
+		t.Fatalf("crypto instrument = mic:%q asset:%q ccy:%q yf:%q", mic, assetClass, currency, yfSymbol)
 	}
 }
 
@@ -180,12 +170,12 @@ func TestPreviewCommitCanonicalRowsWithSymbolInference(t *testing.T) {
 	if len(result.CreatedInstrumentIDs) != 1 || len(result.CreatedInstrumentTickers) != 1 || result.CreatedInstrumentTickers[0] != "CDR" {
 		t.Errorf("created instruments = %+v", result)
 	}
-	var yf, stooq string
-	if err := mgr.DB().QueryRowContext(ctx, "SELECT yfinance_symbol, stooq_symbol FROM instruments WHERE ticker='CDR'").Scan(&yf, &stooq); err != nil {
+	var yf string
+	if err := mgr.DB().QueryRowContext(ctx, "SELECT yfinance_symbol FROM instruments WHERE ticker='CDR'").Scan(&yf); err != nil {
 		t.Fatalf("query inferred instrument: %v", err)
 	}
-	if yf != "CDR.WA" || stooq != "cdr" {
-		t.Errorf("symbols = %q/%q, want CDR.WA/cdr", yf, stooq)
+	if yf != "CDR.WA" {
+		t.Errorf("yfinance_symbol = %q, want CDR.WA", yf)
 	}
 	var source string
 	if err := mgr.DB().QueryRowContext(ctx, "SELECT source FROM transactions WHERE external_id='mbank:order:1'").Scan(&source); err != nil || source != "MBANK" {

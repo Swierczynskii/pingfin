@@ -20,8 +20,7 @@ CREATE TABLE instruments (
     asset_class TEXT NOT NULL CHECK (asset_class IN ('EQUITY', 'ETF', 'BOND_ETF', 'REIT', 'COMMODITY', 'CRYPTO', 'OTHER')),
     currency TEXT NOT NULL CHECK (length(currency) = 3 AND currency = upper(currency)),
     yfinance_symbol TEXT,
-    stooq_symbol TEXT,
-    preferred_provider TEXT NOT NULL DEFAULT 'AUTO' CHECK (preferred_provider IN ('AUTO', 'YFINANCE', 'STOOQ', 'MANUAL')),
+    preferred_provider TEXT NOT NULL DEFAULT 'AUTO' CHECK (preferred_provider IN ('AUTO', 'YFINANCE', 'MANUAL')),
     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
     updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
     UNIQUE (exchange_mic, ticker)
@@ -179,7 +178,7 @@ CREATE TABLE market_prices (
     close_micros INTEGER NOT NULL CHECK (close_micros > 0),
     volume INTEGER CHECK (volume IS NULL OR volume >= 0),
     currency TEXT NOT NULL CHECK (length(currency) = 3 AND currency = upper(currency)),
-    source TEXT NOT NULL CHECK (source IN ('YFINANCE', 'STOOQ')),
+    source TEXT NOT NULL CHECK (source IN ('YFINANCE')),
     fetched_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
     PRIMARY KEY (instrument_id, price_date)
 ) STRICT;
@@ -193,7 +192,7 @@ CREATE TABLE benchmark_prices (
     price_date TEXT NOT NULL CHECK (length(price_date) = 10),
     close_micros INTEGER NOT NULL CHECK (close_micros > 0),
     currency TEXT NOT NULL CHECK (length(currency) = 3 AND currency = upper(currency)),
-    source TEXT NOT NULL CHECK (source IN ('YFINANCE', 'STOOQ')),
+    source TEXT NOT NULL CHECK (source IN ('YFINANCE')),
     fetched_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
     PRIMARY KEY (benchmark_key, price_date)
 ) STRICT;
@@ -205,7 +204,7 @@ CREATE TABLE market_dividends (
     ex_date TEXT NOT NULL CHECK (length(ex_date) = 10),
     amount_micros INTEGER NOT NULL CHECK (amount_micros > 0),
     currency TEXT NOT NULL CHECK (length(currency) = 3 AND currency = upper(currency)),
-    source TEXT NOT NULL CHECK (source IN ('YFINANCE', 'STOOQ')),
+    source TEXT NOT NULL CHECK (source IN ('YFINANCE')),
     fetched_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
     PRIMARY KEY (instrument_id, ex_date)
 ) STRICT;
@@ -214,7 +213,7 @@ CREATE TABLE market_splits (
     instrument_id INTEGER NOT NULL REFERENCES instruments(id) ON DELETE CASCADE,
     split_date TEXT NOT NULL CHECK (length(split_date) = 10),
     ratio_e6 INTEGER NOT NULL CHECK (ratio_e6 > 0),
-    source TEXT NOT NULL CHECK (source IN ('YFINANCE', 'STOOQ')),
+    source TEXT NOT NULL CHECK (source IN ('YFINANCE')),
     fetched_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
     PRIMARY KEY (instrument_id, split_date)
 ) STRICT;
@@ -224,7 +223,7 @@ CREATE TABLE live_quotes (
     price_micros INTEGER NOT NULL CHECK (price_micros > 0),
     prev_close_micros INTEGER CHECK (prev_close_micros IS NULL OR prev_close_micros > 0),
     currency TEXT NOT NULL CHECK (length(currency) = 3 AND currency = upper(currency)),
-    source TEXT NOT NULL CHECK (source IN ('YFINANCE', 'STOOQ')),
+    source TEXT NOT NULL CHECK (source IN ('YFINANCE')),
     quoted_at TEXT NOT NULL,
     fetched_at TEXT NOT NULL
 ) STRICT;
@@ -251,7 +250,7 @@ CREATE TABLE instrument_fundamentals (
 
 CREATE TABLE etl_runs (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    job_type TEXT NOT NULL CHECK (job_type IN ('ALL', 'NBP', 'CPI', 'PRICES', 'YFINANCE', 'STOOQ')),
+    job_type TEXT NOT NULL CHECK (job_type IN ('ALL', 'NBP', 'CPI', 'PRICES', 'YFINANCE', 'QUOTES')),
     status TEXT NOT NULL CHECK (status IN ('running', 'succeeded', 'failed')),
     trigger_source TEXT NOT NULL CHECK (trigger_source IN ('SCHEDULED', 'UI', 'CLI')),
     current_source TEXT,

@@ -13,9 +13,6 @@ import (
 
 type MarketDataSettings struct {
 	MarketDataProvider        string
-	StooqEnabled              bool
-	StooqBaseURL              string
-	StooqAPIKey               string
 	ReportingCurrency         string
 	UILanguage                string
 	IKZELimitMode             string
@@ -26,15 +23,9 @@ type MarketDataSettings struct {
 	MarketHoursOnly           bool
 }
 
-func (s MarketDataSettings) HasStooqAPIKey() bool {
-	return strings.TrimSpace(s.StooqAPIKey) != ""
-}
-
 func DefaultMarketDataSettings() MarketDataSettings {
 	return MarketDataSettings{
 		MarketDataProvider:        DefaultMarketDataProvider,
-		StooqEnabled:              DefaultStooqEnabled,
-		StooqBaseURL:              DefaultStooqBaseURL,
 		ReportingCurrency:         DefaultReportingCurrency,
 		UILanguage:                DefaultUILanguage,
 		IKZELimitMode:             DefaultIKZELimitMode,
@@ -46,10 +37,6 @@ func DefaultMarketDataSettings() MarketDataSettings {
 
 type MarketDataSettingsUpdate struct {
 	MarketDataProvider        string
-	StooqEnabled              bool
-	StooqBaseURL              string
-	StooqAPIKey               *string
-	ClearStooqAPIKey          bool
 	ReportingCurrency         string
 	UILanguage                string
 	IKZELimitMode             string
@@ -61,33 +48,12 @@ type MarketDataSettingsUpdate struct {
 }
 
 func (u *MarketDataSettingsUpdate) Validate() error {
-	if u.StooqBaseURL == "" {
-		u.StooqBaseURL = DefaultStooqBaseURL
-	}
-	if _, err := ValidateHTTPURL(u.StooqBaseURL); err != nil {
-		return err
-	}
-	if len(u.StooqBaseURL) > 512 {
-		return fmt.Errorf("stooq_base_url must be at most 512 characters")
-	}
-	if u.StooqAPIKey != nil {
-		cleaned := strings.TrimSpace(*u.StooqAPIKey)
-		if cleaned == "" {
-			u.StooqAPIKey = nil
-		} else {
-			if len(cleaned) > 256 {
-				return fmt.Errorf("stooq_api_key must be at most 256 characters")
-			}
-			u.StooqAPIKey = &cleaned
-		}
-	}
 	if u.MarketDataProvider == "" {
 		u.MarketDataProvider = DefaultMarketDataProvider
 	}
 	if !slices.Contains(ValidProviderModes, u.MarketDataProvider) {
 		return fmt.Errorf("invalid market_data_provider %q", u.MarketDataProvider)
 	}
-	u.StooqEnabled = ProviderUsesStooq(u.MarketDataProvider)
 	if u.ReportingCurrency == "" {
 		u.ReportingCurrency = DefaultReportingCurrency
 	}
@@ -130,36 +96,10 @@ func validateCustomLimit(raw, field string) (string, error) {
 	return value.StringFixed(2), nil
 }
 
-func ValidateHTTPURL(value string) (string, error) {
-	cleaned := strings.TrimSpace(value)
-	if cleaned == "" {
-		return "", fmt.Errorf("Stooq endpoint URL must not be empty") //nolint:staticcheck
-	}
-	if !strings.HasPrefix(cleaned, "http://") && !strings.HasPrefix(cleaned, "https://") {
-		return "", fmt.Errorf("Stooq endpoint URL must start with http:// or https://") //nolint:staticcheck
-	}
-	return cleaned, nil
-}
-
-func ProviderUsesStooq(mode string) bool {
-	switch mode {
-	case ProviderYfinanceWithStooqFallback, ProviderStooqWithYfinanceFallback, ProviderStooq:
-		return true
-	default:
-		return false
-	}
-}
-
 func NormalizeProviderMode(raw string) string {
 	switch raw {
 	case ProviderYfinance:
 		return ProviderYfinance
-	case ProviderYfinanceWithStooqFallback:
-		return ProviderYfinanceWithStooqFallback
-	case ProviderStooq:
-		return ProviderStooq
-	case ProviderStooqWithYfinanceFallback:
-		return ProviderStooqWithYfinanceFallback
 	default:
 		return DefaultMarketDataProvider
 	}
@@ -223,12 +163,6 @@ func LoadMarketDataSettings(ctx context.Context, q *sqlcdb.Queries) (MarketDataS
 		return def
 	}
 	provider := NormalizeProviderMode(strings.TrimSpace(get(KeyMarketDataProvider, DefaultMarketDataProvider)))
-	rawURL := strings.TrimSpace(get(KeyStooqBaseURL, DefaultStooqBaseURL))
-	stooqURL := DefaultStooqBaseURL
-	if strings.HasPrefix(rawURL, "http://") || strings.HasPrefix(rawURL, "https://") {
-		stooqURL = rawURL
-	}
-	apiKey := strings.TrimSpace(get(KeyStooqAPIKey, ""))
 	liveQuotesEnabled := parseSettingBool(raw[KeyLiveQuotesEnabled], DefaultLiveQuotesEnabled, raw[KeyLiveQuotesEnabled] != "")
 	liveQuotesInterval := DefaultLiveQuotesIntervalMinutes
 	if v, ok := raw[KeyLiveQuotesIntervalMinutes]; ok {
@@ -239,9 +173,6 @@ func LoadMarketDataSettings(ctx context.Context, q *sqlcdb.Queries) (MarketDataS
 	marketHoursOnly := parseSettingBool(raw[KeyMarketHoursOnly], DefaultMarketHoursOnly, raw[KeyMarketHoursOnly] != "")
 	return MarketDataSettings{
 		MarketDataProvider:        provider,
-		StooqEnabled:              ProviderUsesStooq(provider),
-		StooqBaseURL:              stooqURL,
-		StooqAPIKey:               apiKey,
 		ReportingCurrency:         NormalizeReportingCurrency(strings.ToUpper(strings.TrimSpace(get(KeyReportingCurrency, DefaultReportingCurrency)))),
 		UILanguage:                NormalizeUILanguage(raw[KeyUILanguage]),
 		IKZELimitMode:             NormalizeIKZELimitMode(get(KeyIKZELimitMode, DefaultIKZELimitMode)),
@@ -260,8 +191,6 @@ func SaveMarketDataSettings(ctx context.Context, q *sqlcdb.Queries, update Marke
 	now := utcNowISO()
 	for _, kv := range []struct{ k, v string }{
 		{KeyMarketDataProvider, update.MarketDataProvider},
-		{KeyStooqEnabled, boolTo10(update.StooqEnabled)},
-		{KeyStooqBaseURL, update.StooqBaseURL},
 		{KeyReportingCurrency, update.ReportingCurrency},
 		{KeyUILanguage, update.UILanguage},
 		{KeyIKZELimitMode, update.IKZELimitMode},
@@ -273,15 +202,6 @@ func SaveMarketDataSettings(ctx context.Context, q *sqlcdb.Queries, update Marke
 	} {
 		if err := upsertSetting(ctx, q, kv.k, kv.v, false, now); err != nil {
 			return MarketDataSettings{}, fmt.Errorf("save setting %q: %w", kv.k, err)
-		}
-	}
-	if update.ClearStooqAPIKey {
-		if err := q.DeleteAppSetting(ctx, KeyStooqAPIKey); err != nil {
-			return MarketDataSettings{}, fmt.Errorf("clear stooq api key: %w", err)
-		}
-	} else if update.StooqAPIKey != nil {
-		if err := upsertSetting(ctx, q, KeyStooqAPIKey, *update.StooqAPIKey, true, now); err != nil {
-			return MarketDataSettings{}, fmt.Errorf("save stooq api key: %w", err)
 		}
 	}
 	return LoadMarketDataSettings(ctx, q)

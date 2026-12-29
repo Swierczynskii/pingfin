@@ -19,7 +19,7 @@ import (
 	"pingfin/internal/ops"
 )
 
-const soSecret = "super-secret-stooq-token-98765"
+const soSecret = "super-secret-provider-token-98765"
 
 func soSeed(t *testing.T, mgr *db.DBManager, accountName string) {
 	t.Helper()
@@ -37,7 +37,7 @@ func soSeed(t *testing.T, mgr *db.DBManager, accountName string) {
 		t.Fatalf("seed account id: %v", err)
 	}
 	mustExec(`INSERT INTO instruments (isin, exchange_mic, ticker, name, asset_class, currency) VALUES ('IE00BK5BQT80', 'XETR', 'VWCE', 'Vanguard', 'ETF', 'EUR')`)
-	mustExec(`INSERT INTO app_settings ("key", "value", is_secret, updated_at) VALUES ('base_currency', 'PLN', 0, '2026-01-01T00:00:00Z'), ('stooq_api_key', ?, 1, '2026-01-01T00:00:00Z'), ('webhook_secret', 'raw-webhook-secret-xyz', 0, '2026-01-01T00:00:00Z'), ('opaque_private_flag', 'hidden-by-flag-abc', 1, '2026-01-01T00:00:00Z'), ('reporting_currency', 'PLN', 0, '2026-01-01T00:00:00Z')`, soSecret)
+	mustExec(`INSERT INTO app_settings ("key", "value", is_secret, updated_at) VALUES ('base_currency', 'PLN', 0, '2026-01-01T00:00:00Z'), ('provider_api_key', ?, 1, '2026-01-01T00:00:00Z'), ('webhook_secret', 'raw-webhook-secret-xyz', 0, '2026-01-01T00:00:00Z'), ('opaque_private_flag', 'hidden-by-flag-abc', 1, '2026-01-01T00:00:00Z'), ('reporting_currency', 'PLN', 0, '2026-01-01T00:00:00Z')`, soSecret)
 }
 
 func soBackupBytes(t *testing.T, accountName string) []byte {
@@ -145,7 +145,7 @@ func TestOpsPageBackupAndExportsRedactSecrets(t *testing.T) {
 	for _, row := range payload.Tables["app_settings"] {
 		byKey[row["key"].(string)] = row["value"]
 	}
-	if byKey["base_currency"] != "PLN" || byKey["stooq_api_key"] != ops.RedactedValue || byKey["webhook_secret"] != ops.RedactedValue || byKey["opaque_private_flag"] != ops.RedactedValue {
+	if byKey["base_currency"] != "PLN" || byKey["provider_api_key"] != ops.RedactedValue || byKey["webhook_secret"] != ops.RedactedValue || byKey["opaque_private_flag"] != ops.RedactedValue {
 		t.Fatalf("redaction map = %v", byKey)
 	}
 
@@ -179,15 +179,15 @@ func TestOpsPageBackupAndExportsRedactSecrets(t *testing.T) {
 			}
 			found := false
 			for _, r := range rows {
-				if len(r) >= 2 && r[0] == "stooq_api_key" {
+				if len(r) >= 2 && r[0] == "provider_api_key" {
 					found = true
 					if r[1] != ops.RedactedValue {
-						t.Errorf("csv stooq_api_key = %q", r[1])
+						t.Errorf("csv provider_api_key = %q", r[1])
 					}
 				}
 			}
 			if !found {
-				t.Errorf("csv missing stooq_api_key row: %s", data)
+				t.Errorf("csv missing provider_api_key row: %s", data)
 			}
 		}
 	}

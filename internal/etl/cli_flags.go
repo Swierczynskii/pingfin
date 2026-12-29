@@ -14,7 +14,7 @@ var commandToJobType = map[string]string{
 	"fx":     JobNBP,
 	"cpi":    JobCPI,
 	"prices": JobPrices,
-	"quotes": JobStooq,
+	"quotes": JobQuotes,
 }
 
 var jobTypeSources = map[string][]string{
@@ -22,7 +22,7 @@ var jobTypeSources = map[string][]string{
 	JobNBP:    {"NBP"},
 	JobCPI:    {"CPI"},
 	JobPrices: {"PRICES", "FUNDAMENTALS"},
-	JobStooq:  {"STOOQ_QUOTES"},
+	JobQuotes: {"QUOTES"},
 }
 
 var triggerSourceMap = map[string]string{
@@ -145,7 +145,7 @@ Commands:
   fx       Fetch end-of-day NBP exchange rates
   cpi      Fetch monthly Polish YoY CPI readings from GUS DBW
   prices   Fetch end-of-day instrument prices, dividends, and splits (with fundamentals)
-  quotes   Fetch intraday quotes for open positions only (STOOQ / yfinance)
+  quotes   Fetch intraday quotes for open positions only (yfinance)
 
 Options:
   --db PATH                 Path to the SQLite database file (defaults to PINGFIN_DB_PATH or pingfin.db)

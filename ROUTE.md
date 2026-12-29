@@ -7,7 +7,7 @@ Quick-reference map of packages, entrypoints, routes, storage, analytics, shared
 - `cmd/pingfin/main.go` — single binary entrypoint (`var version` is the SemVer and prerelease source of truth):
   - `pingfin -V|--version` — print version
   - `pingfin web [--host --port --db --live-quotes --quotes-interval --market-hours-only]` — opens SQLite via `db.OpenInitialized`, wires `web.Server` routes, starts `etl.StartLiveQuotesLoop`, serves HTTP on `127.0.0.1`
-  - `pingfin etl [subcommand]` — delegates to `etl.RunETLArgs` (`all`, `nbp`, `cpi`, `prices`, `yfinance`, `stooq`, `quotes`, `fundamentals`)
+  - `pingfin etl [subcommand]` — delegates to `etl.RunETLArgs` (`sync`, `fx`, `cpi`, `prices`, `quotes`)
 - `cmd/pingfin/pprof.go` / `cmd/pingfin/pprof_disabled.go` — optional `//go:build pprof` profiler hook
 - `internal/config/config.go` — env/CLI config (`PINGFIN_BIND`, `PINGFIN_PORT`, `PINGFIN_DB_PATH`, live-quotes overrides); enforces loopback-only binding
 
@@ -30,7 +30,7 @@ Package-local shared files to reuse within their domains:
 - `internal/web/http_helpers.go` — `formValues`, form/path/as-of/currency parsers, `writeJSON*`, HTMX status banner responder, multipart upload reader
 - `internal/web/format.go` — money, signed money, quantity, percent, bps, pp, delta CSS class, and date formatters
 - `internal/imports/common.go` — SHA-256 hash, currency normalization, dedup set loader, shared `transactions` insert helper
-- `internal/etl/retry.go` — generic backoff retry helper, 429/rate-limit detection, Stooq CSV parser, yfinance command resolution
+- `internal/etl/retry.go` — generic backoff retry helper, 429/rate-limit detection, yfinance command resolution
 
 ## Database & `sqlc` Layout (`internal/db/`)
 
@@ -72,13 +72,13 @@ Package-local shared files to reuse within their domains:
 - Coordination & CLI: `coordinator.go` (`etl_runs` lifecycle, stale-lock recovery, `EtlLock` via `filelock`), `cli.go` & `cli_flags.go` (`RunCLI`/`RunETLArgs`)
 - HTTP & shared primitives: `http.go` (`HTTPFetcher`), `retry.go`, `market_models.go`, `market_hours.go`
 - Macro & FX: `nbp_client.go` & `nbp_sync.go` (NBP Table A FX), `cpi_client.go` & `cpi_sync.go` (GUS DBW monthly YoY CPI)
-- Market prices & fundamentals: `market_sync.go` & `market_store.go`, `benchmark_sync.go` (curated index histories into `benchmark_prices`), `stooq_provider.go`, `yfinance_provider.go` & `yfinance_subprocess.go` (embeds `yfinance_fetch.py`), `fundamentals.go`
+- Market prices & fundamentals: `market_sync.go` & `market_store.go`, `benchmark_sync.go` (curated index histories into `benchmark_prices`), `yfinance_provider.go` & `yfinance_subprocess.go` (embeds `yfinance_fetch.py`), `fundamentals.go`
 - Live quotes: `live_quotes.go` (`QuoteLock`), `live_quotes_loop.go` (background poller), `live_quotes_sync.go` & `live_quotes_parse.go`
 
 ### Broker Imports (`internal/imports/`)
 - `common.go` — shared dedup, hashing, currency, and transaction insertion
 - Universal extractors: `extract_encoding.go` (UTF-8/UTF-8 BOM/UTF-16/Windows-1250/ISO-8859-2 decoding), `extract_csv.go` (`ExtractCSV`/delimiter detection/row-number tracking/limits), `extract_xlsx.go` (`ExtractXLSX`/`ExtractFile`/zip & bounds limits)
-- Canonical pipeline: `engine_types.go`, `engine_accounts.go` (account lookup/matching and create), `engine_resolve.go` (broker/instrument resolution + `yfinance_symbol`/`stooq_symbol` inference), `engine_commit.go` (`PreviewCanonicalRows`, `CommitCanonicalRows`)
+- Canonical pipeline: `engine_types.go`, `engine_accounts.go` (account lookup/matching and create), `engine_resolve.go` (broker/instrument resolution + `yfinance_symbol` inference), `engine_commit.go` (`PreviewCanonicalRows`, `CommitCanonicalRows`)
 - Declarative profiles: `profile_types.go` (aliases/wrappers over `internal/importspec`), `profile_parse.go`, `profile_decimal.go`, `profile_row.go`, `profile_eval.go` (`DeclarativeImporter`), `profiles/` embedded JSON (`mbank_trades.json`, `mbank_cash.json`)
 - Registry & adapters: `registry.go` (`Importer`, `Registry`, `DefaultRegistry`, `SniffFile`, `BestMatch`, `PreviewFiles`, `CommitFiles`), `adapter_bossa.go`, `adapter_xtb.go`
 - Generic CSV mapper & custom presets: `generic_csv.go` (`GenericCSVMapping`, `BuildGenericCSVProfile`, `LoadCustomProfiles`, `SaveCustomProfile`, `DeleteCustomProfile`, `RegistryWithCustomProfiles`)

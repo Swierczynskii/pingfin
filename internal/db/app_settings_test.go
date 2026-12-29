@@ -3,7 +3,6 @@ package db
 import (
 	"context"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/shopspring/decimal"
@@ -20,75 +19,35 @@ func TestLoadDefaultsOnEmpty(t *testing.T) {
 	if s != DefaultMarketDataSettings() {
 		t.Fatalf("got %+v want defaults %+v", s, DefaultMarketDataSettings())
 	}
-	if s.MarketDataProvider != ProviderYfinance || s.StooqEnabled {
-		t.Fatalf("defaults should use yfinance without Stooq: %+v", s)
-	}
-	if s.HasStooqAPIKey() {
-		t.Error("no api key expected")
+	if s.MarketDataProvider != ProviderYfinance {
+		t.Fatalf("defaults should use yfinance: %+v", s)
 	}
 }
 
-func TestSaveLoadPreserveAndClearAPIKey(t *testing.T) {
+func TestSaveLoadMarketDataSettings(t *testing.T) {
 	mgr, _ := newTestManager(t)
 	ctx := context.Background()
-	key := "secret-key"
 	saved, err := SaveMarketDataSettings(ctx, mgr.Queries(), MarketDataSettingsUpdate{
-		MarketDataProvider: ProviderStooq,
-		StooqEnabled:       false,
-		StooqBaseURL:       "https://stooq.example/q?i=d",
-		StooqAPIKey:        &key,
+		MarketDataProvider: ProviderYfinance,
 		ReportingCurrency:  CurrencyEUR,
 		UILanguage:         "pl",
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if saved.StooqAPIKey != "secret-key" || !saved.HasStooqAPIKey() || saved.MarketDataProvider != ProviderStooq || !saved.StooqEnabled || saved.ReportingCurrency != CurrencyEUR || saved.UILanguage != "pl" {
+	if saved.MarketDataProvider != ProviderYfinance || saved.ReportingCurrency != CurrencyEUR || saved.UILanguage != "pl" {
 		t.Fatalf("saved = %+v", saved)
-	}
-	enabledRow, err := mgr.Queries().GetAppSetting(ctx, KeyStooqEnabled)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if enabledRow.Value != "1" {
-		t.Errorf("stooq_enabled = %q, want 1", enabledRow.Value)
-	}
-	row, err := mgr.Queries().GetAppSetting(ctx, KeyStooqAPIKey)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if row.IsSecret != 1 {
-		t.Errorf("is_secret = %d, want 1", row.IsSecret)
 	}
 	saved2, err := SaveMarketDataSettings(ctx, mgr.Queries(), MarketDataSettingsUpdate{
 		MarketDataProvider: ProviderYfinance,
-		StooqEnabled:       true,
-		StooqBaseURL:       DefaultStooqBaseURL,
 		ReportingCurrency:  CurrencyUSD,
 		UILanguage:         "en",
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if saved2.StooqAPIKey != "secret-key" {
-		t.Fatalf("key not preserved: %+v", saved2)
-	}
-	if saved2.StooqEnabled {
-		t.Errorf("yfinance mode should derive StooqEnabled=false: %+v", saved2)
-	}
-	saved3, err := SaveMarketDataSettings(ctx, mgr.Queries(), MarketDataSettingsUpdate{
-		MarketDataProvider: ProviderYfinance,
-		StooqEnabled:       true,
-		StooqBaseURL:       DefaultStooqBaseURL,
-		ClearStooqAPIKey:   true,
-		ReportingCurrency:  CurrencyPLN,
-		UILanguage:         "en",
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if saved3.StooqAPIKey != "" || saved3.HasStooqAPIKey() {
-		t.Fatalf("key not cleared: %+v", saved3)
+	if saved2.ReportingCurrency != CurrencyUSD || saved2.UILanguage != "en" {
+		t.Fatalf("saved2 = %+v", saved2)
 	}
 }
 
@@ -96,8 +55,7 @@ func TestIKZELimitSettingsRoundTrip(t *testing.T) {
 	mgr, _ := newTestManager(t)
 	ctx := context.Background()
 	saved, err := SaveMarketDataSettings(ctx, mgr.Queries(), MarketDataSettingsUpdate{
-		MarketDataProvider: ProviderStooq,
-		StooqBaseURL:       DefaultStooqBaseURL,
+		MarketDataProvider: ProviderYfinance,
 		ReportingCurrency:  CurrencyPLN,
 		UILanguage:         "en",
 		IKZELimitMode:      IKZELimitModeJDG,
@@ -118,8 +76,7 @@ func TestIKZELimitSettingsRoundTrip(t *testing.T) {
 		t.Fatalf("loaded limits settings = %+v", loaded)
 	}
 	cleared, err := SaveMarketDataSettings(ctx, mgr.Queries(), MarketDataSettingsUpdate{
-		MarketDataProvider: ProviderStooq,
-		StooqBaseURL:       DefaultStooqBaseURL,
+		MarketDataProvider: ProviderYfinance,
 		ReportingCurrency:  CurrencyPLN,
 		UILanguage:         "en",
 		IKZELimitMode:      IKZELimitModeStandard,
@@ -131,8 +88,8 @@ func TestIKZELimitSettingsRoundTrip(t *testing.T) {
 		t.Fatalf("cleared limits settings = %+v", cleared)
 	}
 	for _, bad := range map[string]MarketDataSettingsUpdate{
-		"negative": {MarketDataProvider: ProviderStooq, StooqBaseURL: DefaultStooqBaseURL, ReportingCurrency: CurrencyPLN, IKECustomLimit: "-1"},
-		"decimals": {MarketDataProvider: ProviderStooq, StooqBaseURL: DefaultStooqBaseURL, ReportingCurrency: CurrencyPLN, IKZECustomLimit: "10.123"},
+		"negative": {MarketDataProvider: ProviderYfinance, ReportingCurrency: CurrencyPLN, IKECustomLimit: "-1"},
+		"decimals": {MarketDataProvider: ProviderYfinance, ReportingCurrency: CurrencyPLN, IKZECustomLimit: "10.123"},
 	} {
 		if _, err := SaveMarketDataSettings(ctx, mgr.Queries(), bad); err == nil {
 			t.Errorf("expected validation error for %+v", bad)
@@ -155,7 +112,6 @@ func TestLiveQuotesSettingsDefaultsSaveLoadAndValidation(t *testing.T) {
 	}
 	saved, err := SaveMarketDataSettings(ctx, mgr.Queries(), MarketDataSettingsUpdate{
 		MarketDataProvider:        ProviderYfinance,
-		StooqBaseURL:              DefaultStooqBaseURL,
 		ReportingCurrency:         CurrencyPLN,
 		UILanguage:                "en",
 		LiveQuotesEnabled:         true,
@@ -178,7 +134,6 @@ func TestLiveQuotesSettingsDefaultsSaveLoadAndValidation(t *testing.T) {
 	for _, interval := range []int{-1, 2000} {
 		if _, err := SaveMarketDataSettings(ctx, mgr.Queries(), MarketDataSettingsUpdate{
 			MarketDataProvider:        ProviderYfinance,
-			StooqBaseURL:              DefaultStooqBaseURL,
 			ReportingCurrency:         CurrencyPLN,
 			LiveQuotesIntervalMinutes: interval,
 		}); err == nil {
@@ -187,7 +142,6 @@ func TestLiveQuotesSettingsDefaultsSaveLoadAndValidation(t *testing.T) {
 	}
 	unset, err := SaveMarketDataSettings(ctx, mgr.Queries(), MarketDataSettingsUpdate{
 		MarketDataProvider: ProviderYfinance,
-		StooqBaseURL:       DefaultStooqBaseURL,
 		ReportingCurrency:  CurrencyPLN,
 	})
 	if err != nil {
@@ -198,65 +152,10 @@ func TestLiveQuotesSettingsDefaultsSaveLoadAndValidation(t *testing.T) {
 	}
 }
 
-func TestProviderUsesStooq(t *testing.T) {
-	t.Parallel()
-	cases := map[string]bool{
-		ProviderYfinanceWithStooqFallback: true,
-		ProviderStooqWithYfinanceFallback: true,
-		ProviderStooq:                     true,
-		ProviderYfinance:                  false,
-		"":                                false,
-		"bogus":                           false,
-	}
-	for mode, want := range cases {
-		if got := ProviderUsesStooq(mode); got != want {
-			t.Errorf("ProviderUsesStooq(%q) = %v, want %v", mode, got, want)
-		}
-	}
-}
-
-func TestLoadDerivesStooqEnabledFromProvider(t *testing.T) {
-	mgr, _ := newTestManager(t)
-	ctx := context.Background()
-	cases := []struct {
-		mode   string
-		legacy string
-		want   bool
-	}{
-		{ProviderStooq, "0", true},
-		{ProviderYfinance, "1", false},
-		{ProviderYfinanceWithStooqFallback, "0", true},
-		{ProviderStooqWithYfinanceFallback, "0", true},
-	}
-	for _, c := range cases {
-		for key, value := range map[string]string{
-			KeyMarketDataProvider: c.mode,
-			KeyStooqEnabled:       c.legacy,
-		} {
-			if err := mgr.Queries().UpsertAppSetting(ctx, sqlcdb.UpsertAppSettingParams{
-				Key: key, Value: value, UpdatedAt: utcNowISO(),
-			}); err != nil {
-				t.Fatal(err)
-			}
-		}
-		s, err := LoadMarketDataSettings(ctx, mgr.Queries())
-		if err != nil {
-			t.Fatal(err)
-		}
-		if s.MarketDataProvider != c.mode || s.StooqEnabled != c.want {
-			t.Errorf("mode=%s legacy=%s -> %+v, want StooqEnabled=%v", c.mode, c.legacy, s, c.want)
-		}
-	}
-}
-
 func TestSettingsNormalizationAndValidation(t *testing.T) {
 	mgr, _ := newTestManager(t)
 	ctx := context.Background()
-	_, err := SaveMarketDataSettings(ctx, mgr.Queries(), MarketDataSettingsUpdate{StooqBaseURL: "ftp://x"})
-	if err == nil || !strings.Contains(err.Error(), "http://") {
-		t.Fatalf("expected URL validation error, got %v", err)
-	}
-	_, err = SaveMarketDataSettings(ctx, mgr.Queries(), MarketDataSettingsUpdate{MarketDataProvider: "bogus", StooqBaseURL: DefaultStooqBaseURL})
+	_, err := SaveMarketDataSettings(ctx, mgr.Queries(), MarketDataSettingsUpdate{MarketDataProvider: "bogus"})
 	if err == nil {
 		t.Fatal("expected provider validation error")
 	}
@@ -271,10 +170,8 @@ func TestSettingsNormalizationAndValidation(t *testing.T) {
 	}
 	for k, v := range map[string]string{
 		KeyMarketDataProvider: "bogus",
-		KeyStooqBaseURL:       "not-a-url",
 		KeyReportingCurrency:  "ZZZ",
 		KeyUILanguage:         "xx",
-		KeyStooqEnabled:       "banana",
 	} {
 		if err := mgr.Queries().UpsertAppSetting(ctx, sqlcdb.UpsertAppSettingParams{Key: k, Value: v, UpdatedAt: utcNowISO()}); err != nil {
 			t.Fatal(err)
@@ -284,7 +181,7 @@ func TestSettingsNormalizationAndValidation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if s.MarketDataProvider != DefaultMarketDataProvider || s.StooqBaseURL != DefaultStooqBaseURL || s.ReportingCurrency != "PLN" || s.UILanguage != "en" || s.StooqEnabled {
+	if s.MarketDataProvider != DefaultMarketDataProvider || s.ReportingCurrency != "PLN" || s.UILanguage != "en" {
 		t.Fatalf("garbage normalization = %+v", s)
 	}
 }

@@ -53,4 +53,4 @@ UPDATE etl_runs
 SET status = 'failed',
     finished_at = sqlc.arg('finished_at'),
     error_message = COALESCE(error_message, sqlc.arg('error_message'))
-WHERE status = 'running' AND job_type = 'STOOQ';
+WHERE status = 'running' AND job_type = 'QUOTES';

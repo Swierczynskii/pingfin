@@ -203,18 +203,18 @@ func TestDeclarativeProfilePreviewCommitIdempotent(t *testing.T) {
 	if result.Inserted != 4 || result.CreatedAccounts != 1 || result.CreatedInstruments != 2 {
 		t.Fatalf("commit result = %+v", result)
 	}
-	var yf, stooq string
-	if err := mgr.DB().QueryRowContext(ctx, "SELECT yfinance_symbol, stooq_symbol FROM instruments WHERE ticker='CDR'").Scan(&yf, &stooq); err != nil {
+	var yf string
+	if err := mgr.DB().QueryRowContext(ctx, "SELECT yfinance_symbol FROM instruments WHERE ticker='CDR'").Scan(&yf); err != nil {
 		t.Fatalf("query CDR: %v", err)
 	}
-	if yf != "CDR.WA" || stooq != "cdr" {
-		t.Errorf("CDR symbols = %q/%q", yf, stooq)
+	if yf != "CDR.WA" {
+		t.Errorf("CDR yfinance_symbol = %q", yf)
 	}
-	if err := mgr.DB().QueryRowContext(ctx, "SELECT yfinance_symbol, stooq_symbol FROM instruments WHERE ticker='AZN'").Scan(&yf, &stooq); err != nil {
+	if err := mgr.DB().QueryRowContext(ctx, "SELECT yfinance_symbol FROM instruments WHERE ticker='AZN'").Scan(&yf); err != nil {
 		t.Fatalf("query AZN: %v", err)
 	}
-	if yf != "AZN.L" || stooq != "azn.uk" {
-		t.Errorf("AZN symbols = %q/%q", yf, stooq)
+	if yf != "AZN.L" {
+		t.Errorf("AZN yfinance_symbol = %q", yf)
 	}
 	var gross, fee, net, tax int64
 	if err := mgr.DB().QueryRowContext(ctx, "SELECT gross_amount_minor, fee_minor, net_amount_minor, tax_minor FROM transactions WHERE notes='Kupno AZN'").Scan(&gross, &fee, &net, &tax); err != nil {

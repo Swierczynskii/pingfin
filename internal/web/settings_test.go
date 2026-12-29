@@ -2,7 +2,6 @@ package web
 
 import (
 	"context"
-	"database/sql"
 	"net/http"
 	"net/url"
 	"path/filepath"
@@ -100,7 +99,7 @@ func TestSettingsFixedYFinanceDefaultAndPersistence(t *testing.T) {
 			t.Errorf("GET /settings missing %q", want)
 		}
 	}
-	for _, unwanted := range []string{`id="market_data_provider"`, `name="market_data_provider"`, `id="stooq-config-details"`, `name="stooq_base_url"`, `name="stooq_api_key"`, `name="stooq_enabled"`} {
+	for _, unwanted := range []string{`id="market_data_provider"`, `name="market_data_provider"`} {
 		if strings.Contains(body, unwanted) {
 			t.Errorf("GET /settings should not contain %q", unwanted)
 		}
@@ -108,10 +107,7 @@ func TestSettingsFixedYFinanceDefaultAndPersistence(t *testing.T) {
 
 	form := url.Values{
 		"ui_language":          {"pl"},
-		"market_data_provider": {db.ProviderStooq},
-		"stooq_enabled":        {"1"},
-		"stooq_base_url":       {"https://stooq.internal/q/d/l/?s={symbol}&i=d"},
-		"stooq_api_key":        {"ignored-secret"},
+		"market_data_provider": {"ignored"},
 		"reporting_currency":   {"USD"},
 	}
 	status, headers, respBody := soPostForm(handler, "/settings/market-data", form, true)
@@ -126,20 +122,9 @@ func TestSettingsFixedYFinanceDefaultAndPersistence(t *testing.T) {
 	}
 
 	loaded := soLoadSettings(t, mgr)
-	if loaded.MarketDataProvider != db.ProviderYfinance || loaded.StooqEnabled || loaded.ReportingCurrency != "USD" || loaded.UILanguage != "pl" {
+	if loaded.MarketDataProvider != db.ProviderYfinance || loaded.ReportingCurrency != "USD" || loaded.UILanguage != "pl" {
 		t.Fatalf("loaded settings = %+v", loaded)
 	}
-	if loaded.HasStooqAPIKey() {
-		t.Fatalf("stooq_api_key should not be set via settings form: %+v", loaded)
-	}
-	var stored string
-	if err := mgr.DB().QueryRowContext(context.Background(), `SELECT value FROM app_settings WHERE "key" = ?`, db.KeyStooqEnabled).Scan(&stored); err != nil {
-		t.Fatal(err)
-	}
-	if stored != "0" {
-		t.Errorf("stooq_enabled row = %q, want 0", stored)
-	}
-	_ = sql.ErrNoRows
 }
 
 func TestSettingsRuntimeStatusYFinanceStates(t *testing.T) {
@@ -193,52 +178,10 @@ func TestSettingsRuntimeStatusYFinanceStates(t *testing.T) {
 				t.Fatalf("POST = %d body %q", status, body)
 			}
 			loaded := soLoadSettings(t, mgr)
-			if loaded.MarketDataProvider != db.ProviderYfinance || loaded.StooqEnabled || loaded.ReportingCurrency != "EUR" {
+			if loaded.MarketDataProvider != db.ProviderYfinance || loaded.ReportingCurrency != "EUR" {
 				t.Fatalf("saved settings = %+v", loaded)
 			}
 		})
-	}
-}
-
-func TestSettingsPreservesExistingStooqDBValuesOnSave(t *testing.T) {
-	t.Parallel()
-	mgr := soOpenInitialized(t, soTempDB(t))
-	srv := soNewServerWithYFinance(t, mgr, true)
-	handler := srv.Handler()
-
-	customURL := "https://stooq.internal/custom/?s={symbol}&i=d"
-	secret := "preserved-key-123"
-	err := mgr.WithQueries(func(q *sqlcdb.Queries) error {
-		_, err := db.SaveMarketDataSettings(context.Background(), q, db.MarketDataSettingsUpdate{
-			MarketDataProvider: db.ProviderStooq,
-			StooqBaseURL:       customURL,
-			StooqAPIKey:        &secret,
-			ReportingCurrency:  db.CurrencyPLN,
-			UILanguage:         db.UILanguageEN,
-		})
-		return err
-	})
-	if err != nil {
-		t.Fatalf("seed settings: %v", err)
-	}
-
-	form := url.Values{
-		"ui_language":        {"en"},
-		"reporting_currency": {"GBP"},
-	}
-	status, _, body := soPostForm(handler, "/settings/market-data", form, true)
-	if status != http.StatusOK {
-		t.Fatalf("POST = %d body %q", status, body)
-	}
-	if strings.Contains(body, secret) {
-		t.Fatal("existing secret leaked in response")
-	}
-	loaded := soLoadSettings(t, mgr)
-	if loaded.MarketDataProvider != db.ProviderYfinance || loaded.StooqEnabled {
-		t.Fatalf("settings should enforce yfinance default: %+v", loaded)
-	}
-	if loaded.StooqBaseURL != customURL || loaded.StooqAPIKey != secret {
-		t.Fatalf("existing Stooq DB values not preserved: %+v", loaded)
 	}
 }
 

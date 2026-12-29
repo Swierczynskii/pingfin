@@ -78,9 +78,9 @@ func seedDevExtras(ctx context.Context, path string) error {
 		},
 		{
 			name: "crypto instruments",
-			sql: `INSERT INTO instruments (id, isin, exchange_mic, ticker, name, asset_class, currency, yfinance_symbol, stooq_symbol, preferred_provider, created_at, updated_at) VALUES
-				(11, NULL, 'XXXX', 'BITCOIN', 'Bitcoin', 'CRYPTO', 'PLN', NULL, NULL, 'AUTO', '2024-01-10T09:00:00Z', '2024-06-30T09:00:00Z'),
-				(12, NULL, 'XXXX', 'ETH', 'Ethereum', 'CRYPTO', 'USD', NULL, NULL, 'AUTO', '2024-02-15T09:00:00Z', '2024-06-30T09:00:00Z')`,
+			sql: `INSERT INTO instruments (id, isin, exchange_mic, ticker, name, asset_class, currency, yfinance_symbol, preferred_provider, created_at, updated_at) VALUES
+				(11, NULL, 'XXXX', 'BITCOIN', 'Bitcoin', 'CRYPTO', 'PLN', NULL, 'AUTO', '2024-01-10T09:00:00Z', '2024-06-30T09:00:00Z'),
+				(12, NULL, 'XXXX', 'ETH', 'Ethereum', 'CRYPTO', 'USD', NULL, 'AUTO', '2024-02-15T09:00:00Z', '2024-06-30T09:00:00Z')`,
 		},
 		{
 			name: "crypto transactions",

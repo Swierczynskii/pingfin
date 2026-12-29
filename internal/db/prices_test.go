@@ -90,7 +90,7 @@ func TestGetLatestEffectivePricesAsOfParity(t *testing.T) {
 	}
 
 	idTie := insertInst("XWAR", "aaa", "PLN")
-	insertMarket(idTie, "2024-06-01", 100_000_000, "PLN", "STOOQ")
+	insertMarket(idTie, "2024-06-01", 100_000_000, "PLN", "YFINANCE")
 	insertManual(idTie, "2024-06-01", 111_000_000, "EUR")
 	insertMarket(idTie, "2024-06-15", 999_000_000, "PLN", "YFINANCE")
 
@@ -100,7 +100,7 @@ func TestGetLatestEffectivePricesAsOfParity(t *testing.T) {
 	insertManual(idNewerMarket, "2024-06-20", 888_000_000, "USD")
 
 	idNewerManual := insertInst("XWAR", "bbb", "PLN")
-	insertMarket(idNewerManual, "2024-05-10", 300_000_000, "PLN", "STOOQ")
+	insertMarket(idNewerManual, "2024-05-10", 300_000_000, "PLN", "YFINANCE")
 	insertManual(idNewerManual, "2024-06-03", 333_000_000, "PLN")
 
 	idMarketOnly := insertInst("XETR", "ccc", "EUR")

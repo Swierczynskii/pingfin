@@ -182,7 +182,7 @@ UPDATE etl_runs
 SET status = 'failed',
     finished_at = ?1,
     error_message = COALESCE(error_message, ?2)
-WHERE status = 'running' AND job_type = 'STOOQ'
+WHERE status = 'running' AND job_type = 'QUOTES'
 `
 
 type MarkStaleQuoteRunsFailedParams struct {

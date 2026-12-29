@@ -65,13 +65,11 @@ func TestInvestmentsIKEIKZELimitTracker(t *testing.T) {
 	e.assertContains(page, "20 972.00 PLN")
 
 	e.mustPostForm("/settings/market-data", url.Values{
-		"ui_language":          {"en"},
-		"market_data_provider": {"yfinance_with_stooq_fallback"},
-		"reporting_currency":   {"PLN"},
-		"stooq_base_url":       {"https://stooq.com/q/d/l/?s={symbol}&i=d"},
-		"ikze_limit_mode":      {"jdg"},
-		"ike_custom_limit":     {""},
-		"ikze_custom_limit":    {""},
+		"ui_language":        {"en"},
+		"reporting_currency": {"PLN"},
+		"ikze_limit_mode":    {"jdg"},
+		"ike_custom_limit":   {""},
+		"ikze_custom_limit":  {""},
 	})
 	if got := e.settingValue("ikze_limit_mode"); got != "jdg" {
 		t.Errorf("ikze_limit_mode = %q, want jdg", got)
@@ -81,13 +79,11 @@ func TestInvestmentsIKEIKZELimitTracker(t *testing.T) {
 	e.assertContains(page, "JDG")
 
 	e.mustPostForm("/settings/market-data", url.Values{
-		"ui_language":          {"en"},
-		"market_data_provider": {"yfinance_with_stooq_fallback"},
-		"reporting_currency":   {"PLN"},
-		"stooq_base_url":       {"https://stooq.com/q/d/l/?s={symbol}&i=d"},
-		"ikze_limit_mode":      {"standard"},
-		"ike_custom_limit":     {"30000"},
-		"ikze_custom_limit":    {"16000"},
+		"ui_language":        {"en"},
+		"reporting_currency": {"PLN"},
+		"ikze_limit_mode":    {"standard"},
+		"ike_custom_limit":   {"30000"},
+		"ikze_custom_limit":  {"16000"},
 	})
 	page = e.mustGet("/investments?as_of=2027-01-01")
 	e.assertContains(page, "2027 IKE &amp; IKZE contribution limits")
@@ -167,13 +163,11 @@ func TestInvestmentsIKEIKZELimitsMultiCurrencyYearAndBondAccount(t *testing.T) {
 
 	e.assertContains(e.mustGet("/settings"), `name="ikze_limit_mode"`)
 	bad := e.postForm("/settings/market-data", url.Values{
-		"ui_language":          {"en"},
-		"market_data_provider": {"yfinance_with_stooq_fallback"},
-		"reporting_currency":   {"PLN"},
-		"stooq_base_url":       {"https://stooq.com/q/d/l/?s={symbol}&i=d"},
-		"ikze_limit_mode":      {"standard"},
-		"ike_custom_limit":     {"-5"},
-		"ikze_custom_limit":    {""},
+		"ui_language":        {"en"},
+		"reporting_currency": {"PLN"},
+		"ikze_limit_mode":    {"standard"},
+		"ike_custom_limit":   {"-5"},
+		"ikze_custom_limit":  {""},
 	})
 	e.mustStatus(bad, http.StatusUnprocessableEntity)
 	e.assertContains(bad, "ike_custom_limit")

@@ -13,10 +13,9 @@ import (
 
 const (
 	LiveQuoteSourceYFinance = "YFINANCE"
-	LiveQuoteSourceStooq    = "STOOQ"
 )
 
-var LiveQuoteSources = []string{LiveQuoteSourceYFinance, LiveQuoteSourceStooq}
+var LiveQuoteSources = []string{LiveQuoteSourceYFinance}
 
 type LiveQuoteInput struct {
 	InstrumentID    int64

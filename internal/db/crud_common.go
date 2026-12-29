@@ -34,7 +34,7 @@ var (
 	TaxWrappers        = []string{"STANDARD", "IKE", "IKZE", "OKI"}
 	AccountTypes       = []string{"BROKERAGE", "BOND", "CASH", "OTHER"}
 	AssetClasses       = []string{"EQUITY", "ETF", "BOND_ETF", "REIT", "COMMODITY", "CRYPTO", "OTHER"}
-	PreferredProviders = []string{"AUTO", "YFINANCE", "STOOQ", "MANUAL"}
+	PreferredProviders = []string{"AUTO", "YFINANCE", "MANUAL"}
 	TxTypes            = []string{"BUY", "SELL", "DIVIDEND", "DIVIDEND_REVERSAL", "FEE", "TAX", "DEPOSIT", "WITHDRAWAL", "FX_IN", "FX_OUT", "INTEREST", "ADJUSTMENT"}
 )
 

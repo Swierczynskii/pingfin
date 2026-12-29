@@ -22,7 +22,7 @@ func seedOpsDB(t *testing.T, path, account string) *db.DBManager {
 	if _, err := mgr.DB().ExecContext(ctx, `INSERT INTO accounts (name, broker, account_type) VALUES (?, 'DM', 'BROKERAGE')`, account); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := mgr.DB().ExecContext(ctx, `INSERT INTO app_settings ("key","value",is_secret,updated_at) VALUES ('stooq_api_key','shh-secret',1,'2026-01-01T00:00:00Z'), ('webhook_secret','wh-secret',0,'2026-01-01T00:00:00Z'), ('base_currency','PLN',0,'2026-01-01T00:00:00Z')`); err != nil {
+	if _, err := mgr.DB().ExecContext(ctx, `INSERT INTO app_settings ("key","value",is_secret,updated_at) VALUES ('provider_api_key','shh-secret',1,'2026-01-01T00:00:00Z'), ('webhook_secret','wh-secret',0,'2026-01-01T00:00:00Z'), ('base_currency','PLN',0,'2026-01-01T00:00:00Z')`); err != nil {
 		t.Fatal(err)
 	}
 	return mgr

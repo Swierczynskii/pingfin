@@ -189,7 +189,7 @@ func crudParseInstrument(form formValues) db.InstrumentInput {
 		ISIN: sqlutil.StrPtrOrNil(form.Get("isin")), ExchangeMIC: form.Get("exchange_mic"),
 		Ticker: form.Get("ticker"), Name: form.Get("name"), AssetClass: form.Get("asset_class"),
 		Currency: form.Get("currency"), YfinanceSymbol: sqlutil.StrPtrOrNil(form.Get("yfinance_symbol")),
-		StooqSymbol: sqlutil.StrPtrOrNil(form.Get("stooq_symbol")), PreferredProvider: form.Get("preferred_provider"),
+		PreferredProvider: form.Get("preferred_provider"),
 	}
 }
 

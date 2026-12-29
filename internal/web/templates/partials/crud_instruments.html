@@ -69,10 +69,6 @@
               <input id="inst-yf" name="yfinance_symbol" type="text" class="form-input form-input-mono{{with index .errors "yfinance_symbol"}} is-invalid{{end}}" value="{{.form_values.Get "yfinance_symbol"}}" placeholder="{{t "crud.placeholder_yf_symbol"}}">
             </div>
             <div class="form-field">
-              <label class="form-label" for="inst-stooq">{{t "crud.field_stooq_symbol"}}</label>
-              <input id="inst-stooq" name="stooq_symbol" type="text" class="form-input form-input-mono{{with index .errors "stooq_symbol"}} is-invalid{{end}}" value="{{.form_values.Get "stooq_symbol"}}" placeholder="{{t "crud.placeholder_stooq_symbol"}}">
-            </div>
-            <div class="form-field">
               <label class="form-label" for="inst-provider">{{t "crud.field_preferred_provider"}}</label>
               <select id="inst-provider" name="preferred_provider" class="form-select{{with index .errors "preferred_provider"}} is-invalid{{end}}">
                 {{$sel := .form_values.Or "preferred_provider" "AUTO"}}
@@ -159,7 +155,6 @@
               {{else}}
                 <span class="text-muted">{{t "crud.symbol_unsupported"}}</span>
               {{end}}
-              {{if .StooqSymbol}} <span class="text-muted">stooq:{{.StooqSymbol}}</span>{{end}}
             </div>
             <div>
               {{if gt .PriceCount 0}}<span class="row-subtext">{{.LatestPriceDate}}</span>

@@ -287,8 +287,6 @@ func handlePostMarketData(s *Server, mgr *db.DBManager) http.HandlerFunc {
 
 		update := db.MarketDataSettingsUpdate{
 			MarketDataProvider:        db.DefaultMarketDataProvider,
-			StooqEnabled:              false,
-			StooqBaseURL:              cmp.Or(current.StooqBaseURL, db.DefaultStooqBaseURL),
 			ReportingCurrency:         rawCurrency,
 			UILanguage:                rawLang,
 			IKZELimitMode:             rawIKZEMode,

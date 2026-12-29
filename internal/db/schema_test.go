@@ -12,7 +12,7 @@ import (
 const preCPIEtlRunsDDL = `
 CREATE TABLE etl_runs (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    job_type TEXT NOT NULL CHECK (job_type IN ('ALL', 'NBP', 'PRICES', 'YFINANCE', 'STOOQ')),
+    job_type TEXT NOT NULL CHECK (job_type IN ('ALL', 'NBP', 'PRICES', 'YFINANCE', 'QUOTES')),
     status TEXT NOT NULL CHECK (status IN ('running', 'succeeded', 'failed')),
     trigger_source TEXT NOT NULL CHECK (trigger_source IN ('SCHEDULED', 'UI', 'CLI')),
     current_source TEXT,

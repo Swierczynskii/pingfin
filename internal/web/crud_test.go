@@ -97,7 +97,7 @@ func (e *crudTestEnv) mustInstrument(t *testing.T, ticker string) db.Instrument 
 	form := url.Values{
 		"ticker": {ticker}, "exchange_mic": {"XWAR"}, "isin": {"PLKETY000011"},
 		"name": {"Kety SA"}, "asset_class": {"EQUITY"}, "currency": {"PLN"},
-		"yfinance_symbol": {""}, "stooq_symbol": {""}, "preferred_provider": {"AUTO"},
+		"yfinance_symbol": {""}, "preferred_provider": {"AUTO"},
 	}
 	rec := e.post(t, "/instruments", form, bondsCRUDHTMXHeaders)
 	assertStatus(t, rec, http.StatusOK, "create instrument")
@@ -184,7 +184,7 @@ func TestCRUDInstrumentCryptoAndUnsupportedSymbolDisplay(t *testing.T) {
 	cryptoForm := url.Values{
 		"ticker": {"BITCOIN"}, "exchange_mic": {"XXXX"}, "isin": {""},
 		"name": {"BITCOIN"}, "asset_class": {"OTHER"}, "currency": {"PLN"},
-		"yfinance_symbol": {""}, "stooq_symbol": {""}, "preferred_provider": {"AUTO"},
+		"yfinance_symbol": {""}, "preferred_provider": {"AUTO"},
 	}
 	rec := env.post(t, "/instruments", cryptoForm, bondsCRUDHTMXHeaders)
 	assertStatus(t, rec, http.StatusOK, "create crypto instrument")
@@ -193,7 +193,7 @@ func TestCRUDInstrumentCryptoAndUnsupportedSymbolDisplay(t *testing.T) {
 	unknownForm := url.Values{
 		"ticker": {"UNKNOWN"}, "exchange_mic": {"XXXX"}, "isin": {""},
 		"name": {"Unknown Asset"}, "asset_class": {"OTHER"}, "currency": {"PLN"},
-		"yfinance_symbol": {""}, "stooq_symbol": {""}, "preferred_provider": {"AUTO"},
+		"yfinance_symbol": {""}, "preferred_provider": {"AUTO"},
 	}
 	rec = env.post(t, "/instruments", unknownForm, bondsCRUDHTMXHeaders)
 	assertStatus(t, rec, http.StatusOK, "create unsupported instrument")
@@ -216,7 +216,7 @@ func TestCRUDInstrumentCryptoAndUnsupportedSymbolDisplay(t *testing.T) {
 	updateForm := url.Values{
 		"ticker": {"BITCOIN"}, "exchange_mic": {"XXXX"}, "isin": {""},
 		"name": {"BITCOIN"}, "asset_class": {"CRYPTO"}, "currency": {"PLN"},
-		"yfinance_symbol": {"BTC-PLN"}, "stooq_symbol": {""}, "preferred_provider": {"AUTO"},
+		"yfinance_symbol": {"BTC-PLN"}, "preferred_provider": {"AUTO"},
 	}
 	rec = env.post(t, fmt.Sprintf("/instruments/%d", cryptoID), updateForm, bondsCRUDHTMXHeaders)
 	assertStatus(t, rec, http.StatusOK, "update crypto override")

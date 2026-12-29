@@ -10,7 +10,6 @@ type Definition struct {
 	Currency       string
 	ExchangeMIC    string
 	YFinanceSymbol string
-	StooqSymbol    string
 	Aliases        []string
 }
 
@@ -23,7 +22,6 @@ var catalog = []Definition{
 		Currency:       "PLN",
 		ExchangeMIC:    "XWAR",
 		YFinanceSymbol: "ETFBW20TR.WA",
-		StooqSymbol:    "wig20",
 		Aliases:        []string{"wig", "WIG20.WA"},
 	},
 	{
@@ -34,7 +32,6 @@ var catalog = []Definition{
 		Currency:       "PLN",
 		ExchangeMIC:    "XWAR",
 		YFinanceSymbol: "MWIG40.WA",
-		StooqSymbol:    "mwig40",
 		Aliases:        []string{"mwig"},
 	},
 	{
@@ -45,7 +42,6 @@ var catalog = []Definition{
 		Currency:       "USD",
 		ExchangeMIC:    "XNYS",
 		YFinanceSymbol: "^GSPC",
-		StooqSymbol:    "^spx",
 		Aliases:        []string{"s&p500", "s&p 500", "^gspc"},
 	},
 	{
@@ -56,7 +52,6 @@ var catalog = []Definition{
 		Currency:       "USD",
 		ExchangeMIC:    "XNAS",
 		YFinanceSymbol: "^NDX",
-		StooqSymbol:    "^ndx",
 		Aliases:        []string{"ndx", "nasdaq"},
 	},
 	{
@@ -67,7 +62,6 @@ var catalog = []Definition{
 		Currency:       "USD",
 		ExchangeMIC:    "ARCX",
 		YFinanceSymbol: "URTH",
-		StooqSymbol:    "urth.us",
 		Aliases:        []string{"msciworld"},
 	},
 	{
@@ -78,7 +72,6 @@ var catalog = []Definition{
 		Currency:       "USD",
 		ExchangeMIC:    "XNAS",
 		YFinanceSymbol: "ACWI",
-		StooqSymbol:    "acwi.us",
 		Aliases:        []string{"msciacwi"},
 	},
 	{
@@ -89,7 +82,6 @@ var catalog = []Definition{
 		Currency:       "EUR",
 		ExchangeMIC:    "XETR",
 		YFinanceSymbol: "^GDAXI",
-		StooqSymbol:    "^dax",
 		Aliases:        []string{"gdaxi"},
 	},
 	{
@@ -100,7 +92,6 @@ var catalog = []Definition{
 		Currency:       "GBP",
 		ExchangeMIC:    "XLON",
 		YFinanceSymbol: "^FTSE",
-		StooqSymbol:    "^ukx",
 		Aliases:        []string{"ftse"},
 	},
 	{
@@ -111,7 +102,6 @@ var catalog = []Definition{
 		Currency:       "JPY",
 		ExchangeMIC:    "XTKS",
 		YFinanceSymbol: "^N225",
-		StooqSymbol:    "^nkx",
 		Aliases:        []string{"nikkei"},
 	},
 	{
@@ -122,7 +112,6 @@ var catalog = []Definition{
 		Currency:       "EUR",
 		ExchangeMIC:    "XETR",
 		YFinanceSymbol: "^STOXX50E",
-		StooqSymbol:    "^stx50",
 		Aliases:        []string{"stoxx50"},
 	},
 	{
@@ -133,7 +122,6 @@ var catalog = []Definition{
 		Currency:       "EUR",
 		ExchangeMIC:    "XPAR",
 		YFinanceSymbol: "^FCHI",
-		StooqSymbol:    "^cac",
 		Aliases:        []string{"cac"},
 	},
 }
@@ -169,7 +157,7 @@ func Lookup(raw string) (Definition, bool) {
 
 func matches(def Definition, raw string) bool {
 	candidates := []string{
-		def.Key, def.Ticker, def.YFinanceSymbol, def.StooqSymbol,
+		def.Key, def.Ticker, def.YFinanceSymbol,
 	}
 	candidates = append(candidates, def.Aliases...)
 	for _, candidate := range candidates {

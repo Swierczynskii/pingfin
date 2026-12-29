@@ -80,14 +80,6 @@ func sessionOpenAt(session marketSession, now time.Time) bool {
 	return minute >= session.openMinute && minute < session.closeMinute
 }
 
-func marketLocationForMIC(mic string) *time.Location {
-	upper := strings.ToUpper(strings.TrimSpace(mic))
-	if session, ok := marketSessionsByMIC[upper]; ok {
-		return session.location
-	}
-	return time.UTC
-}
-
 func IsMarketOpenForMIC(mic string, now time.Time) bool {
 	upper := strings.ToUpper(strings.TrimSpace(mic))
 	if upper == "XXXX" || upper == "XCRY" {

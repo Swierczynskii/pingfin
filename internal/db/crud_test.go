@@ -267,7 +267,7 @@ func TestEffectivePricePrecedence(t *testing.T) {
 		INSERT INTO market_prices (instrument_id, price_date, close_micros, currency, source, fetched_at) VALUES
 			(?, '2026-12-03', 150000000, 'PLN', 'YFINANCE', '2026-12-03T18:00:00Z'),
 			(?, '2026-12-04', 152000000, 'PLN', 'YFINANCE', '2026-12-04T18:00:00Z'),
-			(?, '2026-12-04', 58500000,  'PLN', 'STOOQ',    '2026-12-04T18:05:00Z')`,
+			(?, '2026-12-04', 58500000,  'PLN', 'YFINANCE', '2026-12-04T18:05:00Z')`,
 		cdr.ID, cdr.ID, pko.ID); err != nil {
 		t.Fatalf("seed market prices: %v", err)
 	}
@@ -310,7 +310,7 @@ func TestEffectivePricePrecedence(t *testing.T) {
 		t.Fatalf("latest CDR = %+v", latest)
 	}
 	pkoEff := effFor("", pko.ID)
-	if pkoEff == nil || pkoEff.IsManual || !pkoEff.Price.Equal(decimalDec("58.5")) || pkoEff.Source != "STOOQ" {
+	if pkoEff == nil || pkoEff.IsManual || !pkoEff.Price.Equal(decimalDec("58.5")) || pkoEff.Source != "YFINANCE" {
 		t.Fatalf("latest PKO = %+v", pkoEff)
 	}
 	var count int

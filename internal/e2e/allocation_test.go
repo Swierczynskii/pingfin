@@ -97,7 +97,6 @@ func TestDashboardAllocationBreakdownModesE2E(t *testing.T) {
 		"ui_language":          {"pl"},
 		"market_data_provider": {"yfinance"},
 		"reporting_currency":   {"PLN"},
-		"stooq_base_url":       {"https://stooq.com/q/d/l/?s={symbol}&i=d"},
 	}
 	e.mustPostForm("/settings/market-data", form)
 	pl := e.mustGet("/?currency=PLN&as_of=" + asOf)

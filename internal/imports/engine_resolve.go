@@ -11,62 +11,58 @@ import (
 	"pingfin/internal/sqlutil"
 )
 
-func InferMarketSymbols(ticker, exchangeMIC string) (yfinanceSymbol, stooqSymbol *string) {
+func InferMarketSymbols(ticker, exchangeMIC string) *string {
 	t := strings.ToUpper(strings.TrimSpace(ticker))
 	mic := strings.ToUpper(strings.TrimSpace(exchangeMIC))
 	if t == "" {
-		return nil, nil
+		return nil
 	}
 	lower := strings.ToLower(t)
-	lowerPtr := func(v string) *string { return &v }
 	upperPtr := func(v string) *string { return &v }
 	if base, ok := marketsymbols.CryptoBaseSymbol(t, ""); ok &&
 		(mic == "" || mic == "XXXX" || marketsymbols.IsConfidentCryptoName(t)) {
-		return upperPtr(base + "-USD"), nil
+		return upperPtr(base + "-USD")
 	}
-	withSuffix := func(suffix, stooqSuffix string) (*string, *string) {
+	withSuffix := func(suffix string) *string {
 		lowerSuffix := strings.ToLower(suffix)
 		if strings.HasSuffix(lower, lowerSuffix) {
-			base := t[:len(t)-len(lowerSuffix)]
-			return upperPtr(t), lowerPtr(strings.ToLower(base) + stooqSuffix)
+			return upperPtr(t)
 		}
-		return upperPtr(t + suffix), lowerPtr(lower + stooqSuffix)
+		return upperPtr(t + suffix)
 	}
 	switch mic {
 	case "XWAR":
-		return withSuffix(".WA", "")
+		return withSuffix(".WA")
 	case "XETR", "XFRA":
-		return withSuffix(".DE", ".de")
+		return withSuffix(".DE")
 	case "XLON":
-		return withSuffix(".L", ".uk")
+		return withSuffix(".L")
 	case "XPAR":
-		return withSuffix(".PA", ".fr")
+		return withSuffix(".PA")
 	case "XAMS":
-		return withSuffix(".AS", ".nl")
+		return withSuffix(".AS")
 	case "XMIL":
-		return withSuffix(".MI", ".it")
+		return withSuffix(".MI")
 	case "XMAD":
-		return withSuffix(".MC", ".es")
+		return withSuffix(".MC")
 	case "XBRU":
-		return withSuffix(".BR", ".be")
+		return withSuffix(".BR")
 	case "XSWX":
-		return withSuffix(".SW", ".ch")
+		return withSuffix(".SW")
 	case "XSTO":
-		return withSuffix(".ST", ".se")
+		return withSuffix(".ST")
 	case "XWBO":
-		return withSuffix(".VI", ".at")
+		return withSuffix(".VI")
 	case "XCSE":
-		return withSuffix(".CO", ".dk")
+		return withSuffix(".CO")
 	case "XOSL":
-		return withSuffix(".OL", ".no")
+		return withSuffix(".OL")
 	case "XHEL":
-		return withSuffix(".HE", ".fi")
+		return withSuffix(".HE")
 	case "XLIS":
-		return withSuffix(".LS", ".pt")
-	case "XNAS", "XNYS", "ARCX":
-		return upperPtr(t), lowerPtr(lower + ".us")
+		return withSuffix(".LS")
 	default:
-		return upperPtr(t), nil
+		return upperPtr(t)
 	}
 }
 
@@ -278,11 +274,10 @@ func GetOrCreateInstrument(ctx context.Context, q sqlutil.Executor, row *Canonic
 	if isin != "" {
 		isinArg = sql.NullString{String: isin, Valid: true}
 	}
-	yf, stooq := InferMarketSymbols(ticker, mic)
+	yf := InferMarketSymbols(ticker, mic)
 	if isCrypto {
 		sym := cryptoBase + "-USD"
 		yf = &sym
-		stooq = nil
 	}
 	if strings.TrimSpace(row.YfinanceSymbol) != "" {
 		v := strings.TrimSpace(row.YfinanceSymbol)
@@ -290,11 +285,11 @@ func GetOrCreateInstrument(ctx context.Context, q sqlutil.Executor, row *Canonic
 	}
 	res, err := q.ExecContext(ctx, `
 		INSERT INTO instruments (
-			isin, exchange_mic, ticker, name, asset_class, currency, yfinance_symbol, stooq_symbol
+			isin, exchange_mic, ticker, name, asset_class, currency, yfinance_symbol
 		)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+		VALUES (?, ?, ?, ?, ?, ?, ?)`,
 		isinArg, mic, ticker, name, assetClass, ccy,
-		sqlutil.NullString(yf), sqlutil.NullString(stooq))
+		sqlutil.NullString(yf))
 	if err != nil {
 		return nil, false, fmt.Errorf("create instrument %q: %w", ticker, err)
 	}

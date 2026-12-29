@@ -17,7 +17,7 @@ PingFin is a standalone static Go binary with an embedded SQLite engine:
 
 - **Go Web App**: single static binary (`./cmd/pingfin`) bound strictly to `127.0.0.1`, serving server-rendered HTML pages, HTMX partial fragments, vendored static assets, and read-only JSON endpoints for browser charts (`Lightweight Charts`).
 - **SQLite (WAL mode + `busy_timeout`)**: primary storage and analytical engine on local disk, with SQL-first views/CTEs and a declarative `schema.sql` embedded in the binary.
-- **Go ETL (`pingfin etl`)**: short-lived batch jobs in the same binary (triggered on demand from the Web UI or scheduled via systemd timer/cron) that fetch and normalize end-of-day market data without modifying user-owned tables. Stooq, NBP, and GUS are built in; optional `yfinance` mode runs the embedded PEP 723 helper (`scripts/yfinance_fetch.py`) automatically when `uv` is available (or via `PINGFIN_YFINANCE_CMD`).
+- **Go ETL (`pingfin etl`)**: short-lived batch jobs in the same binary (triggered on demand from the Web UI or scheduled via systemd timer/cron) that fetch and normalize end-of-day market data without modifying user-owned tables. NBP FX and GUS CPI are built in; market prices, dividends, splits, live quotes, and fundamentals use `yfinance` via the embedded PEP 723 helper (`scripts/yfinance_fetch.py`) automatically when `uv` is available (or via `PINGFIN_YFINANCE_CMD`).
 - **Reverse Proxy (optional, for remote self-hosting)**: PingFin does not bundle TLS or authentication. If you want to access it remotely rather than locally on `127.0.0.1`, put a reverse proxy such as **Caddy** (suggested) in front of it for HTTPS and edge AuthN/AuthZ (Basic Auth on LAN, or Cloudflare Access / Tailscale for remote access).
 
 ## Running PingFin
@@ -40,7 +40,7 @@ Then open `http://127.0.0.1:3000` in your browser. PingFin creates and initializ
 
 ### Self-hosting (optional, Linux home server)
 
-For 24/7 home-server use, cross-build the static binary for your target architecture, no Python required for Stooq/NBP/GUS modes:
+For 24/7 home-server use, cross-build the static binary for your target architecture:
 
 ```bash
 mise run build-linux-arm64    # or build-linux-amd64; -> dist/pingfin-linux-<arch>

@@ -161,12 +161,12 @@ func TestGenericCSVCustomProfileEndToEnd(t *testing.T) {
 	if source != "CUSTOM_BROKER" {
 		t.Errorf("source = %q, want CUSTOM_BROKER", source)
 	}
-	var yf, stooq string
-	if err := mgr.DB().QueryRowContext(ctx, "SELECT yfinance_symbol, stooq_symbol FROM instruments WHERE ticker='XYZ'").Scan(&yf, &stooq); err != nil {
+	var yf string
+	if err := mgr.DB().QueryRowContext(ctx, "SELECT yfinance_symbol FROM instruments WHERE ticker='XYZ'").Scan(&yf); err != nil {
 		t.Fatalf("query instrument: %v", err)
 	}
-	if yf != "XYZ.WA" || stooq != "xyz" {
-		t.Errorf("symbols = %q/%q", yf, stooq)
+	if yf != "XYZ.WA" {
+		t.Errorf("yfinance_symbol = %q", yf)
 	}
 
 	reg2, err := RegistryWithCustomProfiles(ctx, mgr.Queries())

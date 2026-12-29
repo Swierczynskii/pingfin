@@ -19,7 +19,6 @@ type InstrumentInput struct {
 	AssetClass        string
 	Currency          string
 	YfinanceSymbol    *string
-	StooqSymbol       *string
 	PreferredProvider string
 }
 
@@ -57,9 +56,6 @@ func (in *InstrumentInput) Normalize() error {
 	if in.YfinanceSymbol != nil {
 		in.YfinanceSymbol = CleanOptionalText(*in.YfinanceSymbol)
 	}
-	if in.StooqSymbol != nil {
-		in.StooqSymbol = CleanOptionalText(*in.StooqSymbol)
-	}
 	if strings.TrimSpace(in.PreferredProvider) == "" {
 		in.PreferredProvider = "AUTO"
 	} else {
@@ -80,7 +76,6 @@ type Instrument struct {
 	AssetClass        string
 	Currency          string
 	YfinanceSymbol    *string
-	StooqSymbol       *string
 	PreferredProvider string
 	CreatedAt         string
 	UpdatedAt         string
@@ -95,7 +90,7 @@ func rowToInstrument(r sqlcdb.Instrument) Instrument {
 	return Instrument{
 		ID: r.ID, ISIN: sqlutil.StringPtr(r.Isin), ExchangeMIC: r.ExchangeMic, Ticker: r.Ticker,
 		Name: r.Name, AssetClass: r.AssetClass, Currency: r.Currency,
-		YfinanceSymbol: sqlutil.StringPtr(r.YfinanceSymbol), StooqSymbol: sqlutil.StringPtr(r.StooqSymbol),
+		YfinanceSymbol:    sqlutil.StringPtr(r.YfinanceSymbol),
 		PreferredProvider: r.PreferredProvider, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
 	}
 }
@@ -154,7 +149,7 @@ func CreateInstrument(ctx context.Context, q *sqlcdb.Queries, data InstrumentInp
 	r, err := q.CreateInstrument(ctx, sqlcdb.CreateInstrumentParams{
 		Isin: sqlutil.NullString(data.ISIN), ExchangeMic: data.ExchangeMIC, Ticker: data.Ticker,
 		Name: data.Name, AssetClass: data.AssetClass, Currency: data.Currency,
-		YfinanceSymbol: sqlutil.NullString(data.YfinanceSymbol), StooqSymbol: sqlutil.NullString(data.StooqSymbol),
+		YfinanceSymbol:    sqlutil.NullString(data.YfinanceSymbol),
 		PreferredProvider: data.PreferredProvider,
 	})
 	if err != nil {
@@ -174,7 +169,7 @@ func UpdateInstrument(ctx context.Context, q *sqlcdb.Queries, id int64, data Ins
 	res, err := q.UpdateInstrument(ctx, sqlcdb.UpdateInstrumentParams{
 		Isin: sqlutil.NullString(data.ISIN), ExchangeMic: data.ExchangeMIC, Ticker: data.Ticker,
 		Name: data.Name, AssetClass: data.AssetClass, Currency: data.Currency,
-		YfinanceSymbol: sqlutil.NullString(data.YfinanceSymbol), StooqSymbol: sqlutil.NullString(data.StooqSymbol),
+		YfinanceSymbol:    sqlutil.NullString(data.YfinanceSymbol),
 		PreferredProvider: data.PreferredProvider, ID: id,
 	})
 	if err != nil {

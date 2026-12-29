@@ -125,7 +125,7 @@ func TestLiveQuotesAutoMigrateExistingSeededDatabase(t *testing.T) {
 		InstrumentID: instrumentID,
 		PriceMicros:  58_200_000,
 		Currency:     "PLN",
-		Source:       "STOOQ",
+		Source:       "YFINANCE",
 		QuotedAt:     "2024-06-30T14:00:00Z",
 		FetchedAt:    "2024-06-30T14:00:05Z",
 	}}); err != nil {

@@ -174,7 +174,6 @@ func TestTableToolsLocaleAndStaticAsset(t *testing.T) {
 		"ui_language":          {"pl"},
 		"market_data_provider": {"yfinance"},
 		"reporting_currency":   {"PLN"},
-		"stooq_base_url":       {"https://stooq.com/q/d/l/?s={symbol}&i=d"},
 	}
 	e.mustPostForm("/settings/market-data", form)
 	for _, path := range []string{"/investments?as_of=" + asOf, "/bonds?as_of=" + asOf} {

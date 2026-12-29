@@ -26,7 +26,6 @@ type CLIOptions struct {
 	NBPBaseURL           string
 	CPIFetcher           Fetcher
 	GUSBaseURL           string
-	StooqFetcher         TextFetcher
 	YFinanceFetcher      YFinanceFetcher
 	YFinanceQuoteFetcher YFinanceQuoteFetcher
 	FundamentalsFetcher  FundamentalsFetcher
@@ -46,7 +45,6 @@ func (o *CLIOptions) resolve() {
 		o.Stderr = os.Stderr
 	}
 	if o.PricesSync == nil {
-		stooqFetcher := o.StooqFetcher
 		yfFetcher := o.YFinanceFetcher
 		yfCmd := o.YfinanceCmd
 		nowFn := o.Now
@@ -54,14 +52,13 @@ func (o *CLIOptions) resolve() {
 			opts := MarketSyncOptions{
 				ActiveRun:          active,
 				BaseRowsWritten:    baseRows,
-				StooqFetcher:       stooqFetcher,
 				YFinanceFetcher:    yfFetcher,
 				YfinanceCmd:        resolveYFinanceCmd(yfCmd),
 				MinRequestInterval: DefaultMarketRequestInterval,
 				Max429Retries:      DefaultMarket429Retries,
 				Backoff429:         DefaultMarket429Backoff,
 			}
-			if yfFetcher != nil || stooqFetcher != nil {
+			if yfFetcher != nil {
 				opts.MinRequestInterval = 0
 			}
 			if nowFn != nil {
@@ -312,7 +309,7 @@ func runQuotesCommand(ctx context.Context, a etlArgs, opts CLIOptions, cfg confi
 		marketHoursOnly = a.marketHoursOnly
 	}
 	coordinator := NewCoordinator(dbPath, q)
-	active, err := coordinator.StartQuoteRun(ctx, JobStooq, a.triggerSource)
+	active, err := coordinator.StartQuoteRun(ctx, JobQuotes, a.triggerSource)
 	if err != nil {
 		if IsAlreadyRunning(err) {
 			_, _ = fmt.Fprintf(opts.Stdout, "pingfin etl quotes: database=%s status=skipped reason=quote_lock_busy\n", dbPath)
@@ -324,7 +321,6 @@ func runQuotesCommand(ctx context.Context, a etlArgs, opts CLIOptions, cfg confi
 	defer active.Release()
 
 	syncOpts := LiveQuotesSyncOptions{
-		StooqFetcher:         opts.StooqFetcher,
 		YFinanceFetcher:      opts.YFinanceFetcher,
 		YFinanceQuoteFetcher: opts.YFinanceQuoteFetcher,
 		YfinanceCmd:          opts.YfinanceCmd,
@@ -334,7 +330,7 @@ func runQuotesCommand(ctx context.Context, a etlArgs, opts CLIOptions, cfg confi
 		Sleep:                opts.Sleep,
 		ActiveRun:            active,
 	}
-	if opts.StooqFetcher != nil || opts.YFinanceFetcher != nil || opts.YFinanceQuoteFetcher != nil {
+	if opts.YFinanceFetcher != nil || opts.YFinanceQuoteFetcher != nil {
 		syncOpts.MinRequestInterval = 0
 	}
 	syncFn := opts.LiveQuotesSync

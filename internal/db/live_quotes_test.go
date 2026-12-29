@@ -66,7 +66,7 @@ func TestLiveQuotesUpsertListAndDeleteStale(t *testing.T) {
 	genBefore := mgr.WriteGeneration()
 	written, err := WriteLiveQuotes(ctx, mgr, []LiveQuoteInput{
 		{
-			InstrumentID: pkn.ID, PriceMicros: 6_100_000, Currency: "pln", Source: "stooq",
+			InstrumentID: pkn.ID, PriceMicros: 6_100_000, Currency: "pln", Source: "yfinance",
 			QuotedAt: "2026-12-18T14:00:00Z", FetchedAt: "2026-12-18T14:00:05Z",
 		},
 		{
@@ -101,14 +101,14 @@ func TestLiveQuotesUpsertListAndDeleteStale(t *testing.T) {
 	if rows[0].InstrumentMic != "XNYS" || rows[0].Currency != "USD" || rows[0].Source != "YFINANCE" {
 		t.Errorf("AAPL row metadata = %+v", rows[0])
 	}
-	if rows[1].PrevCloseMicros.Valid || rows[1].Currency != "PLN" || rows[1].Source != "STOOQ" {
+	if rows[1].PrevCloseMicros.Valid || rows[1].Currency != "PLN" || rows[1].Source != "YFINANCE" {
 		t.Errorf("PKN row = %+v", rows[1])
 	}
 
 	genBefore = mgr.WriteGeneration()
 	if _, err := WriteLiveQuotes(ctx, mgr, []LiveQuoteInput{{
 		InstrumentID: aapl.ID, PriceMicros: 2_360_000, PrevCloseMicros: ptrInt64(2_350_000),
-		Currency: "USD", Source: "STOOQ",
+		Currency: "USD", Source: "YFINANCE",
 		QuotedAt: "2026-12-18T15:31:00Z", FetchedAt: "2026-12-18T15:31:05Z",
 	}}); err != nil {
 		t.Fatalf("upsert conflict: %v", err)
@@ -123,7 +123,7 @@ func TestLiveQuotesUpsertListAndDeleteStale(t *testing.T) {
 	if len(rows) != 2 {
 		t.Fatalf("rows after upsert = %d, want 2", len(rows))
 	}
-	if rows[0].PriceMicros != 2_360_000 || rows[0].Source != "STOOQ" || rows[0].QuotedAt != "2026-12-18T15:31:00Z" {
+	if rows[0].PriceMicros != 2_360_000 || rows[0].Source != "YFINANCE" || rows[0].QuotedAt != "2026-12-18T15:31:00Z" {
 		t.Errorf("updated AAPL row = %+v", rows[0])
 	}
 

@@ -9,45 +9,14 @@ import (
 	"pingfin/internal/sqlutil"
 )
 
-func stooqConfigFromSettings(s pdb.MarketDataSettings) StooqConfig {
-	base := strings.TrimSpace(s.StooqBaseURL)
-	if base == "" {
-		base = DefaultStooqBaseURL
-	}
-	return StooqConfig{Enabled: true, BaseURL: base, APIKey: strings.TrimSpace(s.StooqAPIKey), Timeout: DefaultStooqTimeout}
-}
-
-func ResolveProviderChain(instrument MarketInstrument, settings pdb.MarketDataSettings, yfinanceAvailable bool) []MarketDataSource {
-	switch instrument.PreferredProvider {
-	case PreferredManual:
+func ResolveProviderChain(instrument MarketInstrument, _ pdb.MarketDataSettings, yfinanceAvailable bool) []MarketDataSource {
+	if instrument.PreferredProvider == PreferredManual {
 		return []MarketDataSource{}
-	case PreferredYFinance:
-		if yfinanceAvailable {
-			return []MarketDataSource{SourceYFinance}
-		}
-		return []MarketDataSource{}
-	case PreferredStooq:
-		return []MarketDataSource{SourceStooq}
 	}
-	switch settings.MarketDataProvider {
-	case pdb.ProviderYfinance:
-		if yfinanceAvailable {
-			return []MarketDataSource{SourceYFinance}
-		}
-		return []MarketDataSource{}
-	case pdb.ProviderStooq:
-		return []MarketDataSource{SourceStooq}
-	case pdb.ProviderStooqWithYfinanceFallback:
-		if yfinanceAvailable {
-			return []MarketDataSource{SourceStooq, SourceYFinance}
-		}
-		return []MarketDataSource{SourceStooq}
-	default:
-		if yfinanceAvailable {
-			return []MarketDataSource{SourceYFinance, SourceStooq}
-		}
-		return []MarketDataSource{SourceStooq}
+	if yfinanceAvailable {
+		return []MarketDataSource{SourceYFinance}
 	}
+	return []MarketDataSource{}
 }
 
 func getLastPriceDate(ctx context.Context, db *sql.DB, instrumentID int64) (string, bool, error) {

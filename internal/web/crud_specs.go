@@ -9,7 +9,7 @@ import (
 
 func crudSpecs(h *crudHandlers) []*crudSpec {
 	accountFields := []string{"name", "broker", "account_type", "tax_wrapper", "currency", "notes", "active"}
-	instrumentFields := []string{"isin", "exchange_mic", "ticker", "name", "asset_class", "currency", "yfinance_symbol", "stooq_symbol", "preferred_provider"}
+	instrumentFields := []string{"isin", "exchange_mic", "ticker", "name", "asset_class", "currency", "yfinance_symbol", "preferred_provider"}
 	txFields := []string{"account_id", "instrument_id", "tx_type", "trade_date", "settlement_date", "quantity", "price", "gross_amount", "fee", "tax", "net_amount", "currency", "fx_rate", "notes"}
 	cbFields := []string{"account_id", "currency", "as_of_date", "balance", "notes"}
 	mpFields := []string{"instrument_id", "price_date", "price", "currency", "notes"}
@@ -92,7 +92,7 @@ func crudSpecs(h *crudHandlers) []*crudSpec {
 				return formValues{
 					"isin": crudStrVal(rec.ISIN), "exchange_mic": rec.ExchangeMIC, "ticker": rec.Ticker,
 					"name": rec.Name, "asset_class": rec.AssetClass, "currency": rec.Currency,
-					"yfinance_symbol": crudStrVal(rec.YfinanceSymbol), "stooq_symbol": crudStrVal(rec.StooqSymbol),
+					"yfinance_symbol":    crudStrVal(rec.YfinanceSymbol),
 					"preferred_provider": rec.PreferredProvider,
 				}, true, nil
 			},

@@ -50,7 +50,7 @@ func TestCreateSeedsAllDomains(t *testing.T) {
 		"bond_redemptions":  2,
 		"bond_period_rates": 3,
 		"cpi_monthly":       18,
-		"app_settings":      5,
+		"app_settings":      3,
 		"fx_rates":          24,
 		"market_prices":     54,
 		"benchmark_prices":  66,

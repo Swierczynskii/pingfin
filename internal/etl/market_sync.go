@@ -60,7 +60,6 @@ type MarketSyncOptions struct {
 	BaseRowsWritten    int64
 	AsOfDate           string
 	Providers          map[MarketDataSource]MarketProvider
-	StooqFetcher       TextFetcher
 	YFinanceFetcher    YFinanceFetcher
 	YfinanceCmd        string
 	MinRequestInterval time.Duration
@@ -271,9 +270,6 @@ func SyncMarketData(ctx context.Context, db *sql.DB, q *sqlcdb.Queries, opts Mar
 		} else {
 			providers[SourceYFinance] = &YFinanceProvider{Fetcher: &SubprocessYFinanceFetcher{Command: yfCmd}}
 		}
-	}
-	if _, ok := providers[SourceStooq]; !ok {
-		providers[SourceStooq] = NewStooqProvider(stooqConfigFromSettings(settings), opts.StooqFetcher)
 	}
 
 	lastDates := map[int64]string{}

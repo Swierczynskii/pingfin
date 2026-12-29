@@ -85,17 +85,17 @@ func seedStatements() []statement {
 		},
 		{
 			name: "instruments",
-			sql: `INSERT INTO instruments (id, isin, exchange_mic, ticker, name, asset_class, currency, yfinance_symbol, stooq_symbol, preferred_provider, created_at, updated_at) VALUES
-				(1, 'PLPKN0000018', 'XWAR', 'PKN', 'PKN Orlen', 'EQUITY', 'PLN', 'PKN.WA', 'pkn', 'AUTO', '2023-01-01T09:00:00Z', '2024-06-30T09:00:00Z'),
-				(2, 'IE00BK5BQT80', 'XETR', 'VWCE', 'Vanguard FTSE All-World UCITS ETF', 'ETF', 'EUR', 'VWCE.DE', '', 'AUTO', '2023-01-01T09:00:00Z', '2024-06-30T09:00:00Z'),
-				(3, 'IE00B5BMR087', 'XLON', 'CSPX', 'iShares Core S&P 500 UCITS ETF', 'ETF', 'USD', 'CSPX.L', '', 'YFINANCE', '2023-05-05T09:00:00Z', '2024-06-30T09:00:00Z'),
-				(4, 'US0378331005', 'XNYS', 'AAPL', 'Apple Inc.', 'EQUITY', 'USD', 'AAPL', 'aapl.us', 'AUTO', '2023-03-01T09:00:00Z', '2024-06-30T09:00:00Z'),
-				(5, 'US4642874329', 'XNYS', 'TLT', 'iShares 20+ Year Treasury Bond ETF', 'BOND_ETF', 'USD', 'TLT', 'tlt.us', 'STOOQ', '2024-04-02T09:00:00Z', '2024-06-30T09:00:00Z'),
-				(6, 'US7561091049', 'XNYS', 'O', 'Realty Income Corp.', 'REIT', 'USD', 'O', 'o.us', 'AUTO', '2024-05-02T09:00:00Z', '2024-06-30T09:00:00Z'),
-				(7, 'US78463V1070', 'XNYS', 'GLD', 'SPDR Gold Shares', 'COMMODITY', 'USD', 'GLD', 'gld.us', 'AUTO', '2024-06-03T09:00:00Z', '2024-06-30T09:00:00Z'),
-				(8, 'PLPZU0000011', 'XWAR', 'PZU', 'PZU SA', 'EQUITY', 'PLN', 'PZU.WA', 'pzu', 'AUTO', '2024-01-08T09:00:00Z', '2024-06-30T09:00:00Z'),
-				(9, 'US5949181045', 'XNYS', 'MSFT', 'Microsoft Corp.', 'EQUITY', 'USD', 'MSFT', 'msft.us', 'AUTO', '2023-08-14T09:00:00Z', '2024-06-30T09:00:00Z'),
-				(10, NULL, 'XWAR', 'OBL1027', 'Obligacja korporacyjna 2027 (wycena ręczna)', 'OTHER', 'PLN', NULL, NULL, 'MANUAL', '2024-01-02T09:00:00Z', '2024-06-30T09:00:00Z')`,
+			sql: `INSERT INTO instruments (id, isin, exchange_mic, ticker, name, asset_class, currency, yfinance_symbol, preferred_provider, created_at, updated_at) VALUES
+				(1, 'PLPKN0000018', 'XWAR', 'PKN', 'PKN Orlen', 'EQUITY', 'PLN', 'PKN.WA', 'AUTO', '2023-01-01T09:00:00Z', '2024-06-30T09:00:00Z'),
+				(2, 'IE00BK5BQT80', 'XETR', 'VWCE', 'Vanguard FTSE All-World UCITS ETF', 'ETF', 'EUR', 'VWCE.DE', 'AUTO', '2023-01-01T09:00:00Z', '2024-06-30T09:00:00Z'),
+				(3, 'IE00B5BMR087', 'XLON', 'CSPX', 'iShares Core S&P 500 UCITS ETF', 'ETF', 'USD', 'CSPX.L', 'YFINANCE', '2023-05-05T09:00:00Z', '2024-06-30T09:00:00Z'),
+				(4, 'US0378331005', 'XNYS', 'AAPL', 'Apple Inc.', 'EQUITY', 'USD', 'AAPL', 'AUTO', '2023-03-01T09:00:00Z', '2024-06-30T09:00:00Z'),
+				(5, 'US4642874329', 'XNYS', 'TLT', 'iShares 20+ Year Treasury Bond ETF', 'BOND_ETF', 'USD', 'TLT', 'AUTO', '2024-04-02T09:00:00Z', '2024-06-30T09:00:00Z'),
+				(6, 'US7561091049', 'XNYS', 'O', 'Realty Income Corp.', 'REIT', 'USD', 'O', 'AUTO', '2024-05-02T09:00:00Z', '2024-06-30T09:00:00Z'),
+				(7, 'US78463V1070', 'XNYS', 'GLD', 'SPDR Gold Shares', 'COMMODITY', 'USD', 'GLD', 'AUTO', '2024-06-03T09:00:00Z', '2024-06-30T09:00:00Z'),
+				(8, 'PLPZU0000011', 'XWAR', 'PZU', 'PZU SA', 'EQUITY', 'PLN', 'PZU.WA', 'AUTO', '2024-01-08T09:00:00Z', '2024-06-30T09:00:00Z'),
+				(9, 'US5949181045', 'XNYS', 'MSFT', 'Microsoft Corp.', 'EQUITY', 'USD', 'MSFT', 'AUTO', '2023-08-14T09:00:00Z', '2024-06-30T09:00:00Z'),
+				(10, NULL, 'XWAR', 'OBL1027', 'Obligacja korporacyjna 2027 (wycena ręczna)', 'OTHER', 'PLN', NULL, 'MANUAL', '2024-01-02T09:00:00Z', '2024-06-30T09:00:00Z')`,
 		},
 		{
 			name: "transactions",
@@ -191,16 +191,14 @@ func seedStatements() []statement {
 			sql: `INSERT INTO app_settings ("key", "value", is_secret, updated_at) VALUES
 				('ui_language', 'en', 0, '2024-06-30T09:00:00Z'),
 				('reporting_currency', 'PLN', 0, '2024-06-30T09:00:00Z'),
-				('market_data_provider', 'yfinance', 0, '2024-06-30T09:00:00Z'),
-				('stooq_enabled', '0', 0, '2024-06-30T09:00:00Z'),
-				('stooq_base_url', 'https://stooq.com/q/d/l/?s={symbol}&i=d', 0, '2024-06-30T09:00:00Z')`,
+				('market_data_provider', 'yfinance', 0, '2024-06-30T09:00:00Z')`,
 		},
 		{
 			name: "etl_runs",
 			sql: `INSERT INTO etl_runs (id, job_type, status, trigger_source, current_source, started_at, finished_at, pid, rows_written, summary_json, error_message) VALUES
 				(1, 'ALL', 'succeeded', 'SCHEDULED', 'PRICES', '2024-06-28T02:00:00Z', '2024-06-28T02:03:12Z', 1234, 42, '{"rows_written":42}', NULL),
 				(2, 'NBP', 'succeeded', 'CLI', 'NBP', '2024-06-29T09:15:00Z', '2024-06-29T09:15:08Z', 1235, 16, '{"rows_written":16}', NULL),
-				(3, 'PRICES', 'failed', 'UI', 'PRICES', '2024-06-30T10:00:00Z', '2024-06-30T10:00:31Z', 1236, 0, '{}', 'stooq: HTTP 429 Too Many Requests')`,
+				(3, 'PRICES', 'failed', 'UI', 'PRICES', '2024-06-30T10:00:00Z', '2024-06-30T10:00:31Z', 1236, 0, '{}', 'yfinance: HTTP 429 Too Many Requests')`,
 		},
 	}
 
@@ -212,14 +210,14 @@ func seedStatements() []statement {
 		currency     string
 		source       string
 	}{
-		{1, 58_000_000, 600_000, "PLN", "STOOQ"},
+		{1, 58_000_000, 600_000, "PLN", "YFINANCE"},
 		{2, 104_200_000, 1_100_000, "EUR", "YFINANCE"},
 		{3, 505_000_000, 7_000_000, "USD", "YFINANCE"},
 		{4, 184_400_000, 8_500_000, "USD", "YFINANCE"},
-		{5, 93_100_000, -400_000, "USD", "STOOQ"},
+		{5, 93_100_000, -400_000, "USD", "YFINANCE"},
 		{6, 55_200_000, -300_000, "USD", "YFINANCE"},
 		{7, 190_100_000, 2_400_000, "USD", "YFINANCE"},
-		{8, 43_100_000, 1_200_000, "PLN", "STOOQ"},
+		{8, 43_100_000, 1_200_000, "PLN", "YFINANCE"},
 		{9, 397_200_000, 9_000_000, "USD", "YFINANCE"},
 	}
 	var priceRows [][]any

@@ -2,6 +2,7 @@ package e2e
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -112,16 +113,17 @@ func newGUSStub(t *testing.T) *httptest.Server {
 	return srv
 }
 
-func newStooqStub(t *testing.T) (*httptest.Server, *atomic.Int64) {
-	t.Helper()
+func newYFinanceStub() (etl.YFinanceFetcher, *atomic.Int64) {
 	var requests atomic.Int64
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	fetcher := etl.YFinanceFetcherFunc(func(_ context.Context, symbol, _, _ string) (etl.RawYFinanceHistory, error) {
 		requests.Add(1)
-		w.Header().Set("Content-Type", "text/csv")
-		_, _ = w.Write([]byte("Date,Open,High,Low,Close,Volume\n2024-07-01,10.0,11.0,9.5,10.5,1000\n"))
-	}))
-	t.Cleanup(srv.Close)
-	return srv, &requests
+		return etl.RawYFinanceHistory{
+			Prices: []etl.RawPriceRow{
+				{Date: "2024-07-01", Open: 10.0, High: 11.0, Low: 9.5, Close: 10.5, Volume: 1000},
+			},
+		}, nil
+	})
+	return fetcher, &requests
 }
 
 func TestETLRunsAgainstStubbedUpstreams(t *testing.T) {
@@ -130,22 +132,15 @@ func TestETLRunsAgainstStubbedUpstreams(t *testing.T) {
 	beforeCLIRuns := e.scalar("SELECT COUNT(*) FROM etl_runs WHERE trigger_source = 'CLI' AND status = 'succeeded'")
 	nbp := newNBPStub(t)
 	gus := newGUSStub(t)
-	stooq, stooqRequests := newStooqStub(t)
-
-	if _, err := e.mgr.DB().Exec("UPDATE app_settings SET value = 'stooq' WHERE key = 'market_data_provider'"); err != nil {
-		t.Fatalf("set provider: %v", err)
-	}
-	baseURL := stooq.URL + "/q/d/l/?s={symbol}&i=d"
-	if _, err := e.mgr.DB().Exec("UPDATE app_settings SET value = ? WHERE key = 'stooq_base_url'", baseURL); err != nil {
-		t.Fatalf("set stooq url: %v", err)
-	}
+	yf, yfRequests := newYFinanceStub()
 
 	run := func(args ...string) {
 		t.Helper()
 		var out, errOut bytes.Buffer
 		code := etl.RunCLI(append([]string{"--db", e.dbPath}, args...), etl.CLIOptions{
 			Stdout: &out, Stderr: &errOut, NBPBaseURL: nbp.URL, GUSBaseURL: gus.URL,
-			Now: func() time.Time { return time.Date(2024, 7, 31, 0, 0, 0, 0, time.UTC) },
+			YFinanceFetcher: yf,
+			Now:             func() time.Time { return time.Date(2024, 7, 31, 0, 0, 0, 0, time.UTC) },
 		})
 		if code != 0 {
 			t.Fatalf("etl %v exit = %d\nstdout: %s\nstderr: %s", args, code, out.String(), errOut.String())
@@ -166,14 +161,14 @@ func TestETLRunsAgainstStubbedUpstreams(t *testing.T) {
 	}
 
 	run("prices")
-	if stooqRequests.Load() == 0 {
-		t.Fatal("Stooq stub received no requests")
+	if yfRequests.Load() == 0 {
+		t.Fatal("yfinance stub received no requests")
 	}
 	if got := e.scalar("SELECT COUNT(*) FROM market_prices WHERE price_date = '2024-07-01'"); got == 0 {
-		t.Error("no market prices written from the Stooq stub")
+		t.Error("no market prices written from the yfinance stub")
 	}
 	if got := e.scalar("SELECT COUNT(*) FROM benchmark_prices WHERE price_date = '2024-07-01'"); got == 0 {
-		t.Error("no benchmark prices written from the Stooq stub")
+		t.Error("no benchmark prices written from the yfinance stub")
 	}
 
 	if got, want := e.scalar("SELECT COUNT(*) FROM etl_runs WHERE trigger_source = 'CLI' AND status = 'succeeded'"), beforeCLIRuns+3; got != want {

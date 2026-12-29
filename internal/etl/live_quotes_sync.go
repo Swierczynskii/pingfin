@@ -14,18 +14,15 @@ import (
 const (
 	DefaultLiveQuotesInterval       = 5
 	DefaultMarketHoursOnly          = true
-	DefaultStooqQuoteURL            = "https://stooq.com/q/l/?s={symbol}&f=sd2t2ohlcv&h&e=csv"
 	DefaultLiveQuoteRequestInterval = 250 * time.Millisecond
 	DefaultLiveQuote429Backoff      = time.Second
 	DefaultLiveQuote429Retries      = 2
 )
 
 type LiveQuotesSyncOptions struct {
-	StooqFetcher         TextFetcher
 	YFinanceFetcher      YFinanceFetcher
 	YFinanceQuoteFetcher YFinanceQuoteFetcher
 	YfinanceCmd          string
-	StooqQuoteURL        string
 	Now                  func() time.Time
 	MarketHoursOnly      bool
 	MinRequestInterval   time.Duration
@@ -41,7 +38,6 @@ type LiveQuotesSyncSummary struct {
 	InstrumentsTotal    int               `json:"instruments_total"`
 	InstrumentsFetched  int               `json:"instruments_fetched"`
 	RowsWritten         int64             `json:"rows_written"`
-	QuotesStooq         int               `json:"quotes_stooq"`
 	QuotesYFinance      int               `json:"quotes_yfinance"`
 	SkippedMarketClosed int               `json:"skipped_market_closed"`
 	SkippedNoData       int               `json:"skipped_no_data"`
@@ -128,8 +124,6 @@ func SyncLiveQuotesLocked(ctx context.Context, mgr *db.DBManager, opts LiveQuote
 		return summary, nil
 	}
 
-	stooqProvider := buildLiveStooqProvider(opts, settings)
-
 	sleep := opts.Sleep
 	if sleep == nil {
 		sleep = timeutil.SleepContext
@@ -161,23 +155,7 @@ func SyncLiveQuotesLocked(ctx context.Context, mgr *db.DBManager, opts LiveQuote
 			if err := ctx.Err(); err != nil {
 				return summary, err
 			}
-			switch source {
-			case SourceStooq:
-				if stooqProvider == nil {
-					providerErrors = append(providerErrors, "STOOQ: provider not configured")
-					continue
-				}
-				fetched, fetchErr := fetchStooqLiveQuote(ctx, stooqProvider, marketInstrument, now)
-				if fetchErr != nil {
-					providerErrors = append(providerErrors, "STOOQ: "+fetchErr.Error())
-					continue
-				}
-				if fetched != nil {
-					fetched.FetchedAt = formatFetchedAt(now)
-					quote = fetched
-					chosenSource = string(db.LiveQuoteSourceStooq)
-				}
-			case SourceYFinance:
+			if source == SourceYFinance {
 				if !yfState.available || yfState.fetcher == nil {
 					providerErrors = append(providerErrors, "YFINANCE: provider not configured")
 					continue
@@ -227,10 +205,7 @@ func SyncLiveQuotesLocked(ctx context.Context, mgr *db.DBManager, opts LiveQuote
 	summary.RowsWritten = written
 	summary.InstrumentsFetched = len(inputs)
 	for _, source := range sources {
-		switch source {
-		case string(db.LiveQuoteSourceStooq):
-			summary.QuotesStooq++
-		case string(db.LiveQuoteSourceYFinance):
+		if source == string(db.LiveQuoteSourceYFinance) {
 			summary.QuotesYFinance++
 		}
 	}
@@ -273,30 +248,4 @@ func buildLiveYFinanceState(opts *LiveQuotesSyncOptions, nowFn func() time.Time)
 		return liveYFinanceState{}
 	}
 	return liveYFinanceState{fetcher: sub, available: true}
-}
-
-func buildLiveStooqProvider(opts LiveQuotesSyncOptions, settings db.MarketDataSettings) *StooqProvider {
-	quoteURL := strings.TrimSpace(opts.StooqQuoteURL)
-	if quoteURL == "" {
-		quoteURL = DefaultStooqQuoteURL
-	}
-	config := StooqConfig{
-		Enabled: true,
-		BaseURL: quoteURL,
-		APIKey:  strings.TrimSpace(settings.StooqAPIKey),
-		Timeout: DefaultStooqTimeout,
-	}
-	provider := NewStooqProvider(config, opts.StooqFetcher)
-	if opts.Max429Retries > 0 {
-		provider.MaxRetries = opts.Max429Retries
-	} else if opts.Max429Retries < 0 {
-		provider.MaxRetries = 0
-	}
-	if opts.Backoff429 > 0 {
-		provider.Backoff = opts.Backoff429
-	}
-	if opts.Sleep != nil {
-		provider.Sleep = opts.Sleep
-	}
-	return provider
 }

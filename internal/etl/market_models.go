@@ -22,7 +22,6 @@ type MarketDataSource string
 
 const (
 	SourceYFinance MarketDataSource = "YFINANCE"
-	SourceStooq    MarketDataSource = "STOOQ"
 )
 
 type PreferredProvider string
@@ -30,7 +29,6 @@ type PreferredProvider string
 const (
 	PreferredAuto     PreferredProvider = "AUTO"
 	PreferredYFinance PreferredProvider = "YFINANCE"
-	PreferredStooq    PreferredProvider = "STOOQ"
 	PreferredManual   PreferredProvider = "MANUAL"
 )
 
@@ -43,7 +41,6 @@ type MarketInstrument struct {
 	ISIN              string            `json:"isin,omitempty"`
 	AssetClass        string            `json:"asset_class"`
 	YfinanceSymbol    string            `json:"yfinance_symbol,omitempty"`
-	StooqSymbol       string            `json:"stooq_symbol,omitempty"`
 	PreferredProvider PreferredProvider `json:"preferred_provider"`
 }
 
@@ -65,7 +62,6 @@ func MarketInstrumentFromRow(row sqlcdb.Instrument) MarketInstrument {
 		ISIN:              nullStringValue(row.Isin),
 		AssetClass:        asset,
 		YfinanceSymbol:    nullStringValue(row.YfinanceSymbol),
-		StooqSymbol:       nullStringValue(row.StooqSymbol),
 		PreferredProvider: pref,
 	}
 }

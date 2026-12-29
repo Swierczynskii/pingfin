@@ -1,23 +1,23 @@
 -- name: ListInstruments :many
 SELECT id, isin, exchange_mic, ticker, name, asset_class, currency,
-       yfinance_symbol, stooq_symbol, preferred_provider, created_at, updated_at
+       yfinance_symbol, preferred_provider, created_at, updated_at
 FROM instruments
 ORDER BY ticker COLLATE NOCASE ASC, exchange_mic ASC, id ASC;
 
 -- name: GetInstrument :one
 SELECT id, isin, exchange_mic, ticker, name, asset_class, currency,
-       yfinance_symbol, stooq_symbol, preferred_provider, created_at, updated_at
+       yfinance_symbol, preferred_provider, created_at, updated_at
 FROM instruments
 WHERE id = ?;
 
 -- name: CreateInstrument :one
 INSERT INTO instruments (
     isin, exchange_mic, ticker, name, asset_class, currency,
-    yfinance_symbol, stooq_symbol, preferred_provider
+    yfinance_symbol, preferred_provider
 )
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?)
 RETURNING id, isin, exchange_mic, ticker, name, asset_class, currency,
-          yfinance_symbol, stooq_symbol, preferred_provider, created_at, updated_at;
+          yfinance_symbol, preferred_provider, created_at, updated_at;
 
 -- name: UpdateInstrument :execresult
 UPDATE instruments
@@ -28,7 +28,6 @@ SET isin = ?,
     asset_class = ?,
     currency = ?,
     yfinance_symbol = ?,
-    stooq_symbol = ?,
     preferred_provider = ?,
     updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
 WHERE id = ?;
@@ -41,7 +40,7 @@ SELECT 1 FROM instruments WHERE id = ?;
 
 -- name: ListInstrumentsPage :many
 SELECT id, isin, exchange_mic, ticker, name, asset_class, currency,
-       yfinance_symbol, stooq_symbol, preferred_provider, created_at, updated_at
+       yfinance_symbol, preferred_provider, created_at, updated_at
 FROM instruments
 WHERE (sqlc.narg(search_term) IS NULL OR instr(lower(ticker), lower(sqlc.narg(search_term))) > 0 OR instr(lower(name), lower(sqlc.narg(search_term))) > 0 OR instr(lower(exchange_mic), lower(sqlc.narg(search_term))) > 0 OR instr(lower(isin), lower(sqlc.narg(search_term))) > 0)
   AND (sqlc.narg(asset_class) IS NULL OR asset_class = sqlc.narg(asset_class))
@@ -63,7 +62,7 @@ ORDER BY i.ticker COLLATE NOCASE ASC, i.exchange_mic ASC, i.id ASC;
 
 -- name: ListInstrumentsWithOpenQuantity :many
 SELECT i.id, i.isin, i.exchange_mic, i.ticker, i.name, i.asset_class, i.currency,
-       i.yfinance_symbol, i.stooq_symbol, i.preferred_provider, i.created_at, i.updated_at
+       i.yfinance_symbol, i.preferred_provider, i.created_at, i.updated_at
 FROM instruments i
 WHERE EXISTS (
     SELECT 1 FROM transactions t

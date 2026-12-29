@@ -30,7 +30,6 @@ type instrumentView struct {
 	AssetClass        string
 	Currency          string
 	YfinanceSymbol    string
-	StooqSymbol       string
 	PreferredProvider string
 	EffectiveYF       string
 	IsYFOverride      bool
@@ -134,7 +133,7 @@ func crudInstrumentViews(ctx context.Context, h *crudHandlers, rows []db.Instrum
 		mi := etl.MarketInstrument{
 			ID: r.ID, ExchangeMIC: r.ExchangeMIC, Ticker: r.Ticker, Name: r.Name,
 			Currency: r.Currency, ISIN: crudStrVal(r.ISIN), AssetClass: r.AssetClass,
-			YfinanceSymbol: crudStrVal(r.YfinanceSymbol), StooqSymbol: crudStrVal(r.StooqSymbol),
+			YfinanceSymbol:    crudStrVal(r.YfinanceSymbol),
 			PreferredProvider: etl.PreferredProvider(r.PreferredProvider),
 		}
 		st := byID[r.ID]
@@ -147,7 +146,7 @@ func crudInstrumentViews(ctx context.Context, h *crudHandlers, rows []db.Instrum
 		out = append(out, instrumentView{
 			ID: r.ID, ISIN: crudStrVal(r.ISIN), ExchangeMIC: r.ExchangeMIC, Ticker: r.Ticker,
 			Name: r.Name, AssetClass: r.AssetClass, Currency: r.Currency,
-			YfinanceSymbol: crudStrVal(r.YfinanceSymbol), StooqSymbol: crudStrVal(r.StooqSymbol),
+			YfinanceSymbol:    crudStrVal(r.YfinanceSymbol),
 			PreferredProvider: r.PreferredProvider,
 			EffectiveYF:       effectiveYF,
 			IsYFOverride:      isOverride,

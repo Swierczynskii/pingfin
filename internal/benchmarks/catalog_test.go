@@ -15,7 +15,7 @@ func TestAllReturnsStableCopies(t *testing.T) {
 	}
 	for _, def := range All() {
 		if def.Key == "" || def.Ticker == "" || def.LabelKey == "" || def.Currency == "" ||
-			def.ExchangeMIC == "" || def.YFinanceSymbol == "" || def.StooqSymbol == "" {
+			def.ExchangeMIC == "" || def.YFinanceSymbol == "" {
 			t.Errorf("incomplete definition: %+v", def)
 		}
 	}

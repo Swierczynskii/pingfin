@@ -15,10 +15,7 @@ import (
 )
 
 const (
-	ProviderYfinanceWithStooqFallback = "yfinance_with_stooq_fallback"
-	ProviderYfinance                  = "yfinance"
-	ProviderStooqWithYfinanceFallback = "stooq_with_yfinance_fallback"
-	ProviderStooq                     = "stooq"
+	ProviderYfinance = "yfinance"
 )
 
 const (
@@ -40,10 +37,8 @@ const (
 
 const (
 	DefaultMarketDataProvider        = ProviderYfinance
-	DefaultStooqBaseURL              = "https://stooq.com/q/d/l/?s={symbol}&i=d"
 	DefaultReportingCurrency         = CurrencyPLN
 	DefaultUILanguage                = UILanguageEN
-	DefaultStooqEnabled              = false
 	DefaultIKZELimitMode             = IKZELimitModeStandard
 	DefaultLiveQuotesEnabled         = false
 	DefaultLiveQuotesIntervalMinutes = 5
@@ -52,9 +47,6 @@ const (
 
 const (
 	KeyMarketDataProvider        = "market_data_provider"
-	KeyStooqEnabled              = "stooq_enabled"
-	KeyStooqBaseURL              = "stooq_base_url"
-	KeyStooqAPIKey               = "stooq_api_key"
 	KeyReportingCurrency         = "reporting_currency"
 	KeyUILanguage                = "ui_language"
 	KeyIKZELimitMode             = "ikze_limit_mode"
@@ -70,7 +62,7 @@ const (
 )
 
 var (
-	ValidProviderModes       = []string{ProviderYfinanceWithStooqFallback, ProviderYfinance, ProviderStooqWithYfinanceFallback, ProviderStooq}
+	ValidProviderModes       = []string{ProviderYfinance}
 	ValidReportingCurrencies = []string{CurrencyPLN, CurrencyUSD, CurrencyEUR, CurrencyGBP}
 	ValidUILanguages         = []string{UILanguageEN, UILanguagePL}
 	ValidIKZELimitModes      = []string{IKZELimitModeStandard, IKZELimitModeJDG}

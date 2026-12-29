@@ -89,7 +89,7 @@ func runLiveQuotesLoop(ctx context.Context, opts LiveQuotesLoopOptions) {
 			syncOpts := opts.SyncOptions
 			syncOpts.MarketHoursOnly = marketHoursOnly
 			syncOpts.Now = opts.Now
-			if syncOpts.MinRequestInterval == 0 && syncOpts.StooqFetcher == nil && syncOpts.YFinanceFetcher == nil && syncOpts.YFinanceQuoteFetcher == nil {
+			if syncOpts.MinRequestInterval == 0 && syncOpts.YFinanceFetcher == nil && syncOpts.YFinanceQuoteFetcher == nil {
 				syncOpts.MinRequestInterval = DefaultLiveQuoteRequestInterval
 			}
 			if syncOpts.Sleep == nil {
@@ -147,7 +147,6 @@ func logLiveQuotesSummary(logf func(msg string, args ...any), summary LiveQuotes
 		"instruments", summary.InstrumentsTotal,
 		"fetched", summary.InstrumentsFetched,
 		"rows_written", summary.RowsWritten,
-		"stooq", summary.QuotesStooq,
 		"yfinance", summary.QuotesYFinance,
 		"skipped_market_closed", summary.SkippedMarketClosed,
 		"skipped_no_data", summary.SkippedNoData,

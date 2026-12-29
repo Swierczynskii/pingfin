@@ -39,8 +39,7 @@ func (q *Queries) GetAppSetting(ctx context.Context, key string) (AppSetting, er
 const listMarketDataSettings = `-- name: ListMarketDataSettings :many
 SELECT "key", "value", is_secret, updated_at
 FROM app_settings
-WHERE "key" IN ('market_data_provider', 'stooq_enabled', 'stooq_base_url',
-               'stooq_api_key', 'reporting_currency', 'ui_language',
+WHERE "key" IN ('market_data_provider', 'reporting_currency', 'ui_language',
                'ikze_limit_mode', 'ike_custom_limit_pln', 'ikze_custom_limit_pln',
                'live_quotes_enabled', 'live_quotes_interval_minutes', 'market_hours_only')
 `

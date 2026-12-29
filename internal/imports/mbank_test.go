@@ -109,19 +109,19 @@ func TestMBankTradesProfileParseAndImport(t *testing.T) {
 	if result.Inserted != 4 || result.CreatedAccounts != 1 || result.CreatedInstruments != 3 {
 		t.Fatalf("result = %+v", result)
 	}
-	checkSymbol := func(ticker, yf, stooq string) {
+	checkSymbol := func(ticker, yf string) {
 		t.Helper()
-		var gotYF, gotStooq string
-		if err := mgr.DB().QueryRowContext(ctx, "SELECT yfinance_symbol, stooq_symbol FROM instruments WHERE ticker = ?", ticker).Scan(&gotYF, &gotStooq); err != nil {
+		var gotYF string
+		if err := mgr.DB().QueryRowContext(ctx, "SELECT yfinance_symbol FROM instruments WHERE ticker = ?", ticker).Scan(&gotYF); err != nil {
 			t.Fatalf("instrument %s: %v", ticker, err)
 		}
-		if gotYF != yf || gotStooq != stooq {
-			t.Errorf("instrument %s symbols = %q/%q, want %q/%q", ticker, gotYF, gotStooq, yf, stooq)
+		if gotYF != yf {
+			t.Errorf("instrument %s yfinance_symbol = %q, want %q", ticker, gotYF, yf)
 		}
 	}
-	checkSymbol("IZ0836", "IZ0836.WA", "iz0836")
-	checkSymbol("AAPL", "AAPL", "aapl.us")
-	checkSymbol("AZN", "AZN.L", "azn.uk")
+	checkSymbol("IZ0836", "IZ0836.WA")
+	checkSymbol("AAPL", "AAPL")
+	checkSymbol("AZN", "AZN.L")
 	var accountName string
 	if err := mgr.DB().QueryRowContext(ctx, "SELECT name FROM accounts").Scan(&accountName); err != nil {
 		t.Fatal(err)

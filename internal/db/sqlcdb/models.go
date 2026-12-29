@@ -125,7 +125,6 @@ type Instrument struct {
 	AssetClass        string
 	Currency          string
 	YfinanceSymbol    sql.NullString
-	StooqSymbol       sql.NullString
 	PreferredProvider string
 	CreatedAt         string
 	UpdatedAt         string

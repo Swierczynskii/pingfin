@@ -102,11 +102,10 @@ func TestSettingsPersistAndValidate(t *testing.T) {
 	e.assertContains(settingsPage, "Default reporting currency")
 	e.assertContains(settingsPage, "Built-in default (not configurable)")
 	e.assertNotContains(settingsPage, `name="market_data_provider"`)
-	e.assertNotContains(settingsPage, `name="stooq_base_url"`)
 
 	saved := e.mustPostForm("/settings/market-data", url.Values{
 		"ui_language":          {"en"},
-		"market_data_provider": {"stooq_with_yfinance_fallback"},
+		"market_data_provider": {"ignored"},
 		"reporting_currency":   {"USD"},
 	})
 	e.assertContains(saved, "Settings saved")
@@ -115,9 +114,6 @@ func TestSettingsPersistAndValidate(t *testing.T) {
 	}
 	if got := e.settingValue("market_data_provider"); got != "yfinance" {
 		t.Errorf("market_data_provider = %q, want yfinance", got)
-	}
-	if got := e.settingValue("stooq_enabled"); got != "0" {
-		t.Errorf("stooq_enabled = %q, want 0", got)
 	}
 
 	badCurrency := e.postForm("/settings/market-data", url.Values{
