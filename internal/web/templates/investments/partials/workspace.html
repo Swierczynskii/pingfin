@@ -385,7 +385,7 @@
         {{ t "investments.legend_cost_basis" "ccy" $ccy }}
       </span>
       <span class="legend-item" data-legend-series="twr" hidden>
-        <span class="legend-swatch" style="background-color: var(--color-series-celadon);"></span>
+        <span class="legend-swatch legend-swatch--primary" style="background-color: var(--color-series-celadon);"></span>
         {{ t "investments.legend_twr" }}
       </span>
       <span id="benchmark-legend-items" class="chart-legend-benchmarks"></span>
@@ -396,7 +396,6 @@
       data-benchmarks-url="/investments/benchmarks.json"
       role="group"
       aria-label="{{ t "investments.benchmark_select_aria" }}"
-      hidden
     >
       <span class="benchmark-label">{{ t "investments.benchmark_label" }}</span>
       <div id="investments-benchmark-chips" class="benchmark-chip-list">
@@ -407,7 +406,6 @@
           data-benchmark-key="{{ .Key }}"
           data-benchmark-label="{{ .Label }}"
           aria-pressed="false"
-          disabled
         >
           <span class="benchmark-chip-swatch" aria-hidden="true"></span>
           <span>{{ .Label }}</span>

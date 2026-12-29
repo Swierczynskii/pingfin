@@ -402,6 +402,18 @@
     return currency ? sign + absStr + " " + currency : sign + absStr;
   }
 
+  function hexToRgba(hex, alpha) {
+    if (typeof hex !== "string") return hex;
+    const match = hex.trim().match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i);
+    if (!match) return hex;
+    let raw = match[1];
+    if (raw.length === 3) {
+      raw = raw[0] + raw[0] + raw[1] + raw[1] + raw[2] + raw[2];
+    }
+    const num = parseInt(raw, 16);
+    return "rgba(" + ((num >> 16) & 255) + ", " + ((num >> 8) & 255) + ", " + (num & 255) + ", " + alpha + ")";
+  }
+
   function renderEmptyState(container, message) {
     if (!container) return;
     container.textContent = "";
@@ -413,6 +425,7 @@
 
   global.PingFinCharts = {
     readTokens,
+    hexToRgba,
     createChart,
     bindHoverOverlay,
     hideHoverOverlay,

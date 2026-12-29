@@ -9,18 +9,13 @@
   let activeMode = "value";
   let activeRange = "ALL";
   let activeBenchmarks = [];
+  let modeFlashTimer = null;
   const benchmarkLabels = new Map();
 
   function benchmarkPalette(tokens) {
     return [
-      tokens.seriesOchre,
-      tokens.seriesIndigo,
-      tokens.seriesTerracotta,
-      tokens.seriesPlum,
-      tokens.seriesSlate,
-      tokens.seriesIndigo4,
-      tokens.seriesOchre3,
-      tokens.seriesPlum3,
+      tokens.seriesOchre, tokens.seriesIndigo, tokens.seriesTerracotta, tokens.seriesPlum,
+      tokens.seriesSlate, tokens.seriesIndigo4, tokens.seriesOchre3, tokens.seriesPlum3,
     ];
   }
 
@@ -30,18 +25,9 @@
   }
 
   function destroyChart() {
-    if (activeOverlay) {
-      activeOverlay.hide();
-      activeOverlay = null;
-    }
-    if (activeChart) {
-      activeChart.remove();
-      activeChart = null;
-    }
-    if (unbindResize) {
-      unbindResize();
-      unbindResize = null;
-    }
+    if (activeOverlay) { activeOverlay.hide(); activeOverlay = null; }
+    if (activeChart) { activeChart.remove(); activeChart = null; }
+    if (unbindResize) { unbindResize(); unbindResize = null; }
   }
 
   function syncChartLegend(visibleKeys) {
@@ -105,8 +91,8 @@
         const el = document.createElement("span");
         el.className = "legend-item legend-item--benchmark";
         const swatch = document.createElement("span");
-        swatch.className = "legend-swatch legend-swatch--dashed";
-        swatch.style.borderTopColor = item.color;
+        swatch.className = "legend-swatch";
+        swatch.style.backgroundColor = item.color;
         const label = document.createElement("span");
         label.textContent = item.label;
         el.appendChild(swatch);
@@ -199,21 +185,6 @@
 
     if (mode === "twr") {
       syncChartLegend(["twr"]);
-      const twrSeries = chart.addSeries(LightweightCharts.LineSeries, {
-        color: tokens.seriesCeladon,
-        lineWidth: 2,
-        title: I18N.twrLabel,
-        priceFormat: { type: "custom", formatter: PingFinCharts.formatPercentAxis },
-        priceScaleId: "left",
-      });
-      twrSeries.setData(rebased.points);
-      twrSeries.createPriceLine({
-        price: 0,
-        color: tokens.borderStrong,
-        lineWidth: 1,
-        lineStyle: LightweightCharts.LineStyle.Dashed,
-        axisLabelVisible: false,
-      });
       hoverSeries.push({
         label: I18N.portfolioTwrLabel,
         color: tokens.seriesCeladon,
@@ -237,13 +208,14 @@
           const rebasedBench = PingFinCharts.rebaseTwrSeries(filtered, activeRange === "ALL", (pt) => pt.value);
           if (!rebasedBench || rebasedBench.points.length === 0) return;
           const color = benchmarkColor(idx, tokens);
+          const lineColor = PingFinCharts.hexToRgba(color, 0.82);
           const label = entry.label || benchmarkLabels.get(key) || I18N.benchmarkLabel;
           const benchByTime = new Map();
           rebasedBench.points.forEach((pt) => benchByTime.set(pt.time, pt.value));
           const benchSeries = chart.addSeries(LightweightCharts.LineSeries, {
-            color: color,
+            color: lineColor,
             lineWidth: 2,
-            lineStyle: 2,
+            lineStyle: LightweightCharts.LineStyle.Solid,
             title: label,
             priceFormat: { type: "custom", formatter: PingFinCharts.formatPercentAxis },
             priceScaleId: "left",
@@ -260,6 +232,23 @@
           plottedBenchmarks.push({ key, label, color, rebased: rebasedBench, byTime: benchByTime });
         });
       }
+
+      const twrSeries = chart.addSeries(LightweightCharts.LineSeries, {
+        color: tokens.seriesCeladon,
+        lineWidth: 3,
+        lineStyle: LightweightCharts.LineStyle.Solid,
+        title: I18N.twrLabel,
+        priceFormat: { type: "custom", formatter: PingFinCharts.formatPercentAxis },
+        priceScaleId: "left",
+      });
+      twrSeries.setData(rebased.points);
+      twrSeries.createPriceLine({
+        price: 0,
+        color: tokens.borderStrong,
+        lineWidth: 1,
+        lineStyle: LightweightCharts.LineStyle.Dashed,
+        axisLabelVisible: false,
+      });
 
       if (plottedBenchmarks.length === 1) {
         const onlyBench = plottedBenchmarks[0];
@@ -350,14 +339,23 @@
     unbindResize = PingFinCharts.bindResize(() => [{ chart: activeChart, container }]);
   }
 
+  function flashTwrModeButton() {
+    const twrBtn = document.querySelector('[data-chart-mode="twr"]');
+    if (!twrBtn) return;
+    twrBtn.classList.remove("is-mode-flash");
+    void twrBtn.offsetWidth;
+    twrBtn.classList.add("is-mode-flash");
+    if (modeFlashTimer) clearTimeout(modeFlashTimer);
+    modeFlashTimer = setTimeout(function () {
+      twrBtn.classList.remove("is-mode-flash");
+      modeFlashTimer = null;
+    }, 350);
+  }
+
   function syncBenchmarkControls() {
-    const controls = document.getElementById("benchmark-controls");
     const chips = Array.from(document.querySelectorAll(".benchmark-chip"));
     const isTwr = activeMode === "twr";
     const tokens = PingFinCharts.readTokens();
-    if (controls) {
-      controls.hidden = !isTwr;
-    }
     const availableKeys = new Set();
     chips.forEach((chip) => {
       const key = chip.dataset.benchmarkKey || "";
@@ -370,14 +368,11 @@
     chips.forEach((chip) => {
       const key = chip.dataset.benchmarkKey || "";
       const idx = activeBenchmarks.indexOf(key);
-      const isSelected = idx !== -1;
-      chip.disabled = !isTwr;
+      const isSelected = isTwr && idx !== -1;
       chip.classList.toggle("is-active", isSelected);
       chip.setAttribute("aria-pressed", isSelected ? "true" : "false");
       const swatch = chip.querySelector(".benchmark-chip-swatch");
-      if (swatch) {
-        swatch.style.backgroundColor = isSelected ? benchmarkColor(idx, tokens) : "";
-      }
+      if (swatch) swatch.style.backgroundColor = isSelected ? benchmarkColor(idx, tokens) : "";
     });
   }
 
@@ -440,9 +435,7 @@
         activeRange = btn.dataset.range || "ALL";
         const allPoints = cachedPayload && cachedPayload.series ? cachedPayload.series : [];
         activeRange = PingFinCharts.syncRangeButtons(rangeButtons, allPoints, activeRange);
-        if (cachedPayload) {
-          renderChartSeries(container, cachedPayload, activeMode);
-        }
+        if (cachedPayload) renderChartSeries(container, cachedPayload, activeMode);
       };
     });
 
@@ -450,9 +443,7 @@
       btn.onclick = function () {
         activeMode = btn.dataset.chartMode || "value";
         syncModeButtons();
-        if (cachedPayload) {
-          renderChartSeries(container, cachedPayload, activeMode);
-        }
+        if (cachedPayload) renderChartSeries(container, cachedPayload, activeMode);
       };
     });
 
@@ -460,19 +451,19 @@
 
     document.querySelectorAll(".benchmark-chip").forEach((chip) => {
       chip.onclick = function () {
-        if (activeMode !== "twr" || chip.disabled) {
-          syncBenchmarkControls();
-          return;
-        }
         const key = chip.dataset.benchmarkKey || "";
         if (!key) return;
         const idx = activeBenchmarks.indexOf(key);
-        if (idx === -1) {
-          activeBenchmarks.push(key);
+        if (activeMode !== "twr") {
+          activeMode = "twr";
+          if (idx === -1) activeBenchmarks.push(key);
+          flashTwrModeButton();
+          syncModeButtons();
         } else {
-          activeBenchmarks.splice(idx, 1);
+          if (idx === -1) activeBenchmarks.push(key);
+          else activeBenchmarks.splice(idx, 1);
+          syncBenchmarkControls();
         }
-        syncBenchmarkControls();
         loadAndRender(container, seriesUrl, rangeButtons);
       };
     });
@@ -482,18 +473,12 @@
 
   document.addEventListener("DOMContentLoaded", initPerformanceChart);
   document.body.addEventListener("htmx:beforeSwap", function (evt) {
-    if (evt.target && evt.target.id === "investments-workspace") {
-      if (activeFetchController) {
-        activeFetchController.abort();
-        activeFetchController = null;
-      }
-      requestSeq += 1;
-      destroyChart();
-    }
+    if (!evt.target || evt.target.id !== "investments-workspace") return;
+    if (activeFetchController) { activeFetchController.abort(); activeFetchController = null; }
+    requestSeq += 1;
+    destroyChart();
   });
   document.body.addEventListener("htmx:afterSwap", function (evt) {
-    if (evt.target && evt.target.id === "investments-workspace") {
-      initPerformanceChart();
-    }
+    if (evt.target && evt.target.id === "investments-workspace") initPerformanceChart();
   });
 })();

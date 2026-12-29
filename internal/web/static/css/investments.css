@@ -83,6 +83,10 @@
   display: none;
 }
 
+.legend-swatch--primary {
+  height: 3px;
+}
+
 .legend-swatch--dashed {
   background-color: transparent;
   border-top: 2px dashed var(--color-series-slate);
@@ -91,6 +95,25 @@
 
 .legend-swatch--ochre {
   border-top-color: var(--color-series-ochre);
+}
+
+@keyframes mode-switch-flash {
+  0% {
+    box-shadow: 0 0 0 0 rgba(46, 64, 87, 0.45);
+  }
+  100% {
+    box-shadow: 0 0 0 6px rgba(46, 64, 87, 0);
+  }
+}
+
+.chart-mode-btn.is-mode-flash {
+  animation: mode-switch-flash 350ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chart-mode-btn.is-mode-flash {
+    animation: none;
+  }
 }
 
 .chart-benchmark-controls {

@@ -382,3 +382,290 @@ function makeSandbox(fetchImpl) {
 		t.Fatalf("node position-chart range test failed: %v\n%s", err, string(out))
 	}
 }
+
+func TestInvestmentsBenchmarkAutoSwitchAndReadabilityJS(t *testing.T) {
+	if _, err := exec.LookPath("node"); err != nil {
+		t.Skip("node not installed")
+	}
+	script := `
+const assert = require("assert");
+const fs = require("fs");
+const vm = require("vm");
+
+const chartsCode = fs.readFileSync("static/js/charts.js", "utf8");
+const invCode = fs.readFileSync("static/js/investments-chart.js", "utf8");
+
+function makeClassList(initial) {
+  const set = new Set(initial || []);
+  return {
+    add(c) { set.add(c); },
+    remove(c) { set.delete(c); },
+    toggle(c, on) { if (on) set.add(c); else set.delete(c); },
+    contains(c) { return set.has(c); },
+  };
+}
+
+function makeModeBtn(mode) {
+  const attrs = { "aria-pressed": mode === "value" ? "true" : "false" };
+  return {
+    dataset: { chartMode: mode },
+    offsetWidth: 42,
+    onclick: null,
+    classList: makeClassList(mode === "value" ? ["chart-mode-btn", "is-active"] : ["chart-mode-btn"]),
+    setAttribute(k, v) { attrs[k] = String(v); },
+    getAttribute(k) { return Object.prototype.hasOwnProperty.call(attrs, k) ? attrs[k] : null; },
+  };
+}
+
+function makeChip(key, label) {
+  const attrs = { "aria-pressed": "false" };
+  const swatch = { style: { backgroundColor: "" } };
+  return {
+    dataset: { benchmarkKey: key, benchmarkLabel: label },
+    textContent: label,
+    disabled: false,
+    onclick: null,
+    swatch,
+    classList: makeClassList(["benchmark-chip"]),
+    setAttribute(k, v) { attrs[k] = String(v); },
+    getAttribute(k) { return Object.prototype.hasOwnProperty.call(attrs, k) ? attrs[k] : null; },
+    querySelector(sel) { return sel === ".benchmark-chip-swatch" ? swatch : null; },
+  };
+}
+
+function makeRangeBtn(key) {
+  const attrs = { "aria-pressed": key === "ALL" ? "true" : "false" };
+  return {
+    dataset: { range: key },
+    disabled: false,
+    onclick: null,
+    classList: makeClassList(key === "ALL" ? ["chart-mode-btn", "is-active"] : ["chart-mode-btn"]),
+    setAttribute(k, v) { attrs[k] = String(v); },
+    getAttribute(k) { return Object.prototype.hasOwnProperty.call(attrs, k) ? attrs[k] : null; },
+  };
+}
+
+function makeEl(tag) {
+  const el = {
+    tag,
+    className: "",
+    textContent: "",
+    hidden: false,
+    style: {},
+    children: [],
+    setAttribute() {},
+    appendChild(child) { this.children.push(child); },
+  };
+  return el;
+}
+
+const fetchedUrls = [];
+const renders = [];
+const hoverBindings = [];
+const modeBtns = [makeModeBtn("value"), makeModeBtn("twr")];
+const chips = [makeChip("wig20", "WIG20 (Warsaw)"), makeChip("sp500", "S&P 500 (US)")];
+const rangeBtns = ["1M", "ALL"].map(makeRangeBtn);
+const legendItems = ["value", "cost", "twr"].map((k) => ({ dataset: { legendSeries: k }, hidden: k === "twr" }));
+const benchLegend = makeEl("span");
+const benchReadout = makeEl("span");
+const hoverPanel = makeEl("div");
+const container = {
+  id: "investments-performance-chart",
+  dataset: { seriesUrl: "/investments/performance.json?currency=PLN" },
+  clientWidth: 800,
+  clientHeight: 340,
+  isConnected: true,
+  textContent: "",
+  parentElement: { querySelector: () => hoverPanel, appendChild() {} },
+  appendChild() {},
+};
+const i18nEl = {
+  textContent: JSON.stringify({
+    empty: "Empty",
+    error: "Error",
+    valueLabel: "Value (__CCY__)",
+    costLabel: "Cost (__CCY__)",
+    twrLabel: "TWR (%)",
+    valueShort: "Value",
+    costShort: "Cost",
+    plShort: "P&L",
+    portfolioTwrLabel: "Portfolio TWR",
+    spreadShort: "Spread",
+    benchmarkLabel: "Benchmark",
+    rangeAll: "All",
+    twrPill: "__RANGE__ TWR",
+  }),
+};
+
+const samplePayload = {
+  currency: "PLN",
+  series: [
+    { time: "2025-01-02", value: 1000, cost_basis: 1000, twr_pct: 0 },
+    { time: "2025-06-02", value: 1120, cost_basis: 1000, twr_pct: 12 },
+  ],
+  benchmarks: [
+    {
+      key: "wig20",
+      label: "WIG20 (Warsaw)",
+      points: [
+        { time: "2025-01-02", value: 0 },
+        { time: "2025-06-02", value: 8 },
+      ],
+    },
+    {
+      key: "sp500",
+      label: "S&P 500 (US)",
+      points: [
+        { time: "2025-01-02", value: 0 },
+        { time: "2025-06-02", value: 10 },
+      ],
+    },
+  ],
+};
+
+const listeners = {};
+const timers = [];
+const LightweightCharts = {
+  AreaSeries: "AreaSeries",
+  LineSeries: "LineSeries",
+  LineStyle: { Solid: 0, Dashed: 2 },
+  createChart() {
+    const rec = { series: [], priceLines: [] };
+    renders.push(rec);
+    return {
+      addSeries(type, opts) {
+        const entry = { type, opts, data: null };
+        rec.series.push(entry);
+        return {
+          setData(d) { entry.data = d; },
+          createPriceLine(pl) { rec.priceLines.push(pl); },
+        };
+      },
+      subscribeCrosshairMove() {},
+      timeScale() { return { fitContent() {} }; },
+      applyOptions() {},
+      remove() {},
+    };
+  },
+};
+
+const sandbox = {
+  console, Map, Set, Array, Date, Math, Number, Object, String, Boolean, JSON, Promise, Error,
+  encodeURIComponent,
+  parseInt,
+  setTimeout(fn, ms) { timers.push({ fn, ms }); return timers.length; },
+  clearTimeout() {},
+  LightweightCharts,
+  getComputedStyle: () => ({ getPropertyValue: () => "" }),
+  fetch: async (url) => {
+    fetchedUrls.push(url);
+    return { ok: true, json: async () => samplePayload };
+  },
+  document: {
+    documentElement: {},
+    body: { addEventListener() {} },
+    getElementById(id) {
+      if (id === "investments-performance-chart") return container;
+      if (id === "investments-i18n") return i18nEl;
+      if (id === "benchmark-legend-items") return benchLegend;
+      if (id === "benchmark-readout") return benchReadout;
+      return null;
+    },
+    querySelector(sel) {
+      if (sel === '[data-chart-mode="twr"]') return modeBtns[1];
+      return null;
+    },
+    querySelectorAll(sel) {
+      if (sel === "[data-range]") return rangeBtns;
+      if (sel === "[data-chart-mode]") return modeBtns;
+      if (sel === ".benchmark-chip") return chips;
+      if (sel === "[data-legend-series]") return legendItems;
+      return [];
+    },
+    createElement: makeEl,
+    addEventListener(ev, fn) { listeners[ev] = fn; },
+  },
+  window: { addEventListener() {}, removeEventListener() {} },
+};
+sandbox.window.window = sandbox.window;
+vm.createContext(sandbox);
+vm.runInContext(chartsCode, sandbox);
+sandbox.PingFinCharts = sandbox.window.PingFinCharts;
+const origBindHover = sandbox.PingFinCharts.bindHoverOverlay;
+sandbox.PingFinCharts.bindHoverOverlay = function (chart, cont, opts) {
+  hoverBindings.push(opts.series.map((s) => s.label));
+  return origBindHover(chart, cont, opts);
+};
+vm.runInContext(invCode, sandbox);
+
+(async () => {
+  assert.strictEqual(sandbox.PingFinCharts.hexToRgba("#b38846", 0.82), "rgba(179, 136, 70, 0.82)");
+  assert.strictEqual(sandbox.PingFinCharts.hexToRgba("#abc", 0.5), "rgba(170, 187, 204, 0.5)");
+  assert.strictEqual(sandbox.PingFinCharts.hexToRgba("rgb(1, 2, 3)", 0.82), "rgb(1, 2, 3)");
+
+  listeners.DOMContentLoaded();
+  await new Promise((r) => setImmediate(r));
+
+  assert.strictEqual(fetchedUrls[0], "/investments/performance.json?currency=PLN");
+  assert.strictEqual(chips[0].disabled, false);
+  assert.strictEqual(chips[0].classList.contains("is-active"), false);
+  assert.strictEqual(chips[0].getAttribute("aria-pressed"), "false");
+
+  chips[0].onclick();
+  assert.strictEqual(modeBtns[1].classList.contains("is-active"), true);
+  assert.strictEqual(modeBtns[1].getAttribute("aria-pressed"), "true");
+  assert.strictEqual(modeBtns[1].classList.contains("is-mode-flash"), true);
+  assert.strictEqual(timers[timers.length - 1].ms, 350);
+  assert.strictEqual(chips[0].classList.contains("is-active"), true);
+  assert.strictEqual(chips[0].getAttribute("aria-pressed"), "true");
+  await new Promise((r) => setImmediate(r));
+
+  assert.strictEqual(fetchedUrls[fetchedUrls.length - 1], "/investments/performance.json?currency=PLN&benchmark=wig20");
+  const twrRender = renders[renders.length - 1];
+  assert.strictEqual(twrRender.series.length, 2);
+  assert.strictEqual(twrRender.series[0].opts.title, "WIG20 (Warsaw)");
+  assert.strictEqual(twrRender.series[0].opts.lineStyle, 0);
+  assert.strictEqual(twrRender.series[0].opts.lineWidth, 2);
+  assert.strictEqual(twrRender.series[0].opts.color, "rgba(179, 136, 70, 0.82)");
+  assert.strictEqual(twrRender.series[1].opts.title, "TWR (%)");
+  assert.strictEqual(twrRender.series[1].opts.lineStyle, 0);
+  assert.strictEqual(twrRender.series[1].opts.lineWidth, 3);
+  assert.strictEqual(twrRender.priceLines.length, 1);
+  assert.strictEqual(twrRender.priceLines[0].lineStyle, 2);
+  assert.deepStrictEqual(Array.from(hoverBindings[hoverBindings.length - 1]), ["Portfolio TWR", "WIG20 (Warsaw)", "Spread"]);
+  assert.strictEqual(benchLegend.children.length, 1);
+  assert.strictEqual(benchLegend.children[0].children[0].className, "legend-swatch");
+  assert.strictEqual(benchLegend.children[0].children[0].style.backgroundColor, "#b38846");
+
+  modeBtns[0].onclick();
+  assert.strictEqual(modeBtns[0].classList.contains("is-active"), true);
+  assert.strictEqual(chips[0].classList.contains("is-active"), false);
+  assert.strictEqual(chips[0].getAttribute("aria-pressed"), "false");
+  assert.strictEqual(chips[0].swatch.style.backgroundColor, "");
+
+  chips[0].onclick();
+  assert.strictEqual(modeBtns[1].classList.contains("is-active"), true);
+  assert.strictEqual(chips[0].classList.contains("is-active"), true);
+  assert.strictEqual(chips[0].getAttribute("aria-pressed"), "true");
+  await new Promise((r) => setImmediate(r));
+  assert.strictEqual(fetchedUrls[fetchedUrls.length - 1], "/investments/performance.json?currency=PLN&benchmark=wig20");
+
+  modeBtns[0].onclick();
+  modeBtns[1].onclick();
+  assert.strictEqual(chips[0].classList.contains("is-active"), true);
+
+  chips[0].onclick();
+  assert.strictEqual(chips[0].classList.contains("is-active"), false);
+  await new Promise((r) => setImmediate(r));
+  assert.strictEqual(fetchedUrls[fetchedUrls.length - 1], "/investments/performance.json?currency=PLN");
+})().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});
+`
+	cmd := exec.Command("node", "-e", script)
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("node investments benchmark test failed: %v\n%s", err, string(out))
+	}
+}

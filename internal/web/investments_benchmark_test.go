@@ -190,6 +190,8 @@ func TestInvestmentsPageRendersBenchmarkSelector(t *testing.T) {
 		`id="benchmark-controls"`,
 		`class="chart-benchmark-controls"`,
 		`data-benchmarks-url="/investments/benchmarks.json"`,
+		`aria-label="Compare against benchmarks (switches to TWR)"`,
+		`Compare (TWR)`,
 		`id="investments-benchmark-chips"`,
 		`data-benchmark-key="wig20"`,
 		`WIG20 (Warsaw)`,
@@ -198,6 +200,7 @@ func TestInvestmentsPageRendersBenchmarkSelector(t *testing.T) {
 		`DAX (Germany)`,
 		`data-benchmark-key="cpi"`,
 		`Polish CPI`,
+		`legend-swatch--primary`,
 		"/static/js/investments-chart.js",
 	} {
 		if !strings.Contains(body, want) {
@@ -207,21 +210,39 @@ func TestInvestmentsPageRendersBenchmarkSelector(t *testing.T) {
 	if strings.Contains(body, `data-benchmark-key="nikkei225"`) {
 		t.Errorf("default investments page should not render non-default nikkei225 chip")
 	}
+	controlsStart := strings.Index(body, `id="benchmark-controls"`)
+	if controlsStart < 0 {
+		t.Fatalf("missing benchmark controls container")
+	}
+	controlsTagEnd := strings.Index(body[controlsStart:], ">")
+	if controlsTagEnd < 0 {
+		t.Fatalf("unterminated benchmark controls tag")
+	}
+	controlsOpenTag := body[controlsStart : controlsStart+controlsTagEnd+1]
+	if strings.Contains(controlsOpenTag, "hidden") {
+		t.Errorf("benchmark-controls must not be hidden by default: %s", controlsOpenTag)
+	}
 	chartJS, err := os.ReadFile(filepath.Join("static", "js", "investments-chart.js"))
 	if err != nil {
 		t.Fatalf("read investments-chart.js: %v", err)
 	}
 	for _, want := range []string{
-		`controls.hidden = !isTwr`,
-		`chip.disabled = !isTwr`,
 		`if (activeBenchmarks.length > 0)`,
+		`activeMode = "twr"`,
+		`is-mode-flash`,
+		`hexToRgba`,
 	} {
 		if !strings.Contains(string(chartJS), want) {
 			t.Errorf("investments-chart.js missing %q", want)
 		}
 	}
-	if strings.Contains(string(chartJS), `activeMode = "twr"`) {
-		t.Errorf("benchmark selection must not auto-switch chart mode to TWR")
+	for _, forbidden := range []string{
+		`controls.hidden = !isTwr`,
+		`chip.disabled = !isTwr`,
+	} {
+		if strings.Contains(string(chartJS), forbidden) {
+			t.Errorf("investments-chart.js must not contain %q", forbidden)
+		}
 	}
 	chipsStart := strings.Index(body, `id="investments-benchmark-chips"`)
 	if chipsStart < 0 {
@@ -230,8 +251,8 @@ func TestInvestmentsPageRendersBenchmarkSelector(t *testing.T) {
 	chipsBody := body[chipsStart:]
 	if closeIdx := strings.Index(chipsBody, "</div>"); closeIdx >= 0 {
 		chipsBody = chipsBody[:closeIdx]
-		if !strings.Contains(chipsBody, "disabled") {
-			t.Errorf("benchmark chips must be disabled by default: %s", chipsBody)
+		if strings.Contains(chipsBody, "disabled") {
+			t.Errorf("benchmark chips must not be disabled by default: %s", chipsBody)
 		}
 		if strings.Contains(chipsBody, `data-benchmark-key="instrument:`) || strings.Contains(chipsBody, `data-benchmark-key="vwce"`) {
 			t.Errorf("benchmark chips must not offer held instruments: %s", chipsBody)
@@ -308,7 +329,14 @@ func TestInvestmentsPageRendersBenchmarkSelector(t *testing.T) {
 	if codePL != http.StatusOK {
 		t.Fatalf("investments PL status=%d", codePL)
 	}
-	for _, want := range []string{`data-benchmark-key="wig20"`, `WIG20 (Warszawa)`, `Nikkei 225 (Japonia)`, `Polskie CPI`} {
+	for _, want := range []string{
+		`Porównaj (TWR)`,
+		`aria-label="Porównaj z benchmarkami (przełącza na TWR)"`,
+		`data-benchmark-key="wig20"`,
+		`WIG20 (Warszawa)`,
+		`Nikkei 225 (Japonia)`,
+		`Polskie CPI`,
+	} {
 		if !strings.Contains(bodyPL, want) {
 			t.Errorf("PL investments body missing %q", want)
 		}
