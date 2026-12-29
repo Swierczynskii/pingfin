@@ -59,6 +59,7 @@ const (
 	KeyLiveQuotesIntervalMinutes = "live_quotes_interval_minutes"
 	KeyMarketHoursOnly           = "market_hours_only"
 	KeyCustomImportProfiles      = "custom_import_profiles"
+	KeyEnabledBenchmarks         = "enabled_benchmarks"
 )
 
 var (

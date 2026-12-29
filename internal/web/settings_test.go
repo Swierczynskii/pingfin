@@ -333,3 +333,102 @@ func TestSettingsValidationErrors422(t *testing.T) {
 		t.Fatalf("non-HTMX invalid status = %d", status)
 	}
 }
+
+func TestSettingsBenchmarksPersistenceAndValidation(t *testing.T) {
+	t.Parallel()
+	mgr := soOpenInitialized(t, soTempDB(t))
+	srv := soNewServerWithYFinance(t, mgr, true)
+	handler := srv.Handler()
+
+	rec := doRequest(handler, http.MethodGet, "/settings", nil, nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /settings = %d body %q", rec.Code, rec.Body.String())
+	}
+	body := rec.Body.String()
+	for _, want := range []string{
+		"Comparison Benchmarks",
+		`name="enabled_benchmarks_present"`,
+		`id="benchmark_wig20" name="enabled_benchmarks" type="checkbox" value="wig20" checked`,
+		`id="benchmark_sp500" name="enabled_benchmarks" type="checkbox" value="sp500" checked`,
+		`id="benchmark_nasdaq100" name="enabled_benchmarks" type="checkbox" value="nasdaq100" checked`,
+		`id="benchmark_dax" name="enabled_benchmarks" type="checkbox" value="dax" checked`,
+		`id="benchmark_nikkei225" name="enabled_benchmarks" type="checkbox" value="nikkei225">`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("GET /settings missing %q", want)
+		}
+	}
+
+	form := url.Values{
+		"ui_language":                {"en"},
+		"reporting_currency":         {"PLN"},
+		"enabled_benchmarks_present": {"1"},
+		"enabled_benchmarks":         {"nikkei225", "wig20"},
+	}
+	status, _, respBody := soPostForm(handler, "/settings/market-data", form, true)
+	if status != http.StatusOK {
+		t.Fatalf("POST benchmarks = %d body %q", status, respBody)
+	}
+	loaded := soLoadSettings(t, mgr)
+	if strings.Join(loaded.EnabledBenchmarks, ",") != "wig20,nikkei225" {
+		t.Fatalf("loaded benchmarks = %v want [wig20 nikkei225]", loaded.EnabledBenchmarks)
+	}
+	if !strings.Contains(respBody, `id="benchmark_nikkei225" name="enabled_benchmarks" type="checkbox" value="nikkei225" checked`) {
+		t.Errorf("POST response missing checked nikkei225")
+	}
+
+	clearForm := url.Values{
+		"ui_language":                {"en"},
+		"reporting_currency":         {"PLN"},
+		"enabled_benchmarks_present": {"1"},
+	}
+	status, _, respBody = soPostForm(handler, "/settings/market-data", clearForm, true)
+	if status != http.StatusOK {
+		t.Fatalf("POST clear benchmarks = %d body %q", status, respBody)
+	}
+	if got := soLoadSettings(t, mgr).EnabledBenchmarks; len(got) != 0 {
+		t.Fatalf("cleared benchmarks = %v want empty", got)
+	}
+
+	invalidBenchForm := url.Values{
+		"ui_language":                {"en"},
+		"reporting_currency":         {"PLN"},
+		"enabled_benchmarks_present": {"1"},
+		"enabled_benchmarks":         {"dax", "unknown_idx"},
+	}
+	status, _, respBody = soPostForm(handler, "/settings/market-data", invalidBenchForm, true)
+	if status != http.StatusUnprocessableEntity || !strings.Contains(respBody, "unknown_idx") {
+		t.Fatalf("invalid benchmark status=%d body=%q", status, respBody)
+	}
+	if !strings.Contains(respBody, `id="benchmark_dax" name="enabled_benchmarks" type="checkbox" value="dax" checked`) {
+		t.Errorf("422 re-render did not preserve valid benchmark selection")
+	}
+	if got := soLoadSettings(t, mgr).EnabledBenchmarks; len(got) != 0 {
+		t.Fatalf("benchmarks mutated on 422: %v", got)
+	}
+
+	invalidOtherForm := url.Values{
+		"ui_language":                {"en"},
+		"reporting_currency":         {"XXX"},
+		"enabled_benchmarks_present": {"1"},
+		"enabled_benchmarks":         {"ftse100"},
+	}
+	status, _, respBody = soPostForm(handler, "/settings/market-data", invalidOtherForm, true)
+	if status != http.StatusUnprocessableEntity {
+		t.Fatalf("invalid currency status=%d", status)
+	}
+	if !strings.Contains(respBody, `id="benchmark_ftse100" name="enabled_benchmarks" type="checkbox" value="ftse100" checked`) {
+		t.Errorf("422 on other field did not preserve benchmark selection")
+	}
+
+	plForm := url.Values{
+		"ui_language":                {"pl"},
+		"reporting_currency":         {"PLN"},
+		"enabled_benchmarks_present": {"1"},
+		"enabled_benchmarks":         {"wig20"},
+	}
+	status, _, respBody = soPostForm(handler, "/settings/market-data", plForm, true)
+	if status != http.StatusOK || !strings.Contains(respBody, "Benchmarki porównawcze") {
+		t.Fatalf("PL save status=%d missing Polish benchmarks heading", status)
+	}
+}

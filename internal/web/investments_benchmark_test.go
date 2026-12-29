@@ -28,6 +28,15 @@ type invPerfBenchmarkPayload struct {
 		Time  string  `json:"time"`
 		Value float64 `json:"value"`
 	} `json:"benchmark_series"`
+	Benchmarks []struct {
+		Key    string `json:"key"`
+		Label  string `json:"label"`
+		Ticker string `json:"ticker"`
+		Points []struct {
+			Time  string  `json:"time"`
+			Value float64 `json:"value"`
+		} `json:"points"`
+	} `json:"benchmarks"`
 }
 
 func decodeBenchmarksPayload(t *testing.T, body []byte) []invBenchmarkOptionJSON {
@@ -135,6 +144,39 @@ func TestInvestmentsPerformanceBenchmarkJSON(t *testing.T) {
 	if unknownPayload.Benchmark != "" || len(unknownPayload.BenchmarkSeries) != 0 {
 		t.Fatalf("unknown payload benchmark=%q len=%d want empty", unknownPayload.Benchmark, len(unknownPayload.BenchmarkSeries))
 	}
+
+	rec = doRequest(ids.handler, http.MethodGet, "/investments/performance.json?currency=PLN&as_of=2025-12-31&benchmark=wig20&benchmark=sp500&benchmark=cpi&benchmark=wig20", nil, nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("multi status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	var multiPayload invPerfBenchmarkPayload
+	if err := json.Unmarshal(rec.Body.Bytes(), &multiPayload); err != nil {
+		t.Fatalf("decode multi: %v", err)
+	}
+	if multiPayload.Benchmark != "wig20" || len(multiPayload.Benchmarks) != 3 {
+		t.Fatalf("multi payload benchmark=%q count=%d: %+v", multiPayload.Benchmark, len(multiPayload.Benchmarks), multiPayload.Benchmarks)
+	}
+	if multiPayload.Benchmarks[0].Key != "wig20" || len(multiPayload.Benchmarks[0].Points) != len(multiPayload.Series) {
+		t.Fatalf("multi[0]=%+v", multiPayload.Benchmarks[0])
+	}
+	if multiPayload.Benchmarks[1].Key != "sp500" || len(multiPayload.Benchmarks[1].Points) != 0 {
+		t.Fatalf("multi[1] missing-data benchmark=%+v want key sp500 empty points", multiPayload.Benchmarks[1])
+	}
+	if multiPayload.Benchmarks[2].Key != "cpi" || len(multiPayload.Benchmarks[2].Points) != len(multiPayload.Series) {
+		t.Fatalf("multi[2]=%+v", multiPayload.Benchmarks[2])
+	}
+
+	rec = doRequest(ids.handler, http.MethodGet, "/investments/performance.json?currency=PLN&as_of=2025-12-31&benchmark=wig20,cpi", nil, nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("csv multi status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	var csvMulti invPerfBenchmarkPayload
+	if err := json.Unmarshal(rec.Body.Bytes(), &csvMulti); err != nil {
+		t.Fatalf("decode csv multi: %v", err)
+	}
+	if len(csvMulti.Benchmarks) != 2 || csvMulti.Benchmarks[0].Key != "wig20" || csvMulti.Benchmarks[1].Key != "cpi" {
+		t.Fatalf("csv multi benchmarks=%+v", csvMulti.Benchmarks)
+	}
 }
 
 func TestInvestmentsPageRendersBenchmarkSelector(t *testing.T) {
@@ -145,13 +187,16 @@ func TestInvestmentsPageRendersBenchmarkSelector(t *testing.T) {
 		t.Fatalf("investments status=%d", code)
 	}
 	for _, want := range []string{
-		`id="benchmark-controls" class="chart-benchmark-controls" hidden`,
-		`id="investments-benchmark-select"`,
+		`id="benchmark-controls"`,
+		`class="chart-benchmark-controls"`,
 		`data-benchmarks-url="/investments/benchmarks.json"`,
-		`value="wig20"`,
+		`id="investments-benchmark-chips"`,
+		`data-benchmark-key="wig20"`,
 		`WIG20 (Warsaw)`,
 		`S&amp;P 500 (US)`,
-		`value="cpi"`,
+		`NASDAQ-100 (US)`,
+		`DAX (Germany)`,
+		`data-benchmark-key="cpi"`,
 		`Polish CPI`,
 		"/static/js/investments-chart.js",
 	} {
@@ -159,14 +204,17 @@ func TestInvestmentsPageRendersBenchmarkSelector(t *testing.T) {
 			t.Errorf("investments body missing %q", want)
 		}
 	}
+	if strings.Contains(body, `data-benchmark-key="nikkei225"`) {
+		t.Errorf("default investments page should not render non-default nikkei225 chip")
+	}
 	chartJS, err := os.ReadFile(filepath.Join("static", "js", "investments-chart.js"))
 	if err != nil {
 		t.Fatalf("read investments-chart.js: %v", err)
 	}
 	for _, want := range []string{
 		`controls.hidden = !isTwr`,
-		`selectEl.disabled = !isTwr`,
-		`if (mode === "twr" && activeBenchmark`,
+		`chip.disabled = !isTwr`,
+		`if (activeBenchmarks.length > 0)`,
 	} {
 		if !strings.Contains(string(chartJS), want) {
 			t.Errorf("investments-chart.js missing %q", want)
@@ -175,25 +223,18 @@ func TestInvestmentsPageRendersBenchmarkSelector(t *testing.T) {
 	if strings.Contains(string(chartJS), `activeMode = "twr"`) {
 		t.Errorf("benchmark selection must not auto-switch chart mode to TWR")
 	}
-	selectStart := strings.Index(body, `id="investments-benchmark-select"`)
-	if selectStart < 0 {
-		t.Fatalf("missing benchmark select")
+	chipsStart := strings.Index(body, `id="investments-benchmark-chips"`)
+	if chipsStart < 0 {
+		t.Fatalf("missing benchmark chips container")
 	}
-	selectEnd := strings.Index(body[selectStart:], ">")
-	selectTag := body[selectStart:]
-	if selectEnd >= 0 {
-		selectTag = body[selectStart : selectStart+selectEnd+1]
-	}
-	if !strings.Contains(selectTag, "disabled") {
-		t.Errorf("benchmark select must be disabled by default: %s", selectTag)
-	}
-	if selectEnd >= 0 {
-		selectBody := body[selectStart:]
-		if closeIdx := strings.Index(selectBody, "</select>"); closeIdx >= 0 {
-			selectBody = selectBody[:closeIdx]
-			if strings.Contains(selectBody, `value="instrument:`) || strings.Contains(selectBody, `value="vwce"`) {
-				t.Errorf("benchmark select must not offer held instruments: %s", selectBody)
-			}
+	chipsBody := body[chipsStart:]
+	if closeIdx := strings.Index(chipsBody, "</div>"); closeIdx >= 0 {
+		chipsBody = chipsBody[:closeIdx]
+		if !strings.Contains(chipsBody, "disabled") {
+			t.Errorf("benchmark chips must be disabled by default: %s", chipsBody)
+		}
+		if strings.Contains(chipsBody, `data-benchmark-key="instrument:`) || strings.Contains(chipsBody, `data-benchmark-key="vwce"`) {
+			t.Errorf("benchmark chips must not offer held instruments: %s", chipsBody)
 		}
 	}
 
@@ -202,8 +243,8 @@ func TestInvestmentsPageRendersBenchmarkSelector(t *testing.T) {
 		t.Fatalf("benchmarks.json status=%d body=%s", rec.Code, rec.Body.String())
 	}
 	benchmarks := decodeBenchmarksPayload(t, rec.Body.Bytes())
-	if len(benchmarks) != 12 {
-		t.Fatalf("benchmarks.json len=%d want 12: %+v", len(benchmarks), benchmarks)
+	if len(benchmarks) != 5 {
+		t.Fatalf("default benchmarks.json len=%d want 5: %+v", len(benchmarks), benchmarks)
 	}
 	byKey := map[string]invBenchmarkOptionJSON{}
 	sp500Found := false
@@ -226,6 +267,22 @@ func TestInvestmentsPageRendersBenchmarkSelector(t *testing.T) {
 		t.Errorf("benchmarks.json missing sp500 label/ticker: %+v", byKey["sp500"])
 	}
 
+	if _, err := db.SaveMarketDataSettings(context.Background(), mgr.Queries(), db.MarketDataSettingsUpdate{
+		MarketDataProvider: db.ProviderYfinance,
+		ReportingCurrency:  db.CurrencyPLN,
+		EnabledBenchmarks:  []string{"wig20", "nikkei225"},
+	}); err != nil {
+		t.Fatalf("SaveMarketDataSettings custom benchmarks: %v", err)
+	}
+	recCustom := doRequest(ids.handler, http.MethodGet, "/investments/benchmarks.json", nil, nil)
+	if recCustom.Code != http.StatusOK {
+		t.Fatalf("custom benchmarks.json status=%d", recCustom.Code)
+	}
+	customBenchmarks := decodeBenchmarksPayload(t, recCustom.Body.Bytes())
+	if len(customBenchmarks) != 3 || customBenchmarks[0].Key != "wig20" || customBenchmarks[1].Key != "nikkei225" || customBenchmarks[2].Key != "cpi" {
+		t.Fatalf("custom benchmarks.json = %+v want [wig20 nikkei225 cpi]", customBenchmarks)
+	}
+
 	if _, err := db.SaveUILanguage(context.Background(), mgr, db.UILanguagePL); err != nil {
 		t.Fatalf("SaveUILanguage PL: %v", err)
 	}
@@ -241,8 +298,8 @@ func TestInvestmentsPageRendersBenchmarkSelector(t *testing.T) {
 	if got := plByKey["wig20"].Label; got != "WIG20 (Warszawa)" {
 		t.Errorf("PL wig20 label=%q want WIG20 (Warszawa)", got)
 	}
-	if got := plByKey["sp500"].Label; got != "S&P 500 (USA)" {
-		t.Errorf("PL sp500 label=%q want S&P 500 (USA)", got)
+	if got := plByKey["nikkei225"].Label; got != "Nikkei 225 (Japonia)" {
+		t.Errorf("PL nikkei225 label=%q want Nikkei 225 (Japonia)", got)
 	}
 	if got := plByKey["cpi"].Label; got != "Polskie CPI" {
 		t.Errorf("PL cpi label=%q want Polskie CPI", got)
@@ -251,7 +308,7 @@ func TestInvestmentsPageRendersBenchmarkSelector(t *testing.T) {
 	if codePL != http.StatusOK {
 		t.Fatalf("investments PL status=%d", codePL)
 	}
-	for _, want := range []string{`value="wig20"`, `WIG20 (Warszawa)`, `S&amp;P 500 (USA)`, `Polskie CPI`} {
+	for _, want := range []string{`data-benchmark-key="wig20"`, `WIG20 (Warszawa)`, `Nikkei 225 (Japonia)`, `Polskie CPI`} {
 		if !strings.Contains(bodyPL, want) {
 			t.Errorf("PL investments body missing %q", want)
 		}

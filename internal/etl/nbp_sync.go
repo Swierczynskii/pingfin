@@ -9,6 +9,8 @@ import (
 	"strings"
 	"time"
 
+	"pingfin/internal/benchmarks"
+	pdb "pingfin/internal/db"
 	"pingfin/internal/db/sqlcdb"
 	"pingfin/internal/sqlutil"
 	"pingfin/internal/timeutil"
@@ -108,6 +110,17 @@ func DiscoverNBPCurrenciesWithDefaults(ctx context.Context, q *sqlcdb.Queries, d
 		if err := collect(codes); err != nil {
 			return nil, err
 		}
+	}
+	enabledKeys, err := pdb.LoadEnabledBenchmarks(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	benchmarkCurrencies := make([]string, 0, len(enabledKeys))
+	for _, def := range benchmarks.FilterByKeys(enabledKeys) {
+		benchmarkCurrencies = append(benchmarkCurrencies, def.Currency)
+	}
+	if err := collect(benchmarkCurrencies); err != nil {
+		return nil, err
 	}
 	discovered := make([]string, 0, len(discoveredSet))
 	for c := range discoveredSet {

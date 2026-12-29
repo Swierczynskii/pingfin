@@ -2,9 +2,12 @@ package web
 
 import (
 	"net/http"
+	"strings"
 	"time"
 
+	"pingfin/internal/benchmarks"
 	"pingfin/internal/db"
+	"pingfin/internal/db/sqlcdb"
 	"pingfin/internal/portfolio"
 	"pingfin/internal/timeutil"
 )
@@ -19,8 +22,24 @@ type invBenchmarksPayload struct {
 	Benchmarks []invBenchmarkOptionJSON `json:"benchmarks"`
 }
 
-func invLocalizedBenchmarkOptions(s *Server, r *http.Request) []invBenchmarkOptionJSON {
-	options := portfolio.ListBenchmarkOptions()
+func invLoadEnabledBenchmarks(r *http.Request, mgr *db.DBManager) []string {
+	if mgr == nil {
+		return nil
+	}
+	var keys []string
+	err := mgr.WithReadQueries(func(q *sqlcdb.Queries) error {
+		var err error
+		keys, err = db.LoadEnabledBenchmarks(r.Context(), q)
+		return err
+	})
+	if err != nil {
+		return nil
+	}
+	return keys
+}
+
+func invLocalizedBenchmarkOptions(s *Server, mgr *db.DBManager, r *http.Request) []invBenchmarkOptionJSON {
+	options := portfolio.ListBenchmarkOptions(invLoadEnabledBenchmarks(r, mgr))
 	lang := LangFromContext(r.Context())
 	var tr *Translator
 	if s != nil {
@@ -43,11 +62,47 @@ func invLocalizedBenchmarkOptions(s *Server, r *http.Request) []invBenchmarkOpti
 	return items
 }
 
-func invHandleBenchmarksJSON(s *Server, w http.ResponseWriter, r *http.Request) {
-	items := invLocalizedBenchmarkOptions(s, r)
+func invHandleBenchmarksJSON(s *Server, mgr *db.DBManager, w http.ResponseWriter, r *http.Request) {
+	items := invLocalizedBenchmarkOptions(s, mgr, r)
 	writeJSON(w, http.StatusOK, invBenchmarksPayload{
 		Benchmarks: items,
 	})
+}
+
+func invParseBenchmarkParams(r *http.Request) []string {
+	rawVals := r.URL.Query()["benchmark"]
+	out := make([]string, 0, len(rawVals))
+	for _, raw := range rawVals {
+		for _, part := range strings.Split(raw, ",") {
+			if trimmed := strings.TrimSpace(part); trimmed != "" {
+				out = append(out, trimmed)
+			}
+		}
+	}
+	return out
+}
+
+func invBenchmarkMeta(key string, tr *Translator, lang string) (string, string) {
+	if key == portfolio.BenchmarkKeyCPI {
+		label := "Polish CPI"
+		if tr != nil {
+			if translated := tr.Translate(lang, "investments.benchmark_cpi"); translated != "" && translated != "investments.benchmark_cpi" {
+				label = translated
+			}
+		}
+		return label, "CPI"
+	}
+	def, ok := benchmarks.Lookup(key)
+	if !ok {
+		return key, strings.ToUpper(key)
+	}
+	label := def.FallbackEN
+	if def.LabelKey != "" && tr != nil {
+		if translated := tr.Translate(lang, def.LabelKey); translated != "" && translated != def.LabelKey {
+			label = translated
+		}
+	}
+	return label, def.Ticker
 }
 
 type invPerformancePointJSON struct {
@@ -62,12 +117,20 @@ type invBenchmarkPointJSON struct {
 	Value float64 `json:"value"`
 }
 
+type invBenchmarkSeriesJSON struct {
+	Key    string                  `json:"key"`
+	Label  string                  `json:"label"`
+	Ticker string                  `json:"ticker"`
+	Points []invBenchmarkPointJSON `json:"points"`
+}
+
 type invPerformancePayload struct {
 	Currency        string                    `json:"currency"`
 	AsOf            string                    `json:"as_of"`
 	Benchmark       string                    `json:"benchmark,omitempty"`
 	Series          []invPerformancePointJSON `json:"series"`
 	BenchmarkSeries []invBenchmarkPointJSON   `json:"benchmark_series"`
+	Benchmarks      []invBenchmarkSeriesJSON  `json:"benchmarks,omitempty"`
 }
 
 func invHandlePerformanceJSON(s *Server, mgr *db.DBManager, w http.ResponseWriter, r *http.Request) {
@@ -104,26 +167,53 @@ func invHandlePerformanceJSON(s *Server, mgr *db.DBManager, w http.ResponseWrite
 			TwrPct:    twr,
 		})
 	}
-	benchmarkRaw := r.URL.Query().Get("benchmark")
-	benchPoints, resolvedBenchmark, err := portfolio.ComputeBenchmarkSeries(r.Context(), mgr.ReadQueries(), dates, benchmarkRaw, f.currency)
-	if err != nil {
-		writeJSONDetail(w, http.StatusInternalServerError, err.Error())
-		return
+	lang := LangFromContext(r.Context())
+	var tr *Translator
+	if s != nil {
+		tr = s.Translator()
 	}
-	benchmarkSeries := make([]invBenchmarkPointJSON, 0, len(benchPoints))
-	for _, bp := range benchPoints {
-		val, _ := bp.Value.Float64()
-		benchmarkSeries = append(benchmarkSeries, invBenchmarkPointJSON{
-			Time:  bp.Date.Format(timeutil.DateLayout),
-			Value: val,
+	rawBenchmarks := invParseBenchmarkParams(r)
+	benchSeries := make([]invBenchmarkSeriesJSON, 0, len(rawBenchmarks))
+	seenBenchmarks := make(map[string]bool, len(rawBenchmarks))
+	for _, raw := range rawBenchmarks {
+		benchPoints, resolvedKey, err := portfolio.ComputeBenchmarkSeries(r.Context(), mgr.ReadQueries(), dates, raw, f.currency)
+		if err != nil {
+			writeJSONDetail(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+		if resolvedKey == "" || seenBenchmarks[resolvedKey] {
+			continue
+		}
+		seenBenchmarks[resolvedKey] = true
+		pts := make([]invBenchmarkPointJSON, 0, len(benchPoints))
+		for _, bp := range benchPoints {
+			val, _ := bp.Value.Float64()
+			pts = append(pts, invBenchmarkPointJSON{
+				Time:  bp.Date.Format(timeutil.DateLayout),
+				Value: val,
+			})
+		}
+		label, ticker := invBenchmarkMeta(resolvedKey, tr, lang)
+		benchSeries = append(benchSeries, invBenchmarkSeriesJSON{
+			Key:    resolvedKey,
+			Label:  label,
+			Ticker: ticker,
+			Points: pts,
 		})
+	}
+	firstKey := ""
+	firstSeries := []invBenchmarkPointJSON{}
+	if len(benchSeries) > 0 {
+		firstKey = benchSeries[0].Key
+		firstSeries = benchSeries[0].Points
 	}
 	writeJSON(w, http.StatusOK, invPerformancePayload{
 		Currency:        f.currency,
 		AsOf:            f.asOf.Format(timeutil.DateLayout),
-		Benchmark:       resolvedBenchmark,
+		Benchmark:       firstKey,
 		Series:          series,
-		BenchmarkSeries: benchmarkSeries,
+		BenchmarkSeries: firstSeries,
+		Benchmarks:      benchSeries,
 	})
 }
 

@@ -352,25 +352,32 @@
         <span class="legend-swatch" style="background-color: var(--color-series-celadon);"></span>
         {{ t "investments.legend_twr" }}
       </span>
-      <span class="legend-item legend-item--benchmark" id="benchmark-legend-item" hidden>
-        <span class="legend-swatch legend-swatch--dashed legend-swatch--ochre"></span>
-        <span id="benchmark-legend-label">{{ t "investments.legend_benchmark" }}</span>
-      </span>
+      <span id="benchmark-legend-items" class="chart-legend-benchmarks"></span>
     </div>
-    <div id="benchmark-controls" class="chart-benchmark-controls" hidden>
-      <label class="benchmark-label" for="investments-benchmark-select">{{ t "investments.benchmark_label" }}</label>
-      <select
-        id="investments-benchmark-select"
-        class="form-select form-select--compact"
-        data-benchmarks-url="/investments/benchmarks.json"
-        aria-label="{{ t "investments.benchmark_select_aria" }}"
-        disabled
-      >
-        <option value="">{{ t "investments.benchmark_none" }}</option>
+    <div
+      id="benchmark-controls"
+      class="chart-benchmark-controls"
+      data-benchmarks-url="/investments/benchmarks.json"
+      role="group"
+      aria-label="{{ t "investments.benchmark_select_aria" }}"
+      hidden
+    >
+      <span class="benchmark-label">{{ t "investments.benchmark_label" }}</span>
+      <div id="investments-benchmark-chips" class="benchmark-chip-list">
         {{- range .BenchmarkOptions }}
-        <option value="{{ .Key }}">{{ .Label }}</option>
+        <button
+          type="button"
+          class="benchmark-chip"
+          data-benchmark-key="{{ .Key }}"
+          data-benchmark-label="{{ .Label }}"
+          aria-pressed="false"
+          disabled
+        >
+          <span class="benchmark-chip-swatch" aria-hidden="true"></span>
+          <span>{{ .Label }}</span>
+        </button>
         {{- end }}
-      </select>
+      </div>
     </div>
   </div>
 </section>

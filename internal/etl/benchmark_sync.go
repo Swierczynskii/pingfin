@@ -108,7 +108,7 @@ func syncSingleBenchmark(ctx context.Context, db *sql.DB, def benchmarks.Definit
 }
 
 func syncBenchmarkIndices(ctx context.Context, db *sql.DB, settings pdb.MarketDataSettings, providers map[MarketDataSource]MarketProvider, endDate string, yfinanceAvailable bool, opts MarketSyncOptions, throttle *requestThrottle, existingRows int64) (benchmarkSyncSummary, error) {
-	defs := benchmarks.All()
+	defs := benchmarks.FilterByKeys(settings.EnabledBenchmarks)
 	if throttle == nil {
 		throttle = newRequestThrottle(opts)
 	}

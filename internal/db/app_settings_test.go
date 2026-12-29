@@ -3,10 +3,13 @@ package db
 import (
 	"context"
 	"path/filepath"
+	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/shopspring/decimal"
 
+	"pingfin/internal/benchmarks"
 	"pingfin/internal/db/sqlcdb"
 )
 
@@ -16,7 +19,7 @@ func TestLoadDefaultsOnEmpty(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if s != DefaultMarketDataSettings() {
+	if !reflect.DeepEqual(s, DefaultMarketDataSettings()) {
 		t.Fatalf("got %+v want defaults %+v", s, DefaultMarketDataSettings())
 	}
 	if s.MarketDataProvider != ProviderYfinance {
@@ -128,7 +131,7 @@ func TestLiveQuotesSettingsDefaultsSaveLoadAndValidation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if loaded != saved {
+	if !reflect.DeepEqual(loaded, saved) {
 		t.Fatalf("loaded = %+v, saved = %+v", loaded, saved)
 	}
 	for _, interval := range []int{-1, 2000} {
@@ -294,5 +297,82 @@ func TestTargetAllocationSettingsPersistence(t *testing.T) {
 	}
 	if corrupt.Configured {
 		t.Fatalf("invalid stored sum should load as unconfigured: %+v", corrupt)
+	}
+}
+
+func TestEnabledBenchmarksSettingsDefaultsSaveLoadAndValidation(t *testing.T) {
+	mgr, _ := newTestManager(t)
+	ctx := context.Background()
+
+	keys, err := LoadEnabledBenchmarks(ctx, mgr.Queries())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(keys, benchmarks.DefaultKeys()) {
+		t.Fatalf("default keys = %v want %v", keys, benchmarks.DefaultKeys())
+	}
+
+	saved, err := SaveMarketDataSettings(ctx, mgr.Queries(), MarketDataSettingsUpdate{
+		MarketDataProvider: ProviderYfinance,
+		ReportingCurrency:  CurrencyPLN,
+		EnabledBenchmarks:  []string{"nikkei225", "wig20", "nikkei225"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantCustom := []string{"wig20", "nikkei225"}
+	if !reflect.DeepEqual(saved.EnabledBenchmarks, wantCustom) {
+		t.Fatalf("saved benchmarks = %v want %v", saved.EnabledBenchmarks, wantCustom)
+	}
+
+	preserved, err := SaveMarketDataSettings(ctx, mgr.Queries(), MarketDataSettingsUpdate{
+		MarketDataProvider: ProviderYfinance,
+		ReportingCurrency:  CurrencyEUR,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(preserved.EnabledBenchmarks, wantCustom) {
+		t.Fatalf("nil update did not preserve benchmarks: %v want %v", preserved.EnabledBenchmarks, wantCustom)
+	}
+
+	cleared, err := SaveMarketDataSettings(ctx, mgr.Queries(), MarketDataSettingsUpdate{
+		MarketDataProvider: ProviderYfinance,
+		ReportingCurrency:  CurrencyPLN,
+		EnabledBenchmarks:  []string{},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cleared.EnabledBenchmarks) != 0 {
+		t.Fatalf("cleared benchmarks = %v want empty", cleared.EnabledBenchmarks)
+	}
+	loadedEmpty, err := LoadEnabledBenchmarks(ctx, mgr.Queries())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(loadedEmpty) != 0 {
+		t.Fatalf("LoadEnabledBenchmarks after clear = %v want empty", loadedEmpty)
+	}
+
+	if _, err := SaveMarketDataSettings(ctx, mgr.Queries(), MarketDataSettingsUpdate{
+		MarketDataProvider: ProviderYfinance,
+		ReportingCurrency:  CurrencyPLN,
+		EnabledBenchmarks:  []string{"wig20", "not_a_real_index"},
+	}); err == nil || !strings.Contains(err.Error(), "enabled_benchmarks") {
+		t.Fatalf("expected enabled_benchmarks validation error, got %v", err)
+	}
+
+	if err := mgr.Queries().UpsertAppSetting(ctx, sqlcdb.UpsertAppSettingParams{
+		Key: KeyEnabledBenchmarks, Value: "not-json", UpdatedAt: utcNowISO(),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	fallback, err := LoadEnabledBenchmarks(ctx, mgr.Queries())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(fallback, benchmarks.DefaultKeys()) {
+		t.Fatalf("corrupt json fallback = %v want %v", fallback, benchmarks.DefaultKeys())
 	}
 }

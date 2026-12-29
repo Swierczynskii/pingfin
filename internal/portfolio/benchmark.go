@@ -45,8 +45,12 @@ type cpiRateEntry struct {
 	YoYBps    int64
 }
 
-func ListBenchmarkOptions() []BenchmarkOption {
-	defs := benchmarks.All()
+func ListBenchmarkOptions(enabledKeys []string) []BenchmarkOption {
+	keys := enabledKeys
+	if keys == nil {
+		keys = benchmarks.DefaultKeys()
+	}
+	defs := benchmarks.FilterByKeys(keys)
 	options := make([]BenchmarkOption, 0, len(defs)+1)
 	for _, def := range defs {
 		options = append(options, BenchmarkOption{

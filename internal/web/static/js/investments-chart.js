@@ -8,8 +8,26 @@
   let cachedPayload = null;
   let activeMode = "value";
   let activeRange = "ALL";
-  let activeBenchmark = "";
-  let activeBenchmarkLabel = "";
+  let activeBenchmarks = [];
+  const benchmarkLabels = new Map();
+
+  function benchmarkPalette(tokens) {
+    return [
+      tokens.seriesOchre,
+      tokens.seriesIndigo,
+      tokens.seriesTerracotta,
+      tokens.seriesPlum,
+      tokens.seriesSlate,
+      tokens.seriesIndigo4,
+      tokens.seriesOchre3,
+      tokens.seriesPlum3,
+    ];
+  }
+
+  function benchmarkColor(idx, tokens) {
+    const palette = benchmarkPalette(tokens);
+    return palette[idx % palette.length];
+  }
 
   function destroyChart() {
     if (activeOverlay) {
@@ -76,35 +94,46 @@
     pill.hidden = false;
   }
 
-  function updateBenchmarkLegend(rebasedTwr, rebasedBench) {
-    const legendItem = document.getElementById("benchmark-legend-item");
-    const legendLabel = document.getElementById("benchmark-legend-label");
+  function updateBenchmarkLegend(rebasedTwr, plottedBenchmarks) {
+    const legendContainer = document.getElementById("benchmark-legend-items");
     const readout = document.getElementById("benchmark-readout");
-    const hasBenchmark =
-      activeMode === "twr" &&
-      activeBenchmark !== "" &&
-      rebasedBench &&
-      Array.isArray(rebasedBench.points) &&
-      rebasedBench.points.length > 0;
+    const items = activeMode === "twr" && Array.isArray(plottedBenchmarks) ? plottedBenchmarks : [];
 
-    if (legendItem) {
-      legendItem.hidden = !hasBenchmark;
+    if (legendContainer) {
+      legendContainer.textContent = "";
+      for (const item of items) {
+        const el = document.createElement("span");
+        el.className = "legend-item legend-item--benchmark";
+        const swatch = document.createElement("span");
+        swatch.className = "legend-swatch legend-swatch--dashed";
+        swatch.style.borderTopColor = item.color;
+        const label = document.createElement("span");
+        label.textContent = item.label;
+        el.appendChild(swatch);
+        el.appendChild(label);
+        legendContainer.appendChild(el);
+      }
     }
-    if (legendLabel && hasBenchmark) {
-      legendLabel.textContent = activeBenchmarkLabel || I18N.benchmarkLabel;
-    }
+
     if (readout) {
-      if (!hasBenchmark || !rebasedTwr || rebasedTwr.windowTwr === null || rebasedBench.windowTwr === null) {
+      if (items.length === 0 || !rebasedTwr || rebasedTwr.windowTwr === null) {
         readout.hidden = true;
         readout.textContent = "";
         return;
       }
-      const benchName = activeBenchmarkLabel || I18N.benchmarkLabel;
-      const spread = rebasedTwr.windowTwr - rebasedBench.windowTwr;
-      readout.textContent =
-        I18N.portfolioTwrLabel + ": " + PingFinCharts.formatSignedPct(rebasedTwr.windowTwr) +
-        " · " + benchName + ": " + PingFinCharts.formatSignedPct(rebasedBench.windowTwr) +
-        " · " + I18N.spreadShort + ": " + PingFinCharts.formatSignedPct(spread);
+      const parts = [
+        I18N.portfolioTwrLabel + ": " + PingFinCharts.formatSignedPct(rebasedTwr.windowTwr),
+      ];
+      for (const item of items) {
+        if (item.rebased && item.rebased.windowTwr !== null) {
+          parts.push(item.label + ": " + PingFinCharts.formatSignedPct(item.rebased.windowTwr));
+        }
+      }
+      if (items.length === 1 && items[0].rebased && items[0].rebased.windowTwr !== null) {
+        const spread = rebasedTwr.windowTwr - items[0].rebased.windowTwr;
+        parts.push(I18N.spreadShort + ": " + PingFinCharts.formatSignedPct(spread));
+      }
+      readout.textContent = parts.join(" · ");
       readout.hidden = false;
     }
   }
@@ -117,10 +146,21 @@
     if (defaultRow) defaultRow.hidden = false;
   }
 
-  function buildSeriesUrl(baseUrl, benchmark) {
-    if (!benchmark) return baseUrl;
+  function buildSeriesUrl(baseUrl, benchmarks) {
+    if (!Array.isArray(benchmarks) || benchmarks.length === 0) return baseUrl;
     const sep = baseUrl.indexOf("?") === -1 ? "?" : "&";
-    return baseUrl + sep + "benchmark=" + encodeURIComponent(benchmark);
+    const params = benchmarks.map((k) => "benchmark=" + encodeURIComponent(k)).join("&");
+    return baseUrl + sep + params;
+  }
+
+  function extractPayloadBenchmarks(payload) {
+    if (payload && Array.isArray(payload.benchmarks)) {
+      return payload.benchmarks;
+    }
+    if (payload && payload.benchmark && Array.isArray(payload.benchmark_series)) {
+      return [{ key: payload.benchmark, label: payload.benchmark, points: payload.benchmark_series }];
+    }
+    return [];
   }
 
   function renderChartSeries(container, payload, mode) {
@@ -134,7 +174,7 @@
       PingFinCharts.renderEmptyState(container, I18N.empty);
       updatePeriodDelta([], "");
       updateRangeTwrPill(null, activeRange);
-      updateBenchmarkLegend(null, null);
+      updateBenchmarkLegend(null, []);
       syncChartLegend([]);
       updateSummaryVisibility(false);
       return;
@@ -144,18 +184,6 @@
     updatePeriodDelta(points, payload.currency);
     updateRangeTwrPill(rebased, activeRange);
 
-    let rebasedBench = null;
-    if (mode === "twr" && activeBenchmark && Array.isArray(payload.benchmark_series) && payload.benchmark_series.length > 0) {
-      const minTime = points[0].time;
-      const maxTime = points[points.length - 1].time;
-      const benchFiltered = payload.benchmark_series.filter((pt) => pt.time >= minTime && pt.time <= maxTime);
-      rebasedBench = PingFinCharts.rebaseTwrSeries(
-        benchFiltered,
-        activeRange === "ALL",
-        (pt) => pt.value
-      );
-    }
-
     const tokens = PingFinCharts.readTokens();
     const chart = PingFinCharts.createChart(container, container.clientHeight || 340, tokens);
     activeChart = chart;
@@ -164,13 +192,10 @@
     points.forEach((pt) => pointsByTime.set(pt.time, pt));
     const twrByTime = new Map();
     rebased.points.forEach((pt) => twrByTime.set(pt.time, pt.value));
-    const benchByTime = new Map();
-    if (rebasedBench && rebasedBench.points) {
-      rebasedBench.points.forEach((pt) => benchByTime.set(pt.time, pt.value));
-    }
 
     const currency = payload.currency || "";
     const hoverSeries = [];
+    const plottedBenchmarks = [];
 
     if (mode === "twr") {
       syncChartLegend(["twr"]);
@@ -178,10 +203,7 @@
         color: tokens.seriesCeladon,
         lineWidth: 2,
         title: I18N.twrLabel,
-        priceFormat: {
-          type: "custom",
-          formatter: PingFinCharts.formatPercentAxis,
-        },
+        priceFormat: { type: "custom", formatter: PingFinCharts.formatPercentAxis },
         priceScaleId: "left",
       });
       twrSeries.setData(rebased.points);
@@ -201,44 +223,60 @@
         valueClass: (val) => PingFinCharts.deltaClass(val),
       });
 
-      let hasBench = false;
-      if (rebasedBench && rebasedBench.points.length > 0) {
-        hasBench = true;
-        const benchSeries = chart.addSeries(LightweightCharts.LineSeries, {
-          color: tokens.seriesOchre,
-          lineWidth: 2,
-          lineStyle: 2,
-          title: activeBenchmarkLabel || I18N.benchmarkLabel,
-          priceFormat: {
-            type: "custom",
-            formatter: PingFinCharts.formatPercentAxis,
-          },
-          priceScaleId: "left",
+      if (activeBenchmarks.length > 0) {
+        const minTime = points[0].time;
+        const maxTime = points[points.length - 1].time;
+        const byKey = new Map();
+        for (const entry of extractPayloadBenchmarks(payload)) {
+          if (entry && entry.key) byKey.set(entry.key, entry);
+        }
+        activeBenchmarks.forEach((key, idx) => {
+          const entry = byKey.get(key);
+          if (!entry || !Array.isArray(entry.points) || entry.points.length === 0) return;
+          const filtered = entry.points.filter((pt) => pt.time >= minTime && pt.time <= maxTime);
+          const rebasedBench = PingFinCharts.rebaseTwrSeries(filtered, activeRange === "ALL", (pt) => pt.value);
+          if (!rebasedBench || rebasedBench.points.length === 0) return;
+          const color = benchmarkColor(idx, tokens);
+          const label = entry.label || benchmarkLabels.get(key) || I18N.benchmarkLabel;
+          const benchByTime = new Map();
+          rebasedBench.points.forEach((pt) => benchByTime.set(pt.time, pt.value));
+          const benchSeries = chart.addSeries(LightweightCharts.LineSeries, {
+            color: color,
+            lineWidth: 2,
+            lineStyle: 2,
+            title: label,
+            priceFormat: { type: "custom", formatter: PingFinCharts.formatPercentAxis },
+            priceScaleId: "left",
+          });
+          benchSeries.setData(rebasedBench.points);
+          hoverSeries.push({
+            label: label,
+            color: color,
+            privacy: false,
+            values: benchByTime,
+            format: (val) => PingFinCharts.formatSignedPct(val),
+            valueClass: (val) => PingFinCharts.deltaClass(val),
+          });
+          plottedBenchmarks.push({ key, label, color, rebased: rebasedBench, byTime: benchByTime });
         });
-        benchSeries.setData(rebasedBench.points);
+      }
+
+      if (plottedBenchmarks.length === 1) {
+        const onlyBench = plottedBenchmarks[0];
         hoverSeries.push({
-          label: activeBenchmarkLabel || I18N.benchmarkLabel,
-          color: tokens.seriesOchre,
+          label: I18N.spreadShort,
+          color: null,
           privacy: false,
-          values: benchByTime,
+          valueAt: (timeKey) => {
+            const twrVal = twrByTime.get(timeKey);
+            const benchVal = onlyBench.byTime.get(timeKey);
+            if (typeof twrVal !== "number" || typeof benchVal !== "number") return null;
+            return twrVal - benchVal;
+          },
           format: (val) => PingFinCharts.formatSignedPct(val),
           valueClass: (val) => PingFinCharts.deltaClass(val),
         });
       }
-      hoverSeries.push({
-        label: I18N.spreadShort,
-        color: null,
-        privacy: false,
-        visible: () => hasBench,
-        valueAt: (timeKey) => {
-          const twrVal = twrByTime.get(timeKey);
-          const benchVal = benchByTime.get(timeKey);
-          if (typeof twrVal !== "number" || typeof benchVal !== "number") return null;
-          return twrVal - benchVal;
-        },
-        format: (val) => PingFinCharts.formatSignedPct(val),
-        valueClass: (val) => PingFinCharts.deltaClass(val),
-      });
     } else {
       syncChartLegend(["value", "cost"]);
       const valSeries = chart.addSeries(LightweightCharts.AreaSeries, {
@@ -247,30 +285,20 @@
         bottomColor: "rgba(46, 64, 87, 0.01)",
         lineWidth: 2,
         title: I18N.valueLabel.replace("__CCY__", currency),
-        priceFormat: {
-          type: "custom",
-          formatter: PingFinCharts.formatAxisNumber,
-        },
+        priceFormat: { type: "custom", formatter: PingFinCharts.formatAxisNumber },
         priceScaleId: "left",
       });
-      valSeries.setData(
-        points.map((pt) => ({ time: pt.time, value: pt.value }))
-      );
+      valSeries.setData(points.map((pt) => ({ time: pt.time, value: pt.value })));
 
       const costSeries = chart.addSeries(LightweightCharts.LineSeries, {
         color: tokens.seriesSlate,
         lineWidth: 2,
         lineStyle: 2,
         title: I18N.costLabel.replace("__CCY__", currency),
-        priceFormat: {
-          type: "custom",
-          formatter: PingFinCharts.formatAxisNumber,
-        },
+        priceFormat: { type: "custom", formatter: PingFinCharts.formatAxisNumber },
         priceScaleId: "left",
       });
-      costSeries.setData(
-        points.map((pt) => ({ time: pt.time, value: pt.cost_basis }))
-      );
+      costSeries.setData(points.map((pt) => ({ time: pt.time, value: pt.cost_basis })));
 
       hoverSeries.push(
         {
@@ -307,11 +335,7 @@
               { text: PingFinCharts.formatSignedCurrency(pl, currency), privacy: true, className: cls },
             ];
             if (plPct !== null && Number.isFinite(plPct)) {
-              parts.push({
-                text: "(" + PingFinCharts.formatSignedPct(plPct) + ")",
-                privacy: false,
-                className: cls,
-              });
+              parts.push({ text: "(" + PingFinCharts.formatSignedPct(plPct) + ")", privacy: false, className: cls });
             }
             return parts;
           },
@@ -319,7 +343,7 @@
       );
     }
 
-    updateBenchmarkLegend(rebased, rebasedBench);
+    updateBenchmarkLegend(rebased, plottedBenchmarks);
     updateSummaryVisibility(true);
     activeOverlay = PingFinCharts.bindHoverOverlay(chart, container, { series: hoverSeries });
     chart.timeScale().fitContent();
@@ -328,19 +352,37 @@
 
   function syncBenchmarkControls() {
     const controls = document.getElementById("benchmark-controls");
-    const selectEl = document.getElementById("investments-benchmark-select");
+    const chips = Array.from(document.querySelectorAll(".benchmark-chip"));
     const isTwr = activeMode === "twr";
+    const tokens = PingFinCharts.readTokens();
     if (controls) {
       controls.hidden = !isTwr;
     }
-    if (selectEl) {
-      selectEl.disabled = !isTwr;
-    }
+    const availableKeys = new Set();
+    chips.forEach((chip) => {
+      const key = chip.dataset.benchmarkKey || "";
+      if (key) {
+        availableKeys.add(key);
+        benchmarkLabels.set(key, chip.dataset.benchmarkLabel || chip.textContent.trim());
+      }
+    });
+    activeBenchmarks = activeBenchmarks.filter((k) => availableKeys.has(k));
+    chips.forEach((chip) => {
+      const key = chip.dataset.benchmarkKey || "";
+      const idx = activeBenchmarks.indexOf(key);
+      const isSelected = idx !== -1;
+      chip.disabled = !isTwr;
+      chip.classList.toggle("is-active", isSelected);
+      chip.setAttribute("aria-pressed", isSelected ? "true" : "false");
+      const swatch = chip.querySelector(".benchmark-chip-swatch");
+      if (swatch) {
+        swatch.style.backgroundColor = isSelected ? benchmarkColor(idx, tokens) : "";
+      }
+    });
   }
 
   function syncModeButtons() {
-    const modeButtons = document.querySelectorAll("[data-chart-mode]");
-    modeButtons.forEach((b) => {
+    document.querySelectorAll("[data-chart-mode]").forEach((b) => {
       const isActive = b.dataset.chartMode === activeMode;
       b.classList.toggle("is-active", isActive);
       b.setAttribute("aria-pressed", isActive ? "true" : "false");
@@ -356,7 +398,7 @@
     activeFetchController = controller;
     const seq = ++requestSeq;
     const fetchOpts = controller ? { signal: controller.signal } : undefined;
-    fetch(buildSeriesUrl(baseUrl, activeBenchmark), fetchOpts)
+    fetch(buildSeriesUrl(baseUrl, activeBenchmarks), fetchOpts)
       .then((res) => {
         if (!res.ok) throw new Error("http " + res.status);
         return res.json();
@@ -375,50 +417,12 @@
         destroyChart();
         updatePeriodDelta([], "");
         updateRangeTwrPill(null, activeRange);
-        updateBenchmarkLegend(null, null);
+        updateBenchmarkLegend(null, []);
         syncChartLegend([]);
         updateSummaryVisibility(false);
         PingFinCharts.hideHoverOverlay(container);
         PingFinCharts.renderEmptyState(container, I18N.error);
       });
-  }
-
-  let cachedBenchmarkOptions = null;
-
-  function populateBenchmarkOptions(selectEl, options) {
-    if (!selectEl || !Array.isArray(options)) return;
-    const existing = new Set(Array.from(selectEl.options).map((o) => o.value));
-    for (const opt of options) {
-      if (!opt || !opt.key || existing.has(opt.key)) continue;
-      const el = document.createElement("option");
-      el.value = opt.key;
-      el.textContent = opt.label || opt.ticker || opt.key;
-      selectEl.appendChild(el);
-      existing.add(opt.key);
-    }
-    if (activeBenchmark && existing.has(activeBenchmark)) {
-      selectEl.value = activeBenchmark;
-    } else if (activeBenchmark && !existing.has(activeBenchmark)) {
-      activeBenchmark = "";
-      activeBenchmarkLabel = "";
-    }
-  }
-
-  function loadBenchmarkOptions(selectEl) {
-    if (!selectEl) return;
-    if (cachedBenchmarkOptions !== null) {
-      populateBenchmarkOptions(selectEl, cachedBenchmarkOptions);
-      return;
-    }
-    const url = selectEl.dataset.benchmarksUrl;
-    if (!url) return;
-    fetch(url)
-      .then((res) => res.json())
-      .then((data) => {
-        cachedBenchmarkOptions = Array.isArray(data && data.benchmarks) ? data.benchmarks : [];
-        populateBenchmarkOptions(selectEl, cachedBenchmarkOptions);
-      })
-      .catch(() => {});
   }
 
   function initPerformanceChart() {
@@ -442,11 +446,7 @@
       };
     });
 
-    const modeButtons = document.querySelectorAll("[data-chart-mode]");
-    modeButtons.forEach((btn) => {
-      const isActive = btn.dataset.chartMode === activeMode;
-      btn.classList.toggle("is-active", isActive);
-      btn.setAttribute("aria-pressed", isActive ? "true" : "false");
+    document.querySelectorAll("[data-chart-mode]").forEach((btn) => {
       btn.onclick = function () {
         activeMode = btn.dataset.chartMode || "value";
         syncModeButtons();
@@ -458,23 +458,24 @@
 
     syncModeButtons();
 
-    const benchSelect = document.getElementById("investments-benchmark-select");
-    if (benchSelect) {
-      if (activeBenchmark && Array.from(benchSelect.options).some((o) => o.value === activeBenchmark)) {
-        benchSelect.value = activeBenchmark;
-      }
-      loadBenchmarkOptions(benchSelect);
-      benchSelect.onchange = function () {
-        if (activeMode !== "twr") {
+    document.querySelectorAll(".benchmark-chip").forEach((chip) => {
+      chip.onclick = function () {
+        if (activeMode !== "twr" || chip.disabled) {
           syncBenchmarkControls();
           return;
         }
-        activeBenchmark = benchSelect.value || "";
-        const selectedOpt = benchSelect.options[benchSelect.selectedIndex];
-        activeBenchmarkLabel = activeBenchmark && selectedOpt ? selectedOpt.textContent.trim() : "";
+        const key = chip.dataset.benchmarkKey || "";
+        if (!key) return;
+        const idx = activeBenchmarks.indexOf(key);
+        if (idx === -1) {
+          activeBenchmarks.push(key);
+        } else {
+          activeBenchmarks.splice(idx, 1);
+        }
+        syncBenchmarkControls();
         loadAndRender(container, seriesUrl, rangeButtons);
       };
-    }
+    });
 
     loadAndRender(container, seriesUrl, rangeButtons);
   }

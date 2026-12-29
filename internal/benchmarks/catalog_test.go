@@ -29,6 +29,8 @@ func TestLookupNormalizesAndMatchesAliases(t *testing.T) {
 		"ETFBW20TR.WA": "wig20",
 		"wig":          "wig20",
 		"wig20":        "wig20",
+		"MWIG40.WA":    "mwig40",
+		"ETFBM40TR.WA": "mwig40",
 		"^GSPC":        "sp500",
 		"s&p 500":      "sp500",
 		"^NDX":         "nasdaq100",
@@ -54,5 +56,39 @@ func TestLookupNormalizesAndMatchesAliases(t *testing.T) {
 		if def, ok := Lookup(raw); ok {
 			t.Errorf("Lookup(%q) = %+v, true; want false", raw, def)
 		}
+	}
+}
+
+func TestDefaultKeysFilterAndNormalize(t *testing.T) {
+	t.Parallel()
+	defaults := DefaultKeys()
+	wantDefaults := []string{"wig20", "sp500", "nasdaq100", "dax"}
+	if len(defaults) != len(wantDefaults) {
+		t.Fatalf("DefaultKeys()=%v want %v", defaults, wantDefaults)
+	}
+	for i, w := range wantDefaults {
+		if defaults[i] != w {
+			t.Fatalf("DefaultKeys()[%d]=%q want %q", i, defaults[i], w)
+		}
+	}
+	defaults[0] = "mutated"
+	if DefaultKeys()[0] != "wig20" {
+		t.Fatalf("DefaultKeys() exposed mutable slice")
+	}
+
+	filtered := FilterByKeys([]string{"nikkei225", "wig20"})
+	if len(filtered) != 2 || filtered[0].Key != "wig20" || filtered[1].Key != "nikkei225" {
+		t.Fatalf("FilterByKeys=%+v want [wig20 nikkei225]", filtered)
+	}
+	if len(FilterByKeys(nil)) != 0 {
+		t.Fatalf("FilterByKeys(nil) want empty")
+	}
+
+	valid, invalid := NormalizeKeys([]string{" DAX ", "wig20", "dax", "bogus", ""})
+	if len(valid) != 2 || valid[0] != "wig20" || valid[1] != "dax" {
+		t.Fatalf("NormalizeKeys valid=%v want [wig20 dax]", valid)
+	}
+	if len(invalid) != 1 || invalid[0] != "bogus" {
+		t.Fatalf("NormalizeKeys invalid=%v want [bogus]", invalid)
 	}
 }

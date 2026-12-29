@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"github.com/shopspring/decimal"
+
+	"pingfin/internal/db"
 )
 
 func makeNBPPayload(currency string, rates [][3]string) []byte {
@@ -290,5 +292,51 @@ func TestNBPMultiCurrencyFailureIsolation(t *testing.T) {
 	}
 	if !strings.Contains(summary.Errors["EUR"], "503") {
 		t.Fatalf("EUR error = %v", summary.Errors)
+	}
+}
+
+func TestNBPCurrencyDiscoveryIncludesConfiguredBenchmarks(t *testing.T) {
+	mgr, _ := newTestManager(t)
+	q := mgr.Queries()
+	ctx := context.Background()
+
+	defaultCurrencies, err := DiscoverNBPCurrencies(ctx, q)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(defaultCurrencies, ",") != "USD,EUR,GBP,CHF" {
+		t.Fatalf("default currencies = %v want [USD EUR GBP CHF]", defaultCurrencies)
+	}
+
+	if _, err := db.SaveMarketDataSettings(ctx, q, db.MarketDataSettingsUpdate{
+		MarketDataProvider: db.ProviderYfinance,
+		ReportingCurrency:  db.CurrencyPLN,
+		EnabledBenchmarks:  []string{"wig20", "nikkei225"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	withNikkei, err := DiscoverNBPCurrencies(ctx, q)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(withNikkei, ",") != "USD,EUR,GBP,CHF,JPY" {
+		t.Fatalf("currencies with nikkei225 = %v want [USD EUR GBP CHF JPY]", withNikkei)
+	}
+
+	if _, err := db.SaveMarketDataSettings(ctx, q, db.MarketDataSettingsUpdate{
+		MarketDataProvider: db.ProviderYfinance,
+		ReportingCurrency:  db.CurrencyPLN,
+		EnabledBenchmarks:  []string{"wig20"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	withoutNikkei, err := DiscoverNBPCurrencies(ctx, q)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(withoutNikkei, ",") != "USD,EUR,GBP,CHF" {
+		t.Fatalf("currencies without nikkei225 = %v want [USD EUR GBP CHF]", withoutNikkei)
 	}
 }

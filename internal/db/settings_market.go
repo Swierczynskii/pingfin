@@ -2,11 +2,15 @@ package db
 
 import (
 	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"strconv"
 	"strings"
 
+	"pingfin/internal/benchmarks"
 	"pingfin/internal/db/sqlcdb"
 	"pingfin/internal/sqlutil"
 )
@@ -21,6 +25,7 @@ type MarketDataSettings struct {
 	LiveQuotesEnabled         bool
 	LiveQuotesIntervalMinutes int
 	MarketHoursOnly           bool
+	EnabledBenchmarks         []string
 }
 
 func DefaultMarketDataSettings() MarketDataSettings {
@@ -32,6 +37,7 @@ func DefaultMarketDataSettings() MarketDataSettings {
 		LiveQuotesEnabled:         DefaultLiveQuotesEnabled,
 		LiveQuotesIntervalMinutes: DefaultLiveQuotesIntervalMinutes,
 		MarketHoursOnly:           DefaultMarketHoursOnly,
+		EnabledBenchmarks:         benchmarks.DefaultKeys(),
 	}
 }
 
@@ -45,6 +51,7 @@ type MarketDataSettingsUpdate struct {
 	LiveQuotesEnabled         bool
 	LiveQuotesIntervalMinutes int
 	MarketHoursOnly           bool
+	EnabledBenchmarks         []string
 }
 
 func (u *MarketDataSettingsUpdate) Validate() error {
@@ -80,6 +87,13 @@ func (u *MarketDataSettingsUpdate) Validate() error {
 	}
 	if u.LiveQuotesIntervalMinutes < 1 || u.LiveQuotesIntervalMinutes > 1440 {
 		return fmt.Errorf("live_quotes_interval_minutes must be between 1 and 1440")
+	}
+	if u.EnabledBenchmarks != nil {
+		valid, invalid := benchmarks.NormalizeKeys(u.EnabledBenchmarks)
+		if len(invalid) > 0 {
+			return fmt.Errorf("invalid enabled_benchmarks %q", strings.Join(invalid, ", "))
+		}
+		u.EnabledBenchmarks = valid
 	}
 	return nil
 }
@@ -144,6 +158,29 @@ func parseSettingBool(raw string, fallback bool, present bool) bool {
 	return v
 }
 
+func parseEnabledBenchmarks(raw string, present bool) []string {
+	if !present {
+		return benchmarks.DefaultKeys()
+	}
+	var keys []string
+	if err := json.Unmarshal([]byte(raw), &keys); err != nil {
+		return benchmarks.DefaultKeys()
+	}
+	valid, _ := benchmarks.NormalizeKeys(keys)
+	return valid
+}
+
+func LoadEnabledBenchmarks(ctx context.Context, q *sqlcdb.Queries) ([]string, error) {
+	row, err := q.GetAppSetting(ctx, KeyEnabledBenchmarks)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) || sqlutil.IsNoSuchTable(err) {
+			return benchmarks.DefaultKeys(), nil
+		}
+		return nil, fmt.Errorf("load enabled_benchmarks: %w", err)
+	}
+	return parseEnabledBenchmarks(row.Value, true), nil
+}
+
 func LoadMarketDataSettings(ctx context.Context, q *sqlcdb.Queries) (MarketDataSettings, error) {
 	rows, err := q.ListMarketDataSettings(ctx)
 	if err != nil {
@@ -171,6 +208,7 @@ func LoadMarketDataSettings(ctx context.Context, q *sqlcdb.Queries) (MarketDataS
 		}
 	}
 	marketHoursOnly := parseSettingBool(raw[KeyMarketHoursOnly], DefaultMarketHoursOnly, raw[KeyMarketHoursOnly] != "")
+	rawBenchmarks, hasBenchmarks := raw[KeyEnabledBenchmarks]
 	return MarketDataSettings{
 		MarketDataProvider:        provider,
 		ReportingCurrency:         NormalizeReportingCurrency(strings.ToUpper(strings.TrimSpace(get(KeyReportingCurrency, DefaultReportingCurrency)))),
@@ -181,6 +219,7 @@ func LoadMarketDataSettings(ctx context.Context, q *sqlcdb.Queries) (MarketDataS
 		LiveQuotesEnabled:         liveQuotesEnabled,
 		LiveQuotesIntervalMinutes: liveQuotesInterval,
 		MarketHoursOnly:           marketHoursOnly,
+		EnabledBenchmarks:         parseEnabledBenchmarks(rawBenchmarks, hasBenchmarks),
 	}, nil
 }
 
@@ -202,6 +241,15 @@ func SaveMarketDataSettings(ctx context.Context, q *sqlcdb.Queries, update Marke
 	} {
 		if err := upsertSetting(ctx, q, kv.k, kv.v, false, now); err != nil {
 			return MarketDataSettings{}, fmt.Errorf("save setting %q: %w", kv.k, err)
+		}
+	}
+	if update.EnabledBenchmarks != nil {
+		encoded, err := json.Marshal(update.EnabledBenchmarks)
+		if err != nil {
+			return MarketDataSettings{}, fmt.Errorf("encode enabled_benchmarks: %w", err)
+		}
+		if err := upsertSetting(ctx, q, KeyEnabledBenchmarks, string(encoded), false, now); err != nil {
+			return MarketDataSettings{}, fmt.Errorf("save setting %q: %w", KeyEnabledBenchmarks, err)
 		}
 	}
 	return LoadMarketDataSettings(ctx, q)

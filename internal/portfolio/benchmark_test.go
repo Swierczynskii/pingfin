@@ -22,11 +22,8 @@ func benchmarkTestDate(s string) time.Time {
 
 func TestListBenchmarkOptionsCurated(t *testing.T) {
 	t.Parallel()
-	opts := ListBenchmarkOptions()
-	wantKeys := []string{
-		"wig20", "mwig40", "sp500", "nasdaq100", "msci_world", "msci_acwi",
-		"dax", "ftse100", "nikkei225", "eurostoxx50", "cac40", "cpi",
-	}
+	opts := ListBenchmarkOptions(nil)
+	wantKeys := []string{"wig20", "sp500", "nasdaq100", "dax", "cpi"}
 	if len(opts) != len(wantKeys) {
 		t.Fatalf("len(options)=%d want %d: %+v", len(opts), len(wantKeys), opts)
 	}
@@ -40,6 +37,22 @@ func TestListBenchmarkOptionsCurated(t *testing.T) {
 	}
 	if opts[len(opts)-1].Key != BenchmarkKeyCPI {
 		t.Errorf("last option=%q want %q", opts[len(opts)-1].Key, BenchmarkKeyCPI)
+	}
+
+	custom := ListBenchmarkOptions([]string{"nikkei225", "wig20"})
+	wantCustom := []string{"wig20", "nikkei225", "cpi"}
+	if len(custom) != len(wantCustom) {
+		t.Fatalf("custom len=%d want %d: %+v", len(custom), len(wantCustom), custom)
+	}
+	for i, w := range wantCustom {
+		if custom[i].Key != w {
+			t.Errorf("custom[%d]=%q want %q", i, custom[i].Key, w)
+		}
+	}
+
+	onlyCPI := ListBenchmarkOptions([]string{})
+	if len(onlyCPI) != 1 || onlyCPI[0].Key != BenchmarkKeyCPI {
+		t.Fatalf("empty enabled benchmarks=%+v want [cpi]", onlyCPI)
 	}
 }
 

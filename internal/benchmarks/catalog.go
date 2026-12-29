@@ -31,8 +31,8 @@ var catalog = []Definition{
 		FallbackEN:     "mWIG40 (Warsaw)",
 		Currency:       "PLN",
 		ExchangeMIC:    "XWAR",
-		YFinanceSymbol: "MWIG40.WA",
-		Aliases:        []string{"mwig"},
+		YFinanceSymbol: "ETFBM40TR.WA",
+		Aliases:        []string{"mwig", "MWIG40.WA"},
 	},
 	{
 		Key:            "sp500",
@@ -124,6 +124,68 @@ var catalog = []Definition{
 		YFinanceSymbol: "^FCHI",
 		Aliases:        []string{"cac"},
 	},
+}
+
+var defaultKeys = []string{"wig20", "sp500", "nasdaq100", "dax"}
+
+func DefaultKeys() []string {
+	return append([]string(nil), defaultKeys...)
+}
+
+func IsValidKey(key string) bool {
+	trimmed := strings.TrimSpace(key)
+	if trimmed == "" {
+		return false
+	}
+	for _, def := range catalog {
+		if def.Key == trimmed {
+			return true
+		}
+	}
+	return false
+}
+
+func FilterByKeys(keys []string) []Definition {
+	if len(keys) == 0 {
+		return []Definition{}
+	}
+	wanted := make(map[string]bool, len(keys))
+	for _, k := range keys {
+		trimmed := strings.TrimSpace(k)
+		if trimmed != "" {
+			wanted[trimmed] = true
+		}
+	}
+	out := make([]Definition, 0, len(wanted))
+	for _, def := range catalog {
+		if wanted[def.Key] {
+			out = append(out, cloneDefinition(def))
+		}
+	}
+	return out
+}
+
+func NormalizeKeys(keys []string) ([]string, []string) {
+	seen := make(map[string]bool, len(keys))
+	var invalid []string
+	for _, raw := range keys {
+		trimmed := strings.ToLower(strings.TrimSpace(raw))
+		if trimmed == "" {
+			continue
+		}
+		if IsValidKey(trimmed) {
+			seen[trimmed] = true
+			continue
+		}
+		invalid = append(invalid, raw)
+	}
+	valid := make([]string, 0, len(seen))
+	for _, def := range catalog {
+		if seen[def.Key] {
+			valid = append(valid, def.Key)
+		}
+	}
+	return valid, invalid
 }
 
 func cloneDefinition(def Definition) Definition {

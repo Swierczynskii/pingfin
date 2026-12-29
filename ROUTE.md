@@ -23,7 +23,7 @@ Reuse these before adding new helpers or duplicating logic. All are cycle-safe l
 | `internal/filelock` | `filelock.go`, `filelock_unix.go`, `filelock_windows.go` | Non-blocking cross-platform file lock wrapper (`flock` on Unix, `LockFileEx` on Windows; `Lock`, `New`, `IsHeld`, `TryAcquire`, `Release`), shared `AlreadyRunningError` / `IsAlreadyRunning` (used by both `etl` and `ops`) |
 | `internal/xlsx` | `workbook.go`, `styles.go`, `sheet.go` | Stdlib `archive/zip` + `encoding/xml` OOXML `.xlsx` reader with XML size caps, row/column/cell allocation bounds (`ErrSheetBounds`), date style detection (1900/1904), and formatted/raw cell grids |
 | `internal/importspec` | `schema.go`, `validate.go` | Import profile schema types and validation shared by `imports` and `db` (profile ID/slug/header/selector/date-layout/currency-transform/skip-row/sign-rule validation) |
-| `internal/benchmarks` | `catalog.go` | Curated benchmark index definitions (`All`, `Lookup`, tickers, provider symbols, localized label keys, aliases) shared by `portfolio`, `etl`, and `web` |
+| `internal/benchmarks` | `catalog.go` | Curated benchmark index definitions (`All`, `DefaultKeys`, `IsValidKey`, `FilterByKeys`, `NormalizeKeys`, `Lookup`, tickers, provider symbols, localized label keys, aliases) shared by `db`, `portfolio`, `etl`, and `web` |
 | `internal/marketsymbols` | `crypto.go` | Cryptocurrency alias/base-symbol lookup, crypto pair parsing, and quote-currency extraction shared by `imports` and `etl` |
 
 Package-local shared files to reuse within their domains:
@@ -47,7 +47,7 @@ Package-local shared files to reuse within their domains:
 - Domain CRUD & settings:
   - `crud_common.go` — sentinels (`ErrNotFound`, `ErrConflict`, `ErrValidation`), enum slices, validators, pagination helper
   - `crud_accounts.go`, `crud_instruments.go`, `crud_transactions.go`, `crud_cash_balances.go`, `crud_prices.go`
-  - `settings_common.go`, `settings_market.go`, `settings_allocation.go`, `settings_import_profiles.go` — `app_settings` typed readers/writers (UI language, market data providers, custom contribution limits, target allocation, custom import presets)
+  - `settings_common.go`, `settings_market.go`, `settings_allocation.go`, `settings_import_profiles.go` — `app_settings` typed readers/writers (UI language, market data providers, enabled comparison benchmarks, custom contribution limits, target allocation, custom import presets)
   - `live_quotes.go` — upsert/list helpers for `live_quotes`
 
 ## Analytics Engines

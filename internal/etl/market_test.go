@@ -286,7 +286,7 @@ func TestIncrementalSyncUpsertsAndCursor(t *testing.T) {
 
 func TestSyncMarketDataFetchesBenchmarksWithoutInstruments(t *testing.T) {
 	mgr, _ := newTestManager(t)
-	defs := benchmarks.All()
+	defs := benchmarks.FilterByKeys(benchmarks.DefaultKeys())
 	responses := make(map[string]any, len(defs))
 	for _, def := range defs {
 		responses[def.YFinanceSymbol] = RawYFinanceHistory{
@@ -341,9 +341,72 @@ func TestSyncMarketDataFetchesBenchmarksWithoutInstruments(t *testing.T) {
 	}
 }
 
+func TestSyncBenchmarkRespectsEnabledSettingsAndKeepsDeselectedHistory(t *testing.T) {
+	mgr, _ := newTestManager(t)
+	ctx := context.Background()
+	allDefs := benchmarks.All()
+	responses := make(map[string]any, len(allDefs))
+	for _, def := range allDefs {
+		responses[def.YFinanceSymbol] = RawYFinanceHistory{
+			Currency: def.Currency,
+			Prices:   []RawPriceRow{{Date: "2026-12-03", Close: 100}},
+		}
+	}
+
+	first := &fakeYFFetcher{responses: responses}
+	summary, err := SyncMarketData(ctx, mgr.DB(), mgr.Queries(), MarketSyncOptions{
+		AsOfDate: "2026-12-04", YFinanceFetcher: first, Log: func(string, ...any) {},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if summary.BenchmarksTotal != 4 || summary.BenchmarksSynced != 4 {
+		t.Fatalf("default sync summary = %+v", summary)
+	}
+	for _, call := range first.calls {
+		if call[0] == "^N225" || call[0] == "ETFBM40TR.WA" {
+			t.Fatalf("default sync fetched non-default benchmark: %v", call)
+		}
+	}
+
+	if _, err := db.SaveMarketDataSettings(ctx, mgr.Queries(), db.MarketDataSettingsUpdate{
+		MarketDataProvider: db.ProviderYfinance,
+		ReportingCurrency:  db.CurrencyPLN,
+		EnabledBenchmarks:  []string{"nikkei225"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	second := &fakeYFFetcher{responses: responses}
+	summary2, err := SyncMarketData(ctx, mgr.DB(), mgr.Queries(), MarketSyncOptions{
+		AsOfDate: "2026-12-04", YFinanceFetcher: second, Log: func(string, ...any) {},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if summary2.BenchmarksTotal != 1 || summary2.BenchmarksSynced != 1 || len(second.calls) != 1 || second.calls[0][0] != "^N225" {
+		t.Fatalf("configured sync summary=%+v calls=%v", summary2, second.calls)
+	}
+
+	var keptWig int
+	if err := mgr.DB().QueryRowContext(ctx, "SELECT COUNT(*) FROM benchmark_prices WHERE benchmark_key = 'wig20'").Scan(&keptWig); err != nil {
+		t.Fatal(err)
+	}
+	if keptWig != 1 {
+		t.Fatalf("deselected wig20 history count = %d want 1", keptWig)
+	}
+	var nikkeiRows int
+	if err := mgr.DB().QueryRowContext(ctx, "SELECT COUNT(*) FROM benchmark_prices WHERE benchmark_key = 'nikkei225'").Scan(&nikkeiRows); err != nil {
+		t.Fatal(err)
+	}
+	if nikkeiRows != 1 {
+		t.Fatalf("nikkei225 rows = %d want 1", nikkeiRows)
+	}
+}
+
 func TestSyncBenchmarkPanicIsolationContinuesRemaining(t *testing.T) {
 	mgr, _ := newTestManager(t)
-	defs := benchmarks.All()
+	defs := benchmarks.FilterByKeys(benchmarks.DefaultKeys())
 	var logs []string
 	fetcher := YFinanceFetcherFunc(func(_ context.Context, symbol, _, _ string) (RawYFinanceHistory, error) {
 		if symbol == "ETFBW20TR.WA" {
@@ -383,11 +446,11 @@ func TestSyncBenchmarkPanicIsolationContinuesRemaining(t *testing.T) {
 	}
 	var count int
 	if err := mgr.DB().QueryRowContext(context.Background(),
-		"SELECT COUNT(*) FROM benchmark_prices WHERE benchmark_key = 'mwig40'").Scan(&count); err != nil {
+		"SELECT COUNT(*) FROM benchmark_prices WHERE benchmark_key = 'sp500'").Scan(&count); err != nil {
 		t.Fatal(err)
 	}
 	if count != 1 {
-		t.Fatalf("mwig40 rows = %d want 1", count)
+		t.Fatalf("sp500 rows = %d want 1", count)
 	}
 	foundLog := false
 	for _, entry := range logs {
@@ -406,7 +469,7 @@ func TestSyncThrottlesAcrossInstrumentBenchmarkBoundary(t *testing.T) {
 	mgr, _ := newTestManager(t)
 	pknID := insertInstrument(t, mgr, "XWAR", "PKN", "Orlen", "PLN")
 	seedOpenPositions(t, mgr, pknID)
-	defs := benchmarks.All()
+	defs := benchmarks.FilterByKeys(benchmarks.DefaultKeys())
 	var events []string
 	fetcher := YFinanceFetcherFunc(func(_ context.Context, symbol, _, _ string) (RawYFinanceHistory, error) {
 		events = append(events, "fetch:"+symbol)
