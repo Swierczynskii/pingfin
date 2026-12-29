@@ -22,11 +22,11 @@ type invBenchmarksPayload struct {
 	Benchmarks []invBenchmarkOptionJSON `json:"benchmarks"`
 }
 
-func invLoadEnabledBenchmarks(r *http.Request, mgr *db.DBManager) []string {
+func invLoadEnabledBenchmarks(r *http.Request, mgr *db.DBManager) []db.BenchmarkConfig {
 	if mgr == nil {
 		return nil
 	}
-	var keys []string
+	var keys []db.BenchmarkConfig
 	err := mgr.WithReadQueries(func(q *sqlcdb.Queries) error {
 		var err error
 		keys, err = db.LoadEnabledBenchmarks(r.Context(), q)
@@ -82,7 +82,7 @@ func invParseBenchmarkParams(r *http.Request) []string {
 	return out
 }
 
-func invBenchmarkMeta(key string, tr *Translator, lang string) (string, string) {
+func invBenchmarkMeta(key string, configs []db.BenchmarkConfig, tr *Translator, lang string) (string, string) {
 	if key == portfolio.BenchmarkKeyCPI {
 		label := "Polish CPI"
 		if tr != nil {
@@ -92,17 +92,32 @@ func invBenchmarkMeta(key string, tr *Translator, lang string) (string, string) 
 		}
 		return label, "CPI"
 	}
-	def, ok := benchmarks.Lookup(key)
-	if !ok {
-		return key, strings.ToUpper(key)
+	def, hasDef := benchmarks.Lookup(key)
+	localizedDefLabel := func() string {
+		label := def.FallbackEN
+		if def.LabelKey != "" && tr != nil {
+			if translated := tr.Translate(lang, def.LabelKey); translated != "" && translated != def.LabelKey {
+				label = translated
+			}
+		}
+		return label
 	}
-	label := def.FallbackEN
-	if def.LabelKey != "" && tr != nil {
-		if translated := tr.Translate(lang, def.LabelKey); translated != "" && translated != def.LabelKey {
-			label = translated
+	for _, cfg := range configs {
+		if strings.EqualFold(cfg.Key, key) {
+			if hasDef && (cfg.Label == "" || cfg.Label == def.FallbackEN) {
+				return localizedDefLabel(), def.Ticker
+			}
+			label := cfg.Label
+			if label == "" {
+				label = cfg.Symbol
+			}
+			return label, cfg.Symbol
 		}
 	}
-	return label, def.Ticker
+	if !hasDef {
+		return key, strings.ToUpper(key)
+	}
+	return localizedDefLabel(), def.Ticker
 }
 
 type invPerformancePointJSON struct {
@@ -172,11 +187,12 @@ func invHandlePerformanceJSON(s *Server, mgr *db.DBManager, w http.ResponseWrite
 	if s != nil {
 		tr = s.Translator()
 	}
+	configs := invLoadEnabledBenchmarks(r, mgr)
 	rawBenchmarks := invParseBenchmarkParams(r)
 	benchSeries := make([]invBenchmarkSeriesJSON, 0, len(rawBenchmarks))
 	seenBenchmarks := make(map[string]bool, len(rawBenchmarks))
 	for _, raw := range rawBenchmarks {
-		benchPoints, resolvedKey, err := portfolio.ComputeBenchmarkSeries(r.Context(), mgr.ReadQueries(), dates, raw, f.currency)
+		benchPoints, resolvedKey, err := portfolio.ComputeBenchmarkSeries(r.Context(), mgr.ReadQueries(), dates, raw, f.currency, configs)
 		if err != nil {
 			writeJSONDetail(w, http.StatusInternalServerError, err.Error())
 			return
@@ -193,7 +209,7 @@ func invHandlePerformanceJSON(s *Server, mgr *db.DBManager, w http.ResponseWrite
 				Value: val,
 			})
 		}
-		label, ticker := invBenchmarkMeta(resolvedKey, tr, lang)
+		label, ticker := invBenchmarkMeta(resolvedKey, configs, tr, lang)
 		benchSeries = append(benchSeries, invBenchmarkSeriesJSON{
 			Key:    resolvedKey,
 			Label:  label,

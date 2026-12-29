@@ -226,7 +226,7 @@ func (f *SubprocessYFinanceFetcher) runSubprocess(ctx context.Context, extraArgs
 
 func (f *SubprocessYFinanceFetcher) FetchQuote(ctx context.Context, symbol string) (RawYFinanceQuote, error) {
 	cleaned := strings.TrimSpace(symbol)
-	extraArgs := []string{"--mode", "quote", cleaned}
+	extraArgs := []string{"--mode", "quote", "--", cleaned}
 	stdout, _, err := f.runSubprocess(
 		ctx,
 		extraArgs,
@@ -248,13 +248,14 @@ func (f *SubprocessYFinanceFetcher) FetchQuote(ctx context.Context, symbol strin
 }
 
 func (f *SubprocessYFinanceFetcher) FetchHistory(ctx context.Context, symbol, startDate, endDate string) (RawYFinanceHistory, error) {
-	extraArgs := []string{symbol}
+	extraArgs := []string{}
 	if strings.TrimSpace(startDate) != "" {
 		extraArgs = append(extraArgs, "--start", strings.TrimSpace(startDate))
 	}
 	if strings.TrimSpace(endDate) != "" {
 		extraArgs = append(extraArgs, "--end", strings.TrimSpace(endDate))
 	}
+	extraArgs = append(extraArgs, "--", strings.TrimSpace(symbol))
 	stdout, _, err := f.runSubprocess(
 		ctx,
 		extraArgs,

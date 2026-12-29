@@ -17,11 +17,13 @@ import (
 func RegisterSettingsOpsRoutes(s *Server, mgr *db.DBManager) {
 	s.setDBManager(mgr)
 	ts := s.Templates()
-	_ = ts.RegisterPage("settings", "templates/settings.html", "templates/partials/settings_form.html", "templates/partials/settings_tabs.html")
+	_ = ts.RegisterPage("settings", "templates/settings.html", "templates/partials/settings_form.html", "templates/partials/settings_tabs.html", "templates/partials/settings_benchmarks.html")
 	_ = ts.RegisterPage("ops", "templates/ops.html", "templates/partials/settings_tabs.html")
 
 	s.HandleFunc("GET /settings", handleGetSettings(s, mgr))
 	s.HandleFunc("POST /settings/market-data", handlePostMarketData(s, mgr))
+	s.HandleFunc("POST /settings/benchmarks", handlePostBenchmarksAdd(s, mgr))
+	s.HandleFunc("POST /settings/benchmarks/delete", handlePostBenchmarksDelete(s, mgr))
 	s.HandleFunc("GET /ops", handleGetOps(s, mgr))
 	s.HandleFunc("GET /ops/backup", handleGetBackup(mgr))
 	s.HandleFunc("GET /ops/export.json", handleGetExportJSON(mgr))

@@ -91,26 +91,6 @@
         </div>
       </div>
     </section>
-    <section class="section" aria-labelledby="benchmarks-settings-heading">
-      <div class="section-header">
-        <h2 id="benchmarks-settings-heading" class="section-title">{{t "settings.benchmarks_title"}}</h2>
-        <span class="section-note">{{t "settings.benchmarks_note"}}</span>
-      </div>
-      <input type="hidden" name="enabled_benchmarks_present" value="1">
-      <div class="benchmark-settings-grid">
-        {{range .BenchmarkOptions}}
-        <label class="form-checkbox-row benchmark-settings-item" for="benchmark_{{.Key}}">
-          <input id="benchmark_{{.Key}}" name="enabled_benchmarks" type="checkbox" value="{{.Key}}"{{if .Checked}} checked{{end}}>
-          <span class="benchmark-settings-text">
-            <span>{{.Label}}</span>
-            <span class="benchmark-settings-meta mono">{{.Ticker}} · {{.Currency}}</span>
-          </span>
-        </label>
-        {{end}}
-      </div>
-      {{with index .FieldErrors "enabled_benchmarks"}}<p class="form-error" role="alert">{{.}}</p>{{end}}
-      <p class="form-hint">{{t "settings.benchmarks_hint"}}</p>
-    </section>
     <section class="section" aria-labelledby="provider-settings-heading">
       <div class="section-header">
         <h2 id="provider-settings-heading" class="section-title">{{t "settings.provider_title"}}</h2>

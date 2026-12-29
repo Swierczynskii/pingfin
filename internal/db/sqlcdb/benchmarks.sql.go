@@ -9,6 +9,15 @@ import (
 	"context"
 )
 
+const deleteBenchmarkPrices = `-- name: DeleteBenchmarkPrices :exec
+DELETE FROM benchmark_prices WHERE benchmark_key = ?
+`
+
+func (q *Queries) DeleteBenchmarkPrices(ctx context.Context, benchmarkKey string) error {
+	_, err := q.db.ExecContext(ctx, deleteBenchmarkPrices, benchmarkKey)
+	return err
+}
+
 const getLatestBenchmarkPriceAsOf = `-- name: GetLatestBenchmarkPriceAsOf :one
 SELECT benchmark_key, price_date, close_micros AS price_micros, currency
 FROM benchmark_prices
@@ -39,6 +48,33 @@ func (q *Queries) GetLatestBenchmarkPriceAsOf(ctx context.Context, arg GetLatest
 		&i.Currency,
 	)
 	return i, err
+}
+
+const listBenchmarkCurrencies = `-- name: ListBenchmarkCurrencies :many
+SELECT DISTINCT currency FROM benchmark_prices
+`
+
+func (q *Queries) ListBenchmarkCurrencies(ctx context.Context) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, listBenchmarkCurrencies)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var currency string
+		if err := rows.Scan(&currency); err != nil {
+			return nil, err
+		}
+		items = append(items, currency)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listBenchmarkPriceHistoryRange = `-- name: ListBenchmarkPriceHistoryRange :many

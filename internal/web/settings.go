@@ -9,7 +9,6 @@ import (
 	"strconv"
 	"strings"
 
-	"pingfin/internal/benchmarks"
 	"pingfin/internal/db"
 	"pingfin/internal/db/sqlcdb"
 	"pingfin/internal/sqlutil"
@@ -18,14 +17,6 @@ import (
 type settingsOption struct {
 	Value string
 	Label string
-}
-
-type settingsBenchmarkOption struct {
-	Key      string
-	Label    string
-	Ticker   string
-	Currency string
-	Checked  bool
 }
 
 type settingsFormValues struct {
@@ -37,7 +28,7 @@ type settingsFormValues struct {
 	LiveQuotesEnabled         bool
 	LiveQuotesIntervalMinutes int
 	MarketHoursOnly           bool
-	EnabledBenchmarks         []string
+	EnabledBenchmarks         []db.BenchmarkConfig
 }
 
 var currencyOptionKeys = [][2]string{
@@ -78,27 +69,6 @@ func buildSettingsContext(s *Server, lang string, form settingsFormValues, banne
 			Label: tr.Translate(lang, "settings.live_quotes_interval_option", "minutes", minutes),
 		})
 	}
-	selectedBenchmarks := make(map[string]bool, len(form.EnabledBenchmarks))
-	for _, k := range form.EnabledBenchmarks {
-		selectedBenchmarks[k] = true
-	}
-	allBenchmarks := benchmarks.All()
-	benchmarkOptions := make([]settingsBenchmarkOption, 0, len(allBenchmarks))
-	for _, def := range allBenchmarks {
-		label := def.FallbackEN
-		if def.LabelKey != "" {
-			if translated := tr.Translate(lang, def.LabelKey); translated != "" && translated != def.LabelKey {
-				label = translated
-			}
-		}
-		benchmarkOptions = append(benchmarkOptions, settingsBenchmarkOption{
-			Key:      def.Key,
-			Label:    label,
-			Ticker:   def.Ticker,
-			Currency: def.Currency,
-			Checked:  selectedBenchmarks[def.Key],
-		})
-	}
 	data := map[string]any{
 		"Title":                     tr.Translate(lang, "settings.page_title"),
 		"ActiveNav":                 "settings",
@@ -107,7 +77,7 @@ func buildSettingsContext(s *Server, lang string, form settingsFormValues, banne
 		"CurrencyOptions":           makeOpts(currencyOptionKeys),
 		"IKZEModeOptions":           makeOpts(ikzeModeOptionKeys),
 		"LiveQuotesIntervalOptions": intervalOptions,
-		"BenchmarkOptions":          benchmarkOptions,
+		"BenchmarkSection":          buildBenchmarkSection(tr, lang, form.EnabledBenchmarks, fieldErrors["benchmarks"]),
 		"FormValues":                form,
 		"FieldErrors":               fieldErrors,
 		"IncludeOobBanner":          includeOOB,
@@ -131,7 +101,7 @@ func formFromSettings(cur db.MarketDataSettings) settingsFormValues {
 		LiveQuotesEnabled:         cur.LiveQuotesEnabled,
 		LiveQuotesIntervalMinutes: cur.LiveQuotesIntervalMinutes,
 		MarketHoursOnly:           cur.MarketHoursOnly,
-		EnabledBenchmarks:         append([]string(nil), cur.EnabledBenchmarks...),
+		EnabledBenchmarks:         append([]db.BenchmarkConfig(nil), cur.EnabledBenchmarks...),
 	}
 }
 
@@ -262,16 +232,6 @@ func handlePostMarketData(s *Server, mgr *db.DBManager) http.HandlerFunc {
 				rawLiveQuotesInterval = parsed
 			}
 		}
-		_, benchmarksMarkerPresent := r.PostForm["enabled_benchmarks_present"]
-		rawSubmittedBenchmarks, benchmarksFieldPresent := r.PostForm["enabled_benchmarks"]
-		benchmarksSubmitted := benchmarksMarkerPresent || benchmarksFieldPresent
-		rawEnabledBenchmarks := append([]string(nil), current.EnabledBenchmarks...)
-		var invalidBenchmarks []string
-		if benchmarksSubmitted {
-			valid, invalid := benchmarks.NormalizeKeys(rawSubmittedBenchmarks)
-			rawEnabledBenchmarks = valid
-			invalidBenchmarks = invalid
-		}
 
 		fieldErrors := map[string]string{}
 		if rawLangPresent {
@@ -301,9 +261,6 @@ func handlePostMarketData(s *Server, mgr *db.DBManager) http.HandlerFunc {
 		if rawLiveQuotesIntervalInvalid {
 			fieldErrors["live_quotes_interval_minutes"] = "Interval must be between 1 and 1440 minutes."
 		}
-		if len(invalidBenchmarks) > 0 {
-			fieldErrors["enabled_benchmarks"] = fmt.Sprintf("Unknown benchmark selection: %s", strings.Join(invalidBenchmarks, ", "))
-		}
 
 		renderValidationError := func(errs map[string]string) {
 			banner := Banner{
@@ -321,7 +278,7 @@ func handlePostMarketData(s *Server, mgr *db.DBManager) http.HandlerFunc {
 				LiveQuotesEnabled:         rawLiveQuotesEnabled,
 				LiveQuotesIntervalMinutes: rawLiveQuotesInterval,
 				MarketHoursOnly:           rawMarketHoursOnly,
-				EnabledBenchmarks:         rawEnabledBenchmarks,
+				EnabledBenchmarks:         current.EnabledBenchmarks,
 			}
 			data := buildSettingsContext(s, lang, form, &banner, errs, isHtmx, s.YFinanceAvailable())
 			s.RenderPageOrPartial(w, r, "settings", "settings_form", data, http.StatusUnprocessableEntity)
@@ -342,9 +299,7 @@ func handlePostMarketData(s *Server, mgr *db.DBManager) http.HandlerFunc {
 			LiveQuotesEnabled:         rawLiveQuotesEnabled,
 			LiveQuotesIntervalMinutes: rawLiveQuotesInterval,
 			MarketHoursOnly:           rawMarketHoursOnly,
-		}
-		if benchmarksSubmitted {
-			update.EnabledBenchmarks = rawEnabledBenchmarks
+			EnabledBenchmarks:         current.EnabledBenchmarks,
 		}
 		if err := ensureSettingsTable(r, mgr); err != nil {
 			writeJSONDetail(w, http.StatusInternalServerError, err.Error())
@@ -368,8 +323,6 @@ func handlePostMarketData(s *Server, mgr *db.DBManager) http.HandlerFunc {
 				field = "ike_custom_limit"
 			case strings.Contains(msg, "ikze_custom_limit"):
 				field = "ikze_custom_limit"
-			case strings.Contains(msg, "enabled_benchmarks"):
-				field = "enabled_benchmarks"
 			}
 			renderValidationError(map[string]string{field: msg})
 			return

@@ -311,7 +311,7 @@ func TestNBPCurrencyDiscoveryIncludesConfiguredBenchmarks(t *testing.T) {
 	if _, err := db.SaveMarketDataSettings(ctx, q, db.MarketDataSettingsUpdate{
 		MarketDataProvider: db.ProviderYfinance,
 		ReportingCurrency:  db.CurrencyPLN,
-		EnabledBenchmarks:  []string{"wig20", "nikkei225"},
+		EnabledBenchmarks:  []db.BenchmarkConfig{{Key: "wig20", Symbol: "ETFBW20TR.WA", Label: "WIG20 (Warsaw)", Currency: "PLN"}, {Key: "nikkei225", Symbol: "^N225", Label: "Nikkei 225 (Japan)", Currency: "JPY"}},
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -327,7 +327,7 @@ func TestNBPCurrencyDiscoveryIncludesConfiguredBenchmarks(t *testing.T) {
 	if _, err := db.SaveMarketDataSettings(ctx, q, db.MarketDataSettingsUpdate{
 		MarketDataProvider: db.ProviderYfinance,
 		ReportingCurrency:  db.CurrencyPLN,
-		EnabledBenchmarks:  []string{"wig20"},
+		EnabledBenchmarks:  []db.BenchmarkConfig{{Key: "wig20", Symbol: "ETFBW20TR.WA", Label: "WIG20 (Warsaw)", Currency: "PLN"}},
 	}); err != nil {
 		t.Fatal(err)
 	}

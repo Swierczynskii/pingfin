@@ -237,7 +237,7 @@ func writeFakeYFinanceScript(t *testing.T) string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "fake_yfinance.sh")
 	script := "#!/bin/sh\n" +
-		"if [ \"$1\" = \"FAIL\" ]; then echo boom >&2; exit 3; fi\n" +
+		"for a in \"$@\"; do if [ \"$a\" = \"FAIL\" ]; then echo boom >&2; exit 3; fi; done\n" +
 		"echo '{\"prices\":[{\"date\":\"2026-12-01\",\"open\":10,\"high\":11,\"low\":9,\"close\":10.5,\"volume\":100}],\"dividends\":[{\"date\":\"2026-12-01\",\"amount\":0.25}],\"splits\":[],\"currency\":\"USD\"}'\n"
 	if err := os.WriteFile(path, []byte(script), 0o755); err != nil {
 		t.Fatal(err)
@@ -430,7 +430,7 @@ func TestSyncBenchmarkResetsHistoryOnProviderSymbolChange(t *testing.T) {
 			if _, err := db.SaveMarketDataSettings(ctx, mgr.Queries(), db.MarketDataSettingsUpdate{
 				MarketDataProvider: db.ProviderYfinance,
 				ReportingCurrency:  db.CurrencyPLN,
-				EnabledBenchmarks:  []string{"mwig40"},
+				EnabledBenchmarks:  []db.BenchmarkConfig{{Key: "mwig40", Symbol: "ETFBM40TR.WA", Label: "mWIG40 (Warsaw)", Currency: "PLN"}},
 			}); err != nil {
 				t.Fatal(err)
 			}
@@ -539,7 +539,7 @@ func TestSyncBenchmarkRespectsEnabledSettingsAndKeepsDeselectedHistory(t *testin
 	if _, err := db.SaveMarketDataSettings(ctx, mgr.Queries(), db.MarketDataSettingsUpdate{
 		MarketDataProvider: db.ProviderYfinance,
 		ReportingCurrency:  db.CurrencyPLN,
-		EnabledBenchmarks:  []string{"nikkei225"},
+		EnabledBenchmarks:  []db.BenchmarkConfig{{Key: "nikkei225", Symbol: "^N225", Label: "Nikkei 225 (Japan)", Currency: "JPY"}},
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -902,5 +902,100 @@ func TestEnsureETLSchemaRepairsStaleUserVersion(t *testing.T) {
 	}
 	if version != db.SchemaUserVersion {
 		t.Fatalf("user_version = %d want %d", version, db.SchemaUserVersion)
+	}
+}
+
+func TestSyncBenchmarkFailsOnMissingCurrency(t *testing.T) {
+	mgr, _ := newTestManager(t)
+	ctx := context.Background()
+	if _, err := db.SaveMarketDataSettings(ctx, mgr.Queries(), db.MarketDataSettingsUpdate{
+		MarketDataProvider: db.ProviderYfinance,
+		ReportingCurrency:  db.CurrencyPLN,
+		EnabledBenchmarks:  []db.BenchmarkConfig{{Key: "custom.xx", Symbol: "CUSTOM.XX", Label: "Custom", Currency: ""}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	fetcher := &fakeYFFetcher{responses: map[string]any{
+		"CUSTOM.XX": RawYFinanceHistory{
+			Currency: "",
+			Prices:   []RawPriceRow{{Date: "2026-12-03", Close: 123.45}},
+		},
+	}}
+	summary, err := SyncMarketData(ctx, mgr.DB(), mgr.Queries(), MarketSyncOptions{
+		AsOfDate: "2026-12-04", YFinanceFetcher: fetcher, Log: func(string, ...any) {},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if summary.BenchmarksTotal != 1 || summary.BenchmarksFailed != 1 || summary.BenchmarksSynced != 0 || summary.BenchmarkPricesWritten != 0 {
+		t.Fatalf("summary = %+v", summary)
+	}
+	if len(summary.BenchmarkOutcomes) != 1 || summary.BenchmarkOutcomes[0].Status != "failed" ||
+		summary.BenchmarkOutcomes[0].Error == nil || *summary.BenchmarkOutcomes[0].Error != "missing currency for benchmark prices" {
+		t.Fatalf("outcomes = %+v", summary.BenchmarkOutcomes)
+	}
+	var count int
+	if err := mgr.DB().QueryRowContext(ctx, "SELECT COUNT(*) FROM benchmark_prices WHERE benchmark_key = 'custom.xx'").Scan(&count); err != nil {
+		t.Fatal(err)
+	}
+	if count != 0 {
+		t.Fatalf("benchmark_prices count = %d want 0", count)
+	}
+}
+
+func TestSyncBenchmarkFXTopUpOnlyFetchesNewCurrencies(t *testing.T) {
+	mgr, _ := newTestManager(t)
+	ctx := context.Background()
+	exec(t, mgr, `
+		INSERT INTO fx_rates (rate_date, currency, rate_e6, table_no, source)
+		VALUES ('2026-12-03', 'USD', 4000000, '001/A/NBP', 'NBP'),
+		       ('2026-12-03', 'EUR', 4300000, '001/A/NBP', 'NBP')`)
+	if _, err := db.SaveMarketDataSettings(ctx, mgr.Queries(), db.MarketDataSettingsUpdate{
+		MarketDataProvider: db.ProviderYfinance,
+		ReportingCurrency:  db.CurrencyPLN,
+		EnabledBenchmarks: []db.BenchmarkConfig{
+			{Key: "sp500", Symbol: "^GSPC", Label: "S&P 500 (US)", Currency: "USD"},
+			{Key: "nesn.sw", Symbol: "NESN.SW", Label: "Nestle", Currency: ""},
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	yf := &fakeYFFetcher{responses: map[string]any{
+		"^GSPC":   RawYFinanceHistory{Currency: "USD", Prices: []RawPriceRow{{Date: "2026-12-03", Close: 6000}}},
+		"NESN.SW": RawYFinanceHistory{Currency: "CHF", Prices: []RawPriceRow{{Date: "2026-12-03", Close: 80}}},
+	}}
+	var requestedURLs []string
+	nbpFetcher := FetcherFunc(func(_ context.Context, url string) ([]byte, error) {
+		requestedURLs = append(requestedURLs, url)
+		return []byte(`{"rates":[{"no":"234/A/NBP/2026","effectiveDate":"2026-12-03","mid":4.55}]}`), nil
+	})
+	summary, err := SyncMarketData(ctx, mgr.DB(), mgr.Queries(), MarketSyncOptions{
+		AsOfDate:        "2026-12-04",
+		YFinanceFetcher: yf,
+		NBPFetcher:      nbpFetcher,
+		SyncBenchmarkFX: true,
+		Now:             func() time.Time { return time.Date(2026, 12, 4, 12, 0, 0, 0, time.UTC) },
+		Log:             func(string, ...any) {},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if summary.BenchmarksSynced != 2 {
+		t.Fatalf("summary = %+v", summary)
+	}
+	if len(requestedURLs) == 0 {
+		t.Fatalf("expected NBP FX top-up for CHF, got no requests")
+	}
+	for _, u := range requestedURLs {
+		if !strings.Contains(u, "/CHF/") {
+			t.Errorf("unexpected NBP FX top-up URL %q (expected only CHF)", u)
+		}
+	}
+	var chfCount int
+	if err := mgr.DB().QueryRowContext(ctx, "SELECT COUNT(*) FROM fx_rates WHERE currency = 'CHF'").Scan(&chfCount); err != nil {
+		t.Fatal(err)
+	}
+	if chfCount == 0 {
+		t.Fatalf("expected CHF rate persisted in fx_rates")
 	}
 }

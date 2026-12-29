@@ -11,25 +11,21 @@
   let activeBenchmarks = [];
   let modeFlashTimer = null;
   const benchmarkLabels = new Map();
-
   function benchmarkPalette(tokens) {
     return [
       tokens.seriesOchre, tokens.seriesIndigo, tokens.seriesTerracotta, tokens.seriesPlum,
       tokens.seriesSlate, tokens.seriesIndigo4, tokens.seriesOchre3, tokens.seriesPlum3,
     ];
   }
-
   function benchmarkColor(idx, tokens) {
     const palette = benchmarkPalette(tokens);
     return palette[idx % palette.length];
   }
-
   function destroyChart() {
     if (activeOverlay) { activeOverlay.hide(); activeOverlay = null; }
     if (activeChart) { activeChart.remove(); activeChart = null; }
     if (unbindResize) { unbindResize(); unbindResize = null; }
   }
-
   function syncChartLegend(visibleKeys) {
     const visible = new Set(visibleKeys || []);
     document.querySelectorAll("[data-legend-series]").forEach((item) => {
@@ -124,6 +120,16 @@
     }
   }
 
+  function updateBenchmarkStatus(noDataBenchmarks) {
+    const el = document.getElementById("benchmark-chart-status");
+    if (!el || !noDataBenchmarks || !noDataBenchmarks.length) {
+      if (el) { el.hidden = true; el.textContent = ""; }
+      return;
+    }
+    el.hidden = false;
+    el.textContent = noDataBenchmarks.map((b) => (I18N.benchmarkNoData || "Benchmark __LABEL__: no data available yet.").replace("__LABEL__", b.label || b.key)).join(" ");
+  }
+
   function updateSummaryVisibility(hasData) {
     const summary = document.getElementById("investments-chart-summary");
     const defaultRow = document.getElementById("investments-period-default");
@@ -161,6 +167,7 @@
       updatePeriodDelta([], "");
       updateRangeTwrPill(null, activeRange);
       updateBenchmarkLegend(null, []);
+      updateBenchmarkStatus([]);
       syncChartLegend([]);
       updateSummaryVisibility(false);
       return;
@@ -194,13 +201,13 @@
         valueClass: (val) => PingFinCharts.deltaClass(val),
       });
 
+      const byKey = new Map();
+      for (const entry of extractPayloadBenchmarks(payload)) {
+        if (entry && entry.key) byKey.set(entry.key, entry);
+      }
       if (activeBenchmarks.length > 0) {
         const minTime = points[0].time;
         const maxTime = points[points.length - 1].time;
-        const byKey = new Map();
-        for (const entry of extractPayloadBenchmarks(payload)) {
-          if (entry && entry.key) byKey.set(entry.key, entry);
-        }
         activeBenchmarks.forEach((key, idx) => {
           const entry = byKey.get(key);
           if (!entry || !Array.isArray(entry.points) || entry.points.length === 0) return;
@@ -232,6 +239,14 @@
           plottedBenchmarks.push({ key, label, color, rebased: rebasedBench, byTime: benchByTime });
         });
       }
+
+      updateBenchmarkStatus(activeBenchmarks.filter((key) => {
+        const entry = byKey.get(key);
+        return !entry || !Array.isArray(entry.points) || entry.points.length === 0;
+      }).map((key) => {
+        const entry = byKey.get(key);
+        return { key, label: entry && entry.label ? entry.label : (benchmarkLabels.get(key) || key) };
+      }));
 
       const twrSeries = chart.addSeries(LightweightCharts.LineSeries, {
         color: tokens.seriesCeladon,
@@ -268,6 +283,7 @@
       }
     } else {
       syncChartLegend(["value", "cost"]);
+      updateBenchmarkStatus([]);
       const valSeries = chart.addSeries(LightweightCharts.AreaSeries, {
         lineColor: tokens.seriesIndigo,
         topColor: "rgba(46, 64, 87, 0.16)",

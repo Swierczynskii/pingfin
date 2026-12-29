@@ -307,6 +307,12 @@ func (m *DBManager) WithTx(ctx context.Context, fn func(*sql.Tx) error) error {
 	return nil
 }
 
+func (m *DBManager) WithWriteTx(ctx context.Context, fn func(*sqlcdb.Queries) error) error {
+	return m.WithTx(ctx, func(tx *sql.Tx) error {
+		return fn(sqlcdb.New(tx))
+	})
+}
+
 func (m *DBManager) WithReadQueries(fn func(*sqlcdb.Queries) error) error {
 	m.mu.RLock()
 	defer m.mu.RUnlock()

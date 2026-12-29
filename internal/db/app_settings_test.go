@@ -4,12 +4,10 @@ import (
 	"context"
 	"path/filepath"
 	"reflect"
-	"strings"
 	"testing"
 
 	"github.com/shopspring/decimal"
 
-	"pingfin/internal/benchmarks"
 	"pingfin/internal/db/sqlcdb"
 )
 
@@ -304,23 +302,31 @@ func TestEnabledBenchmarksSettingsDefaultsSaveLoadAndValidation(t *testing.T) {
 	mgr, _ := newTestManager(t)
 	ctx := context.Background()
 
+	defaultConfigs := defaultBenchmarkConfigs()
 	keys, err := LoadEnabledBenchmarks(ctx, mgr.Queries())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !reflect.DeepEqual(keys, benchmarks.DefaultKeys()) {
-		t.Fatalf("default keys = %v want %v", keys, benchmarks.DefaultKeys())
+	if !reflect.DeepEqual(keys, defaultConfigs) {
+		t.Fatalf("default configs = %v want %v", keys, defaultConfigs)
 	}
 
 	saved, err := SaveMarketDataSettings(ctx, mgr.Queries(), MarketDataSettingsUpdate{
 		MarketDataProvider: ProviderYfinance,
 		ReportingCurrency:  CurrencyPLN,
-		EnabledBenchmarks:  []string{"nikkei225", "wig20", "nikkei225"},
+		EnabledBenchmarks: []BenchmarkConfig{
+			{Key: "nikkei225", Symbol: "^N225", Label: "Nikkei 225 (Japan)", Currency: "JPY"},
+			{Key: "wig20", Symbol: "ETFBW20TR.WA", Label: "WIG20 (Warsaw)", Currency: "PLN"},
+			{Key: "nikkei225", Symbol: "^N225", Label: "Nikkei 225 (Japan)", Currency: "JPY"},
+		},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	wantCustom := []string{"wig20", "nikkei225"}
+	wantCustom := []BenchmarkConfig{
+		{Key: "nikkei225", Symbol: "^N225", Label: "Nikkei 225 (Japan)", Currency: "JPY"},
+		{Key: "wig20", Symbol: "ETFBW20TR.WA", Label: "WIG20 (Warsaw)", Currency: "PLN"},
+	}
 	if !reflect.DeepEqual(saved.EnabledBenchmarks, wantCustom) {
 		t.Fatalf("saved benchmarks = %v want %v", saved.EnabledBenchmarks, wantCustom)
 	}
@@ -339,7 +345,7 @@ func TestEnabledBenchmarksSettingsDefaultsSaveLoadAndValidation(t *testing.T) {
 	cleared, err := SaveMarketDataSettings(ctx, mgr.Queries(), MarketDataSettingsUpdate{
 		MarketDataProvider: ProviderYfinance,
 		ReportingCurrency:  CurrencyPLN,
-		EnabledBenchmarks:  []string{},
+		EnabledBenchmarks:  []BenchmarkConfig{},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -358,9 +364,21 @@ func TestEnabledBenchmarksSettingsDefaultsSaveLoadAndValidation(t *testing.T) {
 	if _, err := SaveMarketDataSettings(ctx, mgr.Queries(), MarketDataSettingsUpdate{
 		MarketDataProvider: ProviderYfinance,
 		ReportingCurrency:  CurrencyPLN,
-		EnabledBenchmarks:  []string{"wig20", "not_a_real_index"},
-	}); err == nil || !strings.Contains(err.Error(), "enabled_benchmarks") {
-		t.Fatalf("expected enabled_benchmarks validation error, got %v", err)
+		EnabledBenchmarks: []BenchmarkConfig{
+			{Key: "vwce-de", Symbol: "VWCE.DE", Label: "VWCE", Currency: "EUR"},
+		},
+	}); err != nil {
+		t.Fatalf("expected arbitrary symbol to be accepted, got %v", err)
+	}
+
+	if _, err := SaveMarketDataSettings(ctx, mgr.Queries(), MarketDataSettingsUpdate{
+		MarketDataProvider: ProviderYfinance,
+		ReportingCurrency:  CurrencyPLN,
+		EnabledBenchmarks: []BenchmarkConfig{
+			{Key: "bad", Symbol: "-BAD", Label: "bad", Currency: ""},
+		},
+	}); err == nil {
+		t.Fatalf("expected leading-dash symbol to be rejected")
 	}
 
 	if err := mgr.Queries().UpsertAppSetting(ctx, sqlcdb.UpsertAppSettingParams{
@@ -372,7 +390,47 @@ func TestEnabledBenchmarksSettingsDefaultsSaveLoadAndValidation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !reflect.DeepEqual(fallback, benchmarks.DefaultKeys()) {
-		t.Fatalf("corrupt json fallback = %v want %v", fallback, benchmarks.DefaultKeys())
+	if !reflect.DeepEqual(fallback, defaultConfigs) {
+		t.Fatalf("corrupt json fallback = %v want %v", fallback, defaultConfigs)
+	}
+}
+
+func TestBenchmarkConfigLegacyMigration(t *testing.T) {
+	mgr, _ := newTestManager(t)
+	ctx := context.Background()
+
+	if err := mgr.Queries().UpsertAppSetting(ctx, sqlcdb.UpsertAppSettingParams{
+		Key:       KeyEnabledBenchmarks,
+		Value:     `["wig20","sp500"]`,
+		UpdatedAt: utcNowISO(),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := LoadEnabledBenchmarks(ctx, mgr.Queries())
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []BenchmarkConfig{
+		{Key: "wig20", Symbol: "ETFBW20TR.WA", Label: "WIG20 (Warsaw)", Currency: "PLN"},
+		{Key: "sp500", Symbol: "^GSPC", Label: "S&P 500 (US)", Currency: "USD"},
+	}
+	if !reflect.DeepEqual(loaded, want) {
+		t.Fatalf("legacy migration = %v want %v", loaded, want)
+	}
+
+	saved, err := SaveMarketDataSettings(ctx, mgr.Queries(), MarketDataSettingsUpdate{
+		MarketDataProvider: ProviderYfinance,
+		ReportingCurrency:  CurrencyPLN,
+		EnabledBenchmarks:  loaded,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	roundTrip, err := LoadEnabledBenchmarks(ctx, mgr.Queries())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(roundTrip, saved.EnabledBenchmarks) {
+		t.Fatalf("round trip = %v want %v", roundTrip, saved.EnabledBenchmarks)
 	}
 }

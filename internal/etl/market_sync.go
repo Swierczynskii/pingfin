@@ -63,6 +63,9 @@ type MarketSyncOptions struct {
 	Providers          map[MarketDataSource]MarketProvider
 	YFinanceFetcher    YFinanceFetcher
 	YfinanceCmd        string
+	NBPFetcher         Fetcher
+	NBPBaseURL         string
+	SyncBenchmarkFX    bool
 	MinRequestInterval time.Duration
 	Max429Retries      int
 	Backoff429         time.Duration
@@ -393,6 +396,16 @@ func SyncMarketData(ctx context.Context, db *sql.DB, q *sqlcdb.Queries, opts Mar
 		}
 	}
 
+	var initialFXCurrencies map[string]bool
+	if opts.SyncBenchmarkFX || opts.NBPFetcher != nil {
+		if discovered, derr := DiscoverNBPCurrencies(ctx, q); derr == nil {
+			initialFXCurrencies = make(map[string]bool, len(discovered))
+			for _, c := range discovered {
+				initialFXCurrencies[strings.ToUpper(strings.TrimSpace(c))] = true
+			}
+		}
+	}
+
 	benchmarks, err := syncBenchmarkIndices(ctx, db, settings, providers, endDate, yfAvailable, opts, throttle, opts.BaseRowsWritten+summary.RowsWritten)
 	if err != nil {
 		return summary, err
@@ -405,6 +418,11 @@ func SyncMarketData(ctx context.Context, db *sql.DB, q *sqlcdb.Queries, opts Mar
 	summary.BenchmarkPricesWritten = benchmarks.pricesWritten
 	summary.BenchmarkOutcomes = benchmarks.outcomes
 	summary.RowsWritten += benchmarks.pricesWritten
+
+	if (opts.SyncBenchmarkFX || opts.NBPFetcher != nil) && benchmarks.pricesWritten > 0 {
+		topUpBenchmarkFXRates(ctx, q, initialFXCurrencies, opts)
+	}
+
 	if opts.ActiveRun != nil {
 		rowsNow := opts.BaseRowsWritten + summary.RowsWritten
 		_ = opts.ActiveRun.UpdateProgress(ctx, nil, &rowsNow)

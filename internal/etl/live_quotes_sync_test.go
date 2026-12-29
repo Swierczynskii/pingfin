@@ -161,7 +161,7 @@ func TestYFinanceSubprocessFetchQuote(t *testing.T) {
 	t.Parallel()
 	script := filepath.Join(t.TempDir(), "quote.sh")
 	content := "#!/bin/sh\n" +
-		"if [ \"$1\" = \"--mode\" ] && [ \"$2\" = \"quote\" ] && [ \"$3\" = \"AAPL\" ]; then\n" +
+		"if [ \"$1\" = \"--mode\" ] && [ \"$2\" = \"quote\" ] && [ \"$4\" = \"AAPL\" ]; then\n" +
 		"  echo '{\"symbol\":\"AAPL\",\"price\":231.5,\"previous_close\":230.0,\"currency\":\"USD\",\"quoted_at\":\"2026-12-18T15:30:00Z\"}'\n" +
 		"else\n" +
 		"  echo bad >&2; exit 2\n" +

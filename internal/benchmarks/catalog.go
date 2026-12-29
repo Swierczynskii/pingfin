@@ -165,6 +165,19 @@ func FilterByKeys(keys []string) []Definition {
 	return out
 }
 
+func ByKey(key string) (Definition, bool) {
+	trimmed := strings.TrimSpace(key)
+	if trimmed == "" {
+		return Definition{}, false
+	}
+	for _, def := range catalog {
+		if strings.EqualFold(def.Key, trimmed) {
+			return cloneDefinition(def), true
+		}
+	}
+	return Definition{}, false
+}
+
 func NormalizeKeys(keys []string) ([]string, []string) {
 	seen := make(map[string]bool, len(keys))
 	var invalid []string

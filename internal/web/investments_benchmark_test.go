@@ -350,7 +350,7 @@ func TestInvestmentsPageRendersBenchmarkSelector(t *testing.T) {
 	if _, err := db.SaveMarketDataSettings(context.Background(), mgr.Queries(), db.MarketDataSettingsUpdate{
 		MarketDataProvider: db.ProviderYfinance,
 		ReportingCurrency:  db.CurrencyPLN,
-		EnabledBenchmarks:  []string{"wig20", "nikkei225"},
+		EnabledBenchmarks:  []db.BenchmarkConfig{{Key: "wig20", Symbol: "ETFBW20TR.WA", Label: "WIG20 (Warsaw)", Currency: "PLN"}, {Key: "nikkei225", Symbol: "^N225", Label: "Nikkei 225 (Japan)", Currency: "JPY"}},
 	}); err != nil {
 		t.Fatalf("SaveMarketDataSettings custom benchmarks: %v", err)
 	}
@@ -399,5 +399,37 @@ func TestInvestmentsPageRendersBenchmarkSelector(t *testing.T) {
 		if !strings.Contains(bodyPL, want) {
 			t.Errorf("PL investments body missing %q", want)
 		}
+	}
+
+	recPerfPL := doRequest(ids.handler, http.MethodGet, "/investments/performance.json?currency=PLN&as_of=2025-12-31&benchmark=wig20", nil, nil)
+	if recPerfPL.Code != http.StatusOK {
+		t.Fatalf("performance.json PL status=%d body=%s", recPerfPL.Code, recPerfPL.Body.String())
+	}
+	var perfPL invPerfBenchmarkPayload
+	if err := json.Unmarshal(recPerfPL.Body.Bytes(), &perfPL); err != nil {
+		t.Fatalf("decode performance.json PL: %v", err)
+	}
+	if len(perfPL.Benchmarks) != 1 || perfPL.Benchmarks[0].Label != "WIG20 (Warszawa)" {
+		t.Fatalf("PL performance.json benchmarks=%+v want label WIG20 (Warszawa)", perfPL.Benchmarks)
+	}
+
+	if _, err := db.SaveMarketDataSettings(context.Background(), mgr.Queries(), db.MarketDataSettingsUpdate{
+		MarketDataProvider: db.ProviderYfinance,
+		ReportingCurrency:  db.CurrencyPLN,
+		UILanguage:         db.UILanguagePL,
+		EnabledBenchmarks:  []db.BenchmarkConfig{{Key: "wig20", Symbol: "ETFBW20TR.WA", Label: "Mój WIG", Currency: "PLN"}},
+	}); err != nil {
+		t.Fatalf("SaveMarketDataSettings custom label: %v", err)
+	}
+	recCustomLabel := doRequest(ids.handler, http.MethodGet, "/investments/performance.json?currency=PLN&as_of=2025-12-31&benchmark=wig20", nil, nil)
+	if recCustomLabel.Code != http.StatusOK {
+		t.Fatalf("performance.json custom label status=%d", recCustomLabel.Code)
+	}
+	var perfCustom invPerfBenchmarkPayload
+	if err := json.Unmarshal(recCustomLabel.Body.Bytes(), &perfCustom); err != nil {
+		t.Fatalf("decode performance.json custom label: %v", err)
+	}
+	if len(perfCustom.Benchmarks) != 1 || perfCustom.Benchmarks[0].Label != "Mój WIG" {
+		t.Fatalf("custom label performance.json benchmarks=%+v want Mój WIG", perfCustom.Benchmarks)
 	}
 }

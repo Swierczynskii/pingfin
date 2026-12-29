@@ -1,0 +1,60 @@
+{{define "settings_benchmarks"}}
+<section class="section" id="benchmark-settings-section" aria-labelledby="benchmarks-settings-heading">
+  <div class="section-header">
+    <h2 id="benchmarks-settings-heading" class="section-title">{{t "settings.benchmarks_title"}}</h2>
+    <span class="section-note">{{t "settings.benchmarks_note"}}</span>
+  </div>
+  {{with .BenchmarkSection.FieldError}}
+  <p class="form-error" role="alert">{{.}}</p>
+  {{end}}
+  <form class="benchmark-add-form" hx-post="/settings/benchmarks" hx-target="#benchmark-settings-section" hx-swap="outerHTML">
+    <div class="form-grid">
+      <div class="form-field">
+        <label class="form-label" for="benchmark_symbol">{{t "settings.benchmark_symbol_label"}}</label>
+        <input type="text" id="benchmark_symbol" name="symbol" class="form-input" value="" placeholder="{{t "settings.benchmark_symbol_placeholder"}}" aria-required="true">
+        <p class="form-hint">{{t "settings.benchmark_symbol_hint"}}</p>
+      </div>
+      <div class="form-field">
+        <label class="form-label" for="benchmark_label">{{t "settings.benchmark_label_label"}}</label>
+        <input type="text" id="benchmark_label" name="label" class="form-input" value="" placeholder="{{t "settings.benchmark_label_placeholder"}}">
+        <p class="form-hint">{{t "settings.benchmark_label_hint"}}</p>
+      </div>
+      <div class="form-field">
+        <button type="submit" class="btn btn-primary"{{if .BenchmarkSection.CapReached}} disabled{{end}}>{{t "settings.benchmark_btn_add"}}</button>
+        {{if .BenchmarkSection.CapReached}}
+        <p class="form-hint">{{t "settings.benchmark_cap_reached" "max" 20 }}</p>
+        {{end}}
+      </div>
+    </div>
+  </form>
+  <div class="benchmark-settings-list">
+    <h3 class="benchmark-settings-subtitle">{{t "settings.benchmark_configured"}}</h3>
+    <div class="benchmark-settings-grid">
+      {{range .BenchmarkSection.EnabledBenchmarks}}
+      <div class="form-checkbox-row benchmark-settings-item">
+        <span class="benchmark-settings-text">
+          <span>{{.Label}}</span>
+          <span class="benchmark-settings-meta mono">{{.Symbol}} · {{if .Currency}}{{.Currency}}{{else}}{{t "settings.benchmark_currency_auto"}}{{end}}</span>
+        </span>
+        <form hx-post="/settings/benchmarks/delete" hx-target="#benchmark-settings-section" hx-swap="outerHTML">
+          <input type="hidden" name="key" value="{{.Key}}">
+          <button type="submit" class="btn btn-sm btn-ghost">{{t "common.delete"}}</button>
+        </form>
+      </div>
+      {{end}}
+    </div>
+    <p class="form-hint">{{t "settings.benchmarks_hint"}}</p>
+  </div>
+  <div class="benchmark-presets">
+    <h3 class="benchmark-settings-subtitle">{{t "settings.benchmark_presets"}}</h3>
+    <div class="benchmark-preset-grid">
+      {{range .BenchmarkSection.Presets}}
+      <form hx-post="/settings/benchmarks" hx-target="#benchmark-settings-section" hx-swap="outerHTML">
+        <input type="hidden" name="symbol" value="{{.Symbol}}">
+        <button type="submit" class="btn btn-sm btn-outline">{{.Label}} ({{.Ticker}})</button>
+      </form>
+      {{end}}
+    </div>
+  </div>
+</section>
+{{end}}

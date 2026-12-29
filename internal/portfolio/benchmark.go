@@ -12,6 +12,7 @@ import (
 	"github.com/shopspring/decimal"
 
 	"pingfin/internal/benchmarks"
+	"pingfin/internal/db"
 	"pingfin/internal/db/sqlcdb"
 	"pingfin/internal/money"
 	"pingfin/internal/timeutil"
@@ -45,19 +46,35 @@ type cpiRateEntry struct {
 	YoYBps    int64
 }
 
-func ListBenchmarkOptions(enabledKeys []string) []BenchmarkOption {
-	keys := enabledKeys
-	if keys == nil {
-		keys = benchmarks.DefaultKeys()
+func ListBenchmarkOptions(enabled []db.BenchmarkConfig) []BenchmarkOption {
+	if enabled == nil {
+		enabled = db.DefaultMarketDataSettings().EnabledBenchmarks
 	}
-	defs := benchmarks.FilterByKeys(keys)
-	options := make([]BenchmarkOption, 0, len(defs)+1)
-	for _, def := range defs {
+	byKey := make(map[string]db.BenchmarkConfig, len(enabled))
+	for _, cfg := range enabled {
+		byKey[cfg.Key] = cfg
+	}
+	options := make([]BenchmarkOption, 0, len(enabled)+1)
+	for _, def := range benchmarks.All() {
+		if _, ok := byKey[def.Key]; !ok {
+			continue
+		}
 		options = append(options, BenchmarkOption{
 			Key:      def.Key,
 			Label:    def.FallbackEN,
 			Ticker:   def.Ticker,
 			LabelKey: def.LabelKey,
+		})
+		delete(byKey, def.Key)
+	}
+	for _, cfg := range enabled {
+		if _, ok := byKey[cfg.Key]; !ok {
+			continue
+		}
+		options = append(options, BenchmarkOption{
+			Key:    cfg.Key,
+			Label:  cfg.Label,
+			Ticker: cfg.Symbol,
 		})
 	}
 	options = append(options, BenchmarkOption{
@@ -69,7 +86,25 @@ func ListBenchmarkOptions(enabledKeys []string) []BenchmarkOption {
 	return options
 }
 
-func ComputeBenchmarkSeries(ctx context.Context, q *sqlcdb.Queries, dates []time.Time, rawBenchmark, reportingCurrency string) ([]BenchmarkPoint, string, error) {
+func resolveBenchmarkConfig(raw string, enabled []db.BenchmarkConfig) *db.BenchmarkConfig {
+	for i := range enabled {
+		if strings.EqualFold(enabled[i].Key, raw) {
+			return &enabled[i]
+		}
+	}
+	def, found := benchmarks.Lookup(raw)
+	if !found {
+		return nil
+	}
+	return &db.BenchmarkConfig{
+		Key:      def.Key,
+		Symbol:   def.YFinanceSymbol,
+		Label:    def.FallbackEN,
+		Currency: def.Currency,
+	}
+}
+
+func ComputeBenchmarkSeries(ctx context.Context, q *sqlcdb.Queries, dates []time.Time, rawBenchmark, reportingCurrency string, enabled []db.BenchmarkConfig) ([]BenchmarkPoint, string, error) {
 	trimmed := strings.TrimSpace(rawBenchmark)
 	if trimmed == "" || strings.EqualFold(trimmed, BenchmarkKeyNone) {
 		return []BenchmarkPoint{}, "", nil
@@ -100,8 +135,8 @@ func ComputeBenchmarkSeries(ctx context.Context, q *sqlcdb.Queries, dates []time
 		return AlignCPIBenchmarkSeries(normalizedDates, entries), BenchmarkKeyCPI, nil
 	}
 
-	def, found := benchmarks.Lookup(trimmed)
-	if !found {
+	cfg := resolveBenchmarkConfig(trimmed, enabled)
+	if cfg == nil {
 		return []BenchmarkPoint{}, "", nil
 	}
 
@@ -110,7 +145,7 @@ func ComputeBenchmarkSeries(ctx context.Context, q *sqlcdb.Queries, dates []time
 
 	var seed *benchmarkPricePoint
 	seedRow, err := q.GetLatestBenchmarkPriceAsOf(ctx, sqlcdb.GetLatestBenchmarkPriceAsOfParams{
-		BenchmarkKey: def.Key,
+		BenchmarkKey: cfg.Key,
 		PriceDate:    startStr,
 	})
 	if err == nil {
@@ -128,7 +163,7 @@ func ComputeBenchmarkSeries(ctx context.Context, q *sqlcdb.Queries, dates []time
 	}
 
 	rangeRows, err := q.ListBenchmarkPriceHistoryRange(ctx, sqlcdb.ListBenchmarkPriceHistoryRangeParams{
-		BenchmarkKey: def.Key,
+		BenchmarkKey: cfg.Key,
 		PriceDate:    startStr,
 		PriceDate_2:  endStr,
 	})
@@ -148,23 +183,23 @@ func ComputeBenchmarkSeries(ctx context.Context, q *sqlcdb.Queries, dates []time
 		})
 	}
 
-	convertedSeed, convertedPrices, available, err := convertBenchmarkPrices(ctx, q, def, reportingCurrency, normalizedDates[len(normalizedDates)-1], seed, prices)
+	convertedSeed, convertedPrices, available, err := convertBenchmarkPrices(ctx, q, cfg.Currency, reportingCurrency, normalizedDates[len(normalizedDates)-1], seed, prices)
 	if err != nil {
 		return nil, "", err
 	}
 	if !available {
-		return []BenchmarkPoint{}, def.Key, nil
+		return []BenchmarkPoint{}, cfg.Key, nil
 	}
-	return AlignInstrumentBenchmarkSeries(normalizedDates, convertedSeed, convertedPrices), def.Key, nil
+	return AlignInstrumentBenchmarkSeries(normalizedDates, convertedSeed, convertedPrices), cfg.Key, nil
 }
 
-func convertBenchmarkPrices(ctx context.Context, q *sqlcdb.Queries, def benchmarks.Definition, reportingCurrency string, asOf time.Time, seed *benchmarkPricePoint, prices []benchmarkPricePoint) (*benchmarkPricePoint, []benchmarkPricePoint, bool, error) {
-	target := string(normalizeReportingCurrency(reportingCurrency))
+func convertBenchmarkPrices(ctx context.Context, q *sqlcdb.Queries, benchmarkCurrency, reportingCurrency string, asOf time.Time, seed *benchmarkPricePoint, prices []benchmarkPricePoint) (*benchmarkPricePoint, []benchmarkPricePoint, bool, error) {
+	target := string(db.NormalizeReportingCurrency(reportingCurrency))
 	currencyOf := func(p benchmarkPricePoint) string {
 		if c := strings.ToUpper(strings.TrimSpace(p.Currency)); c != "" {
 			return c
 		}
-		return strings.ToUpper(strings.TrimSpace(def.Currency))
+		return strings.ToUpper(strings.TrimSpace(benchmarkCurrency))
 	}
 	needsFX := seed != nil && currencyOf(*seed) != target
 	if !needsFX {

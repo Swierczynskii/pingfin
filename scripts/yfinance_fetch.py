@@ -98,6 +98,28 @@ def fetch_history(symbol: str, start: str | None, end: str | None) -> dict[str, 
             raw_currency = candidate.strip()
     except Exception:
         raw_currency = None
+    if not raw_currency:
+        try:
+            info = getattr(ticker, "info", None)
+            if isinstance(info, dict):
+                for key in ("currency", "financialCurrency"):
+                    value = info.get(key)
+                    if isinstance(value, str) and value.strip():
+                        raw_currency = value.strip()
+                        break
+        except Exception:
+            pass
+    if not raw_currency:
+        try:
+            history_metadata = getattr(ticker, "history_metadata", None)
+            if isinstance(history_metadata, dict):
+                for key in ("currency",):
+                    value = history_metadata.get(key)
+                    if isinstance(value, str) and value.strip():
+                        raw_currency = value.strip()
+                        break
+        except Exception:
+            pass
 
     prices: list[dict[str, Any]] = []
     dividends: list[dict[str, Any]] = []
@@ -123,6 +145,9 @@ def fetch_history(symbol: str, start: str | None, end: str | None) -> dict[str, 
             split_val = _jsonable(row.get("Stock Splits"))
             if split_val is not None:
                 splits.append({"date": iso_date, "ratio": split_val})
+
+    if not prices and start is None:
+        raise ValueError(f"No price history returned for symbol {symbol!r}")
 
     return {
         "prices": prices,

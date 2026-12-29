@@ -39,7 +39,10 @@ func TestListBenchmarkOptionsCurated(t *testing.T) {
 		t.Errorf("last option=%q want %q", opts[len(opts)-1].Key, BenchmarkKeyCPI)
 	}
 
-	custom := ListBenchmarkOptions([]string{"nikkei225", "wig20"})
+	custom := ListBenchmarkOptions([]db.BenchmarkConfig{
+		{Key: "nikkei225", Symbol: "^N225", Label: "Nikkei 225 (Japan)", Currency: "JPY"},
+		{Key: "wig20", Symbol: "ETFBW20TR.WA", Label: "WIG20 (Warsaw)", Currency: "PLN"},
+	})
 	wantCustom := []string{"wig20", "nikkei225", "cpi"}
 	if len(custom) != len(wantCustom) {
 		t.Fatalf("custom len=%d want %d: %+v", len(custom), len(wantCustom), custom)
@@ -50,7 +53,7 @@ func TestListBenchmarkOptionsCurated(t *testing.T) {
 		}
 	}
 
-	onlyCPI := ListBenchmarkOptions([]string{})
+	onlyCPI := ListBenchmarkOptions([]db.BenchmarkConfig{})
 	if len(onlyCPI) != 1 || onlyCPI[0].Key != BenchmarkKeyCPI {
 		t.Fatalf("empty enabled benchmarks=%+v want [cpi]", onlyCPI)
 	}
@@ -203,7 +206,7 @@ func TestComputeBenchmarkSeriesDB(t *testing.T) {
 		benchmarkTestDate("2025-01-08"),
 	}
 
-	cpiMissing, cpiMissingKey, err := ComputeBenchmarkSeries(ctx, q, dates, "cpi", "PLN")
+	cpiMissing, cpiMissingKey, err := ComputeBenchmarkSeries(ctx, q, dates, "cpi", "PLN", nil)
 	if err != nil {
 		t.Fatalf("cpi missing err=%v", err)
 	}
@@ -238,7 +241,7 @@ func TestComputeBenchmarkSeriesDB(t *testing.T) {
 	}
 
 	for _, raw := range []string{"", "none", "NONE", "unknown"} {
-		pts, key, err := ComputeBenchmarkSeries(ctx, q, dates, raw, "PLN")
+		pts, key, err := ComputeBenchmarkSeries(ctx, q, dates, raw, "PLN", nil)
 		if err != nil {
 			t.Fatalf("raw=%q err=%v", raw, err)
 		}
@@ -247,7 +250,7 @@ func TestComputeBenchmarkSeriesDB(t *testing.T) {
 		}
 	}
 
-	cpiPts, cpiKey, err := ComputeBenchmarkSeries(ctx, q, dates, "cpi", "PLN")
+	cpiPts, cpiKey, err := ComputeBenchmarkSeries(ctx, q, dates, "cpi", "PLN", nil)
 	if err != nil {
 		t.Fatalf("cpi err=%v", err)
 	}
@@ -259,7 +262,7 @@ func TestComputeBenchmarkSeriesDB(t *testing.T) {
 	}
 
 	for _, raw := range []string{"wig20", "WIG20", "wig"} {
-		pts, key, err := ComputeBenchmarkSeries(ctx, q, dates, raw, "PLN")
+		pts, key, err := ComputeBenchmarkSeries(ctx, q, dates, raw, "PLN", nil)
 		if err != nil {
 			t.Fatalf("raw=%q err=%v", raw, err)
 		}
@@ -274,7 +277,7 @@ func TestComputeBenchmarkSeriesDB(t *testing.T) {
 		}
 	}
 
-	daxPts, daxKey, err := ComputeBenchmarkSeries(ctx, q, dates, "dax", "PLN")
+	daxPts, daxKey, err := ComputeBenchmarkSeries(ctx, q, dates, "dax", "PLN", nil)
 	if err != nil {
 		t.Fatalf("dax err=%v", err)
 	}
@@ -288,7 +291,7 @@ func TestComputeBenchmarkSeriesDB(t *testing.T) {
 		}
 	}
 
-	missingPts, missingKey, err := ComputeBenchmarkSeries(ctx, q, dates, "sp500", "PLN")
+	missingPts, missingKey, err := ComputeBenchmarkSeries(ctx, q, dates, "sp500", "PLN", nil)
 	if err != nil {
 		t.Fatalf("missing err=%v", err)
 	}
@@ -322,7 +325,7 @@ func TestComputeBenchmarkSeriesConvertsToReportingCurrency(t *testing.T) {
 		t.Fatalf("insert benchmark_prices: %v", err)
 	}
 
-	missingPts, missingKey, err := ComputeBenchmarkSeries(ctx, q, dates, "sp500", "PLN")
+	missingPts, missingKey, err := ComputeBenchmarkSeries(ctx, q, dates, "sp500", "PLN", nil)
 	if err != nil {
 		t.Fatalf("missing fx err=%v", err)
 	}
@@ -339,7 +342,7 @@ func TestComputeBenchmarkSeriesConvertsToReportingCurrency(t *testing.T) {
 		t.Fatalf("insert fx_rates: %v", err)
 	}
 
-	plnPts, plnKey, err := ComputeBenchmarkSeries(ctx, q, dates, "sp500", "PLN")
+	plnPts, plnKey, err := ComputeBenchmarkSeries(ctx, q, dates, "sp500", "PLN", nil)
 	if err != nil {
 		t.Fatalf("PLN err=%v", err)
 	}
@@ -353,7 +356,7 @@ func TestComputeBenchmarkSeriesConvertsToReportingCurrency(t *testing.T) {
 		}
 	}
 
-	usdPts, usdKey, err := ComputeBenchmarkSeries(ctx, q, dates, "sp500", "USD")
+	usdPts, usdKey, err := ComputeBenchmarkSeries(ctx, q, dates, "sp500", "USD", nil)
 	if err != nil {
 		t.Fatalf("USD err=%v", err)
 	}
