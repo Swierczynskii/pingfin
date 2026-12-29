@@ -18,7 +18,7 @@ import (
 func RegisterInvestmentsRoutes(s *Server, mgr *db.DBManager) {
 	s.setDBManager(mgr)
 	ts := s.Templates()
-	if err := ts.RegisterPage("investments", "templates/investments/index.html", "templates/investments/partials/workspace.html"); err != nil {
+	if err := ts.RegisterPage("investments", "templates/investments/index.html", "templates/investments/partials/workspace.html", "templates/partials/monthly_returns_heatmap.html"); err != nil {
 		panic(fmt.Sprintf("register investments page: %v", err))
 	}
 	if err := ts.RegisterPage("investments_position_detail", "templates/investments/position_detail.html"); err != nil {

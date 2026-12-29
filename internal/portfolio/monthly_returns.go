@@ -3,9 +3,15 @@ package portfolio
 import (
 	"slices"
 	"sort"
+	"time"
 
 	"github.com/shopspring/decimal"
 )
+
+type ReturnPoint struct {
+	Date   time.Time
+	TwrPct *decimal.Decimal
+}
 
 type YearlyReturnsRow struct {
 	Year   int
@@ -13,13 +19,21 @@ type YearlyReturnsRow struct {
 	YTD    *decimal.Decimal
 }
 
-func ComputeMonthlyReturns(series []PerformancePoint) []YearlyReturnsRow {
+func ComputeMonthlyReturnsFromPoints(series []ReturnPoint) []YearlyReturnsRow {
 	if len(series) == 0 {
 		return []YearlyReturnsRow{}
 	}
 
-	ordered := make([]PerformancePoint, len(series))
-	copy(ordered, series)
+	ordered := make([]ReturnPoint, 0, len(series))
+	for _, pt := range series {
+		if pt.Date.IsZero() || pt.TwrPct == nil {
+			continue
+		}
+		ordered = append(ordered, pt)
+	}
+	if len(ordered) == 0 {
+		return []YearlyReturnsRow{}
+	}
 	sort.SliceStable(ordered, func(i, j int) bool {
 		return ordered[i].Date.Before(ordered[j].Date)
 	})
@@ -88,4 +102,30 @@ func ComputeMonthlyReturns(series []PerformancePoint) []YearlyReturnsRow {
 		rows[len(years)-1-i] = *rowByYear[y]
 	}
 	return rows
+}
+
+func ComputeMonthlyReturns(series []PerformancePoint) []YearlyReturnsRow {
+	if len(series) == 0 {
+		return []YearlyReturnsRow{}
+	}
+	pts := make([]ReturnPoint, len(series))
+	for i := range series {
+		v := series[i].TwrPct
+		pts[i] = ReturnPoint{Date: series[i].Date, TwrPct: &v}
+	}
+	return ComputeMonthlyReturnsFromPoints(pts)
+}
+
+func ComputeNetWorthMonthlyReturns(series []NetWorthHistoryPoint) []YearlyReturnsRow {
+	if len(series) == 0 {
+		return []YearlyReturnsRow{}
+	}
+	pts := make([]ReturnPoint, 0, len(series))
+	for i := range series {
+		if series[i].TwrPct == nil {
+			continue
+		}
+		pts = append(pts, ReturnPoint{Date: series[i].Date, TwrPct: series[i].TwrPct})
+	}
+	return ComputeMonthlyReturnsFromPoints(pts)
 }

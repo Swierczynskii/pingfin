@@ -162,3 +162,79 @@ func TestComputeMonthlyReturnsZeroIndexGuard(t *testing.T) {
 	assertDecPtrNil(t, "2025-02 after wipeout", rows[0].Months[1])
 	assertDecPtrEq(t, "2025 YTD", rows[0].YTD, "0.00")
 }
+
+func nwPt(dateStr string, twrPct *string) NetWorthHistoryPoint {
+	var d time.Time
+	if dateStr != "" {
+		var err error
+		d, err = time.Parse("2006-01-02", dateStr)
+		if err != nil {
+			panic(err)
+		}
+	}
+	var v *decimal.Decimal
+	if twrPct != nil {
+		parsed := decimal.RequireFromString(*twrPct)
+		v = &parsed
+	}
+	return NetWorthHistoryPoint{Date: d, TwrPct: v}
+}
+
+func strPtr(s string) *string { return &s }
+
+func TestComputeNetWorthMonthlyReturnsAllNilAndInvalidDates(t *testing.T) {
+	rows := ComputeNetWorthMonthlyReturns([]NetWorthHistoryPoint{
+		nwPt("2024-01-31", nil),
+		nwPt("2024-02-29", nil),
+		nwPt("", strPtr("5.00")),
+	})
+	if rows == nil {
+		t.Fatal("expected non-nil empty slice")
+	}
+	if len(rows) != 0 {
+		t.Fatalf("expected 0 rows for all-nil/invalid-date series, got %d", len(rows))
+	}
+}
+
+func TestComputeNetWorthMonthlyReturnsLeadingNilGapsAndPartialMonth(t *testing.T) {
+	series := []NetWorthHistoryPoint{
+		nwPt("2023-12-31", nil),
+		nwPt("2024-01-31", nil),
+		nwPt("2024-02-15", nil),
+		nwPt("", strPtr("99.00")),
+		nwPt("2024-03-31", strPtr("5.00")),
+		nwPt("2024-04-15", strPtr("8.00")),
+		nwPt("2024-04-30", nil),
+		nwPt("2024-05-31", nil),
+		nwPt("2024-06-30", strPtr("18.80")),
+		nwPt("2024-12-31", strPtr("18.80")),
+		nwPt("2025-01-31", strPtr("24.74")),
+		nwPt("2025-02-14", strPtr("21.00")),
+	}
+
+	rows := ComputeNetWorthMonthlyReturns(series)
+	if len(rows) != 2 {
+		t.Fatalf("expected 2 rows (2025, 2024; skipping all-nil 2023), got %d", len(rows))
+	}
+	if rows[0].Year != 2025 || rows[1].Year != 2024 {
+		t.Fatalf("expected years [2025 2024], got [%d %d]", rows[0].Year, rows[1].Year)
+	}
+
+	y2024 := rows[1]
+	assertDecPtrNil(t, "2024-01 leading nil", y2024.Months[0])
+	assertDecPtrNil(t, "2024-02 leading nil", y2024.Months[1])
+	assertDecPtrEq(t, "2024-03 first valid", y2024.Months[2], "5.00")
+	assertDecPtrEq(t, "2024-04 valid before month-end nil", y2024.Months[3], "2.86")
+	assertDecPtrNil(t, "2024-05 gap nil", y2024.Months[4])
+	assertDecPtrEq(t, "2024-06 after gap", y2024.Months[5], "10.00")
+	assertDecPtrEq(t, "2024-12 flat", y2024.Months[11], "0.00")
+	assertDecPtrEq(t, "2024 YTD", y2024.YTD, "18.80")
+
+	y2025 := rows[0]
+	assertDecPtrEq(t, "2025-01", y2025.Months[0], "5.00")
+	assertDecPtrEq(t, "2025-02 partial month", y2025.Months[1], "-3.00")
+	for m := 2; m < 12; m++ {
+		assertDecPtrNil(t, "2025 future month", y2025.Months[m])
+	}
+	assertDecPtrEq(t, "2025 YTD", y2025.YTD, "1.85")
+}

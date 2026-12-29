@@ -132,6 +132,7 @@ type dashDashboardView struct {
 	Currency          dashAllocationBreakdownView
 	Wrapper           dashAllocationBreakdownView
 	HistoryURL        string
+	MonthlyReturns    monthlyReturnsView
 	Rebalance         dashRebalanceView
 	QuoteFreshness    quoteFreshnessView
 }

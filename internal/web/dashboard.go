@@ -15,7 +15,7 @@ import (
 func RegisterDashboardRoutes(s *Server, mgr *db.DBManager) {
 	s.setDBManager(mgr)
 	ts := s.Templates()
-	if err := ts.RegisterPage("dashboard", "templates/index.html", "templates/partials/dashboard_content.html", "templates/partials/rebalance_panel.html"); err != nil {
+	if err := ts.RegisterPage("dashboard", "templates/index.html", "templates/partials/dashboard_content.html", "templates/partials/rebalance_panel.html", "templates/partials/monthly_returns_heatmap.html"); err != nil {
 		panic(fmt.Sprintf("register dashboard page: %v", err))
 	}
 
@@ -77,6 +77,7 @@ func dashDashboardData(s *Server, mgr *db.DBManager, r *http.Request, currency s
 		latestPriceDate = entry.snap.Freshness.LatestMarketPriceDate
 	}
 	view.QuoteFreshness = buildQuoteFreshnessView(entry.report, asOf, s.nowTime(), latestPriceDate, tr, lang, mdSettings.LiveQuotesEnabled, r.URL.RequestURI(), "#dashboard-content")
+	view.MonthlyReturns = dashMonthlyReturnsViewFrom(entry.hist)
 	rebalance := dashBuildRebalanceView(entry.snap, tr, lang, settings, state)
 	rebalance.Currency = currency
 	rebalance.AsOfRaw = strings.TrimSpace(asOfRaw)

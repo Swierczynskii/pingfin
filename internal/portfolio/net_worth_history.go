@@ -34,6 +34,14 @@ func sampleDatesForHistory(earliest, asOf time.Time, anchors map[time.Time]bool)
 	for cursor := earliest; !cursor.After(asOf); cursor = cursor.AddDate(0, 0, step) {
 		set[cursor] = true
 	}
+	startYM := timeutil.YearMonth{Year: earliest.Year(), Month: int(earliest.Month())}
+	endYM := timeutil.YearMonth{Year: asOf.Year(), Month: int(asOf.Month())}
+	for _, ym := range timeutil.IterYearMonths(startYM, endYM) {
+		me := timeutil.Date(ym.Year, time.Month(ym.Month), timeutil.DaysInMonth(ym.Year, time.Month(ym.Month)))
+		if !me.Before(earliest) && !me.After(asOf) {
+			set[me] = true
+		}
+	}
 	out := make([]time.Time, 0, len(set))
 	for d := range set {
 		out = append(out, d)

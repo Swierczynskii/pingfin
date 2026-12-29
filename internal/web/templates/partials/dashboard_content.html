@@ -463,6 +463,8 @@
   </div>
 </section>
 
+{{ template "monthly_returns_heatmap" $d.MonthlyReturns }}
+
 {{ if not $d.HasData }}
 <section class="section" aria-labelledby="onboarding-heading">
   <div class="section-header">

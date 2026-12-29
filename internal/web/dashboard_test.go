@@ -844,3 +844,104 @@ func TestDashboardRebalancePreviewOnlyOnSubmit(t *testing.T) {
 		}
 	}
 }
+
+func TestDashboardMonthlyReturnsHeatmap(t *testing.T) {
+	ids := dashSeedServer(t)
+
+	code, body := dashGet(t, ids.handler, "/?currency=PLN&as_of=2026-06-15", false)
+	if code != http.StatusOK {
+		t.Fatalf("EN GET / status=%d body=%s", code, body)
+	}
+	for _, want := range []string{
+		`class="heatmap-table"`,
+		"Monthly &amp; Yearly Net Worth Returns",
+		"Total-portfolio compounded monthly TWR (%) — investments, bonds &amp; cash",
+		"<th>Jan</th>",
+		"<th>Dec</th>",
+		`<th class="heatmap-ytd-col">YTD</th>`,
+		`<td class="heatmap-year-col">2026</td>`,
+		`<td class="heatmap-year-col">2025</td>`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("EN dashboard missing %q", want)
+		}
+	}
+
+	code, usdPartial := dashGet(t, ids.handler, "/?currency=USD&as_of=2026-06-15", true)
+	if code != http.StatusOK {
+		t.Fatalf("USD HTMX GET / status=%d", code)
+	}
+	if !strings.Contains(usdPartial, `class="heatmap-table"`) || !strings.Contains(usdPartial, `<td class="heatmap-year-col">2026</td>`) {
+		t.Errorf("USD HTMX dashboard missing heatmap table")
+	}
+
+	hPl := dashGoldenServer(t, "pl")
+	code, plBody := dashGet(t, hPl, "/?currency=PLN&as_of=2025-12-31", false)
+	if code != http.StatusOK {
+		t.Fatalf("PL GET / status=%d", code)
+	}
+	for _, want := range []string{
+		`class="heatmap-table"`,
+		"Miesięczne i roczne stopy zwrotu wartości netto",
+		"Skumulowany miesięczny TWR całego portfela (%) — inwestycje, obligacje i gotówka",
+		"<th>Sty</th>",
+		"<th>Gru</th>",
+		`<th class="heatmap-ytd-col">YTD</th>`,
+		`<td class="heatmap-year-col">2025</td>`,
+		`<td class="heatmap-year-col">2024</td>`,
+	} {
+		if !strings.Contains(plBody, want) {
+			t.Errorf("PL dashboard missing %q", want)
+		}
+	}
+
+	appCSS, err := os.ReadFile(filepath.Join("static", "css", "app.css"))
+	dashMust(t, err, "read app.css")
+	for _, want := range []string{".heatmap-table", ".heatmap-cell--pos-1", ".heatmap-cell--neg-1"} {
+		if !strings.Contains(string(appCSS), want) {
+			t.Errorf("app.css missing shared heatmap rule %q", want)
+		}
+	}
+}
+
+func TestDashboardMonthlyReturnsHeatmapEmptyAndBondsOnly(t *testing.T) {
+	dbPath := filepath.Join(t.TempDir(), "empty_dash.db")
+	mgr, _, err := db.OpenInitialized(dbPath)
+	dashMust(t, err, "OpenInitialized")
+	t.Cleanup(func() { _ = mgr.Close() })
+	srv, err := NewServer(testConfig(dbPath), Options{
+		AppVersion: "test-version",
+		RegisterRoutes: func(s *Server) {
+			RegisterDashboardRoutes(s, mgr)
+		},
+	})
+	dashMust(t, err, "NewServer")
+
+	code, body := dashGet(t, srv.Handler(), "/?currency=PLN&as_of=2026-06-15", false)
+	if code != http.StatusOK {
+		t.Fatalf("empty GET / status=%d", code)
+	}
+	if strings.Contains(body, "heatmap-table") {
+		t.Fatalf("empty dashboard should not render heatmap-table")
+	}
+
+	ctx := context.Background()
+	q := mgr.Queries()
+	bondAcc, err := db.CreateAccount(ctx, q, db.AccountInput{Name: "PKO", Broker: "PKO BP", AccountType: "BOND", TaxWrapper: "STANDARD", Currency: "PLN"})
+	dashMust(t, err, "CreateAccount bond")
+	_, err = bonds.CreateBondPurchase(ctx, q, bonds.BondPurchaseInput{
+		AccountID: &bondAcc.ID, EmissionCode: "TOS0129", SeriesType: bonds.SeriesTOS, PurchaseDate: time.Date(2026, 1, 10, 0, 0, 0, 0, time.UTC),
+		Quantity: 100, PurchasePriceMinor: 10000, TaxWrapper: bonds.TaxStandard,
+		FirstPeriodRateBps: 595, MarginBps: 0, EarlyRedemptionFeeMinor: 100,
+	})
+	dashMust(t, err, "CreateBondPurchase")
+	mgr.NotifyWrite()
+
+	code, bondsBody := dashGet(t, srv.Handler(), "/?currency=PLN&as_of=2026-06-15", false)
+	if code != http.StatusOK {
+		t.Fatalf("bonds-only GET / status=%d", code)
+	}
+	if !strings.Contains(bondsBody, `class="heatmap-table"`) || !strings.Contains(bondsBody, `<td class="heatmap-year-col">2026</td>`) {
+		t.Fatalf("bonds-only dashboard should render whole-net-worth heatmap")
+	}
+}

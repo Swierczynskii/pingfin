@@ -98,7 +98,7 @@ Package-local shared files to reuse within their domains:
 - `templates.go` — embedded HTML template registry (`//go:embed templates`) & template helper functions
 - `analytics_cache.go` — generation-keyed in-memory cache invalidated on writes
 - `i18n.go` & `locales/` (`locales.go`, `en.json`, `pl.json`) — bilingual EN/PL translation loader
-- `quote_freshness.go`, `http_helpers.go`, `format.go`
+- `quote_freshness.go`, `heatmap_views.go`, `http_helpers.go`, `format.go`
 
 ### Feature Handlers & View Models
 - Dashboard: `dashboard.go`, `dashboard_views.go`, `dashboard_rebalance.go`

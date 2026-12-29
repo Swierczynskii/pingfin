@@ -478,47 +478,7 @@
   </div>
 </section>
 
-{{ if .MonthlyReturns.HasRows }}
-<section class="section" aria-label="{{ t "investments.returns_aria" }}">
-  <div class="section-header">
-    <h2 class="section-title">{{ t "investments.returns_title" }}</h2>
-    <span class="section-note">{{ t "investments.returns_note" }}</span>
-  </div>
-  <div class="table-wrap">
-    <table class="heatmap-table">
-      <thead>
-        <tr>
-          <th class="heatmap-year-col">{{ t "investments.returns_year" }}</th>
-          <th>{{ t "investments.month_01" }}</th>
-          <th>{{ t "investments.month_02" }}</th>
-          <th>{{ t "investments.month_03" }}</th>
-          <th>{{ t "investments.month_04" }}</th>
-          <th>{{ t "investments.month_05" }}</th>
-          <th>{{ t "investments.month_06" }}</th>
-          <th>{{ t "investments.month_07" }}</th>
-          <th>{{ t "investments.month_08" }}</th>
-          <th>{{ t "investments.month_09" }}</th>
-          <th>{{ t "investments.month_10" }}</th>
-          <th>{{ t "investments.month_11" }}</th>
-          <th>{{ t "investments.month_12" }}</th>
-          <th class="heatmap-ytd-col">{{ t "investments.returns_ytd" }}</th>
-        </tr>
-      </thead>
-      <tbody>
-        {{ range .MonthlyReturns.Rows }}
-        <tr>
-          <td class="heatmap-year-col">{{ .Year }}</td>
-          {{ range .Months }}
-          <td class="heatmap-cell {{ .Class }}">{{ .Label }}</td>
-          {{ end }}
-          <td class="heatmap-cell heatmap-ytd-col {{ .YTD.Class }}">{{ .YTD.Label }}</td>
-        </tr>
-        {{ end }}
-      </tbody>
-    </table>
-  </div>
-</section>
-{{ end }}
+{{ template "monthly_returns_heatmap" .MonthlyReturns }}
 
 {{ if .Report.HasClosedPositions }}
 <section class="section" aria-label="{{ t "investments.closed_positions_aria" }}">

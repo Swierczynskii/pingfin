@@ -160,3 +160,25 @@ func TestWholePortfolioPerformanceTotalLoss(t *testing.T) {
 		t.Fatalf("cagr = %s, want nil for non-positive growth base", twrStr(t, cagr))
 	}
 }
+
+func TestSampleDatesForHistoryIncludesMonthEnds(t *testing.T) {
+	earliest := mustDateW("2023-01-15")
+	asOf := mustDateW("2025-06-15")
+	dates := sampleDatesForHistory(earliest, asOf, map[time.Time]bool{earliest: true})
+	have := map[string]bool{}
+	for _, d := range dates {
+		have[d.Format("2006-01-02")] = true
+	}
+	for _, want := range []string{
+		"2023-01-31", "2023-02-28", "2023-12-31",
+		"2024-02-29", "2024-06-30", "2024-12-31",
+		"2025-01-31", "2025-05-31", "2025-06-15",
+	} {
+		if !have[want] {
+			t.Errorf("sampleDatesForHistory missing expected month-end/asOf %s", want)
+		}
+	}
+	if have["2025-06-30"] {
+		t.Errorf("sampleDatesForHistory must not include month-end after asOf (2025-06-30)")
+	}
+}
