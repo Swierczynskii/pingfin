@@ -34,6 +34,8 @@ var subunitCurrencyDivisors = map[string]struct {
 
 var europeanETFFallbackSuffixes = []string{".L", ".DE", ".AS", ".MI", ".PA", ".SW"}
 
+var gramPerTroyOunce = decimal.RequireFromString("31.1034768")
+
 type YFinanceFetchError struct {
 	Msg        string
 	StatusCode int
@@ -94,6 +96,15 @@ func CandidateYFinanceSymbols(instrument MarketInstrument) []string {
 		}
 	}
 	return candidates
+}
+
+func quantityUnitDivisor(unit string) decimal.Decimal {
+	switch strings.ToUpper(strings.TrimSpace(unit)) {
+	case "GRAM":
+		return gramPerTroyOunce
+	default:
+		return decimal.NewFromInt(1)
+	}
 }
 
 func normalizeCurrencyAndDivisor(rawCurrency, fallback string) (string, decimal.Decimal) {
@@ -223,6 +234,7 @@ func (p *YFinanceProvider) Fetch(ctx context.Context, instrument MarketInstrumen
 		return ProviderFetchResult{ResolvedSymbol: &primary}, nil
 	}
 	currency, divisor := normalizeCurrencyAndDivisor(raw.Currency, yfinanceFallbackCurrency(chosen, instrument.Currency))
+	divisor = divisor.Mul(quantityUnitDivisor(instrument.QuantityUnit))
 
 	pricesByDate := map[string]PriceBar{}
 	for _, row := range raw.Prices {

@@ -13,6 +13,7 @@ import (
 
 	"pingfin/internal/benchmarks"
 	"pingfin/internal/db"
+	"pingfin/internal/db/sqlcdb"
 )
 
 type fakeYFFetcher struct {
@@ -38,7 +39,7 @@ func (f *fakeYFFetcher) FetchHistory(_ context.Context, symbol, start, end strin
 
 func insertInstrument(t *testing.T, mgr *db.DBManager, mic, ticker, name, currency string, opts ...func(*insertOpts)) int64 {
 	t.Helper()
-	o := insertOpts{assetClass: "EQUITY", pref: "AUTO"}
+	o := insertOpts{assetClass: "EQUITY", pref: "AUTO", quantityUnit: "UNIT"}
 	for _, fn := range opts {
 		fn(&o)
 	}
@@ -50,9 +51,9 @@ func insertInstrument(t *testing.T, mgr *db.DBManager, mic, ticker, name, curren
 		yf = o.yfSymbol
 	}
 	res, err := mgr.DB().ExecContext(context.Background(),
-		`INSERT INTO instruments (isin, exchange_mic, ticker, name, asset_class, currency, yfinance_symbol, preferred_provider)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-		isin, mic, ticker, name, o.assetClass, currency, yf, o.pref)
+		`INSERT INTO instruments (isin, exchange_mic, ticker, name, asset_class, currency, quantity_unit, yfinance_symbol, preferred_provider)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		isin, mic, ticker, name, o.assetClass, currency, o.quantityUnit, yf, o.pref)
 	if err != nil {
 		t.Fatalf("insert instrument %s: %v", ticker, err)
 	}
@@ -64,7 +65,7 @@ func insertInstrument(t *testing.T, mgr *db.DBManager, mic, ticker, name, curren
 }
 
 type insertOpts struct {
-	isin, yfSymbol, pref, assetClass string
+	isin, yfSymbol, pref, assetClass, quantityUnit string
 }
 
 func withPref(p string) func(*insertOpts) { return func(o *insertOpts) { o.pref = p } }
@@ -81,8 +82,10 @@ func seedOpenPositions(t *testing.T, mgr *db.DBManager, instrumentIDs ...int64) 
 		insertTransaction(t, mgr, accID, id, "BUY", 100_000_000, "2026-01-05")
 	}
 }
-func withISIN(v string) func(*insertOpts)  { return func(o *insertOpts) { o.isin = v } }
-func withAsset(v string) func(*insertOpts) { return func(o *insertOpts) { o.assetClass = v } }
+func withISIN(v string) func(*insertOpts)         { return func(o *insertOpts) { o.isin = v } }
+func withAsset(v string) func(*insertOpts)        { return func(o *insertOpts) { o.assetClass = v } }
+func withYFSymbol(v string) func(*insertOpts)     { return func(o *insertOpts) { o.yfSymbol = v } }
+func withQuantityUnit(v string) func(*insertOpts) { return func(o *insertOpts) { o.quantityUnit = v } }
 
 func TestResolveSymbols(t *testing.T) {
 	t.Parallel()
@@ -149,6 +152,77 @@ func TestYFinanceProviderScalesPence(t *testing.T) {
 	}
 	if result.ResolvedSymbol == nil || *result.ResolvedSymbol != "AZN.L" {
 		t.Errorf("resolved = %v", result.ResolvedSymbol)
+	}
+}
+
+func TestYFinanceProviderConvertsQuantityUnits(t *testing.T) {
+	t.Parallel()
+	fake := &fakeYFFetcher{responses: map[string]any{
+		"GC=F": RawYFinanceHistory{
+			Currency: "USD",
+			Prices:   []RawPriceRow{{Date: "2026-12-01", Open: 1555.17384, Close: 3110.34768}},
+		},
+		"XAU.L": RawYFinanceHistory{
+			Currency: "GBp",
+			Prices:   []RawPriceRow{{Date: "2026-12-01", Open: 155517.384, Close: 311034.768}},
+		},
+		"XAUOZ": RawYFinanceHistory{
+			Currency: "USD",
+			Prices:   []RawPriceRow{{Date: "2026-12-01", Open: 2500.0, Close: 2500.0}},
+		},
+	}}
+	provider := &YFinanceProvider{Fetcher: fake}
+	cases := []struct {
+		name         string
+		inst         MarketInstrument
+		start, end   string
+		wantCurrency string
+		wantOpen     int64
+		wantClose    int64
+	}{
+		{
+			name: "gram usd",
+			inst: MarketInstrument{ID: 1, ExchangeMIC: "XXXX", Ticker: "XAU", Name: "Physical Gold (g)", Currency: "USD",
+				QuantityUnit: "GRAM", AssetClass: "GOLD", YfinanceSymbol: "GC=F", PreferredProvider: PreferredAuto},
+			start: "2026-12-01", end: "2026-12-02", wantCurrency: "USD", wantOpen: 50_000_000, wantClose: 100_000_000,
+		},
+		{
+			name: "gram gbp pence",
+			inst: MarketInstrument{ID: 2, ExchangeMIC: "XLON", Ticker: "XAU", Name: "Physical Gold (g)", Currency: "GBP",
+				QuantityUnit: "GRAM", AssetClass: "GOLD", YfinanceSymbol: "XAU.L", PreferredProvider: PreferredAuto},
+			start: "2026-12-01", end: "2026-12-02", wantCurrency: "GBP", wantOpen: 50_000_000, wantClose: 100_000_000,
+		},
+		{
+			name: "troy ounce unaffected",
+			inst: MarketInstrument{ID: 3, ExchangeMIC: "XNYS", Ticker: "XAUOZ", Name: "Physical Gold (oz)", Currency: "USD",
+				QuantityUnit: "TROY_OZ", AssetClass: "GOLD", YfinanceSymbol: "XAUOZ", PreferredProvider: PreferredAuto},
+			start: "2026-12-01", end: "2026-12-02", wantCurrency: "USD", wantOpen: 2_500_000_000, wantClose: 2_500_000_000,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			result, err := provider.Fetch(context.Background(), tc.inst, tc.start, tc.end)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(result.Prices) != 1 {
+				t.Fatalf("prices = %+v", result.Prices)
+			}
+			p := result.Prices[0]
+			if p.Currency != tc.wantCurrency || deref(p.OpenMicros) != tc.wantOpen || p.CloseMicros != tc.wantClose {
+				t.Fatalf("price = %+v", p)
+			}
+		})
+	}
+}
+
+func TestMarketInstrumentFromRowQuantityUnitDefault(t *testing.T) {
+	t.Parallel()
+	if got := MarketInstrumentFromRow(sqlcdb.Instrument{AssetClass: "GOLD", PreferredProvider: "AUTO"}); got.QuantityUnit != "UNIT" {
+		t.Errorf("empty quantity_unit = %q, want UNIT", got.QuantityUnit)
+	}
+	if got := MarketInstrumentFromRow(sqlcdb.Instrument{AssetClass: "GOLD", QuantityUnit: " gram ", PreferredProvider: "AUTO"}); got.QuantityUnit != "GRAM" {
+		t.Errorf("normalized quantity_unit = %q, want GRAM", got.QuantityUnit)
 	}
 }
 

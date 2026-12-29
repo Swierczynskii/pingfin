@@ -38,6 +38,7 @@ type MarketInstrument struct {
 	Ticker            string            `json:"ticker"`
 	Name              string            `json:"name"`
 	Currency          string            `json:"currency"`
+	QuantityUnit      string            `json:"quantity_unit,omitempty"`
 	ISIN              string            `json:"isin,omitempty"`
 	AssetClass        string            `json:"asset_class"`
 	YfinanceSymbol    string            `json:"yfinance_symbol,omitempty"`
@@ -53,12 +54,17 @@ func MarketInstrumentFromRow(row sqlcdb.Instrument) MarketInstrument {
 	if strings.TrimSpace(asset) == "" {
 		asset = "EQUITY"
 	}
+	unit := strings.ToUpper(strings.TrimSpace(row.QuantityUnit))
+	if unit == "" {
+		unit = "UNIT"
+	}
 	return MarketInstrument{
 		ID:                row.ID,
 		ExchangeMIC:       row.ExchangeMic,
 		Ticker:            row.Ticker,
 		Name:              row.Name,
 		Currency:          row.Currency,
+		QuantityUnit:      unit,
 		ISIN:              nullStringValue(row.Isin),
 		AssetClass:        asset,
 		YfinanceSymbol:    nullStringValue(row.YfinanceSymbol),

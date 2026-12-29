@@ -55,7 +55,7 @@ func TestParseRawYFinanceQuote(t *testing.T) {
 		PreviousClose: 1200,
 		Currency:      "GBp",
 		QuotedAt:      "2026-12-18T15:30:00+00:00",
-	}, "EUR", now)
+	}, "EUR", "UNIT", now)
 	if err != nil {
 		t.Fatalf("parse: %v", err)
 	}
@@ -69,20 +69,91 @@ func TestParseRawYFinanceQuote(t *testing.T) {
 		t.Fatalf("timestamps = %q / %q", quote.QuotedAt, quote.FetchedAt)
 	}
 
-	fallback, err := ParseRawYFinanceQuote(RawYFinanceQuote{Price: "42.25"}, "USD", now)
+	fallback, err := ParseRawYFinanceQuote(RawYFinanceQuote{Price: "42.25"}, "USD", "UNIT", now)
 	if err != nil || fallback == nil {
 		t.Fatalf("fallback = %+v err=%v", fallback, err)
 	}
 	if fallback.Currency != "USD" || fallback.PriceMicros != 42_250_000 || fallback.QuotedAt != "2026-12-18T15:30:05Z" {
 		t.Fatalf("fallback = %+v", fallback)
 	}
-	missing, err := ParseRawYFinanceQuote(RawYFinanceQuote{Symbol: "X"}, "USD", now)
+	missing, err := ParseRawYFinanceQuote(RawYFinanceQuote{Symbol: "X"}, "USD", "UNIT", now)
 	if err != nil || missing != nil {
 		t.Fatalf("missing price = %+v err=%v", missing, err)
 	}
-	malformed, err := ParseRawYFinanceQuote(RawYFinanceQuote{Price: 42.25, QuotedAt: "not-a-timestamp"}, "USD", now)
+	malformed, err := ParseRawYFinanceQuote(RawYFinanceQuote{Price: 42.25, QuotedAt: "not-a-timestamp"}, "USD", "UNIT", now)
 	if err == nil || malformed != nil || !strings.Contains(err.Error(), "invalid quoted_at") {
 		t.Fatalf("malformed quoted_at = %+v err=%v", malformed, err)
+	}
+	gram, err := ParseRawYFinanceQuote(RawYFinanceQuote{
+		Price: 3110.34768, PreviousClose: 1555.17384, Currency: "USD", QuotedAt: "2026-12-18T15:30:00Z",
+	}, "EUR", "GRAM", now)
+	if err != nil || gram == nil || gram.Currency != "USD" || gram.PriceMicros != 100_000_000 {
+		t.Fatalf("gram quote = %+v err=%v", gram, err)
+	}
+	if gram.PrevCloseMicros == nil || *gram.PrevCloseMicros != 50_000_000 {
+		t.Fatalf("gram prev close = %+v", gram.PrevCloseMicros)
+	}
+	gramGBp, err := ParseRawYFinanceQuote(RawYFinanceQuote{
+		Price: 311034.768, PreviousClose: 155517.384, Currency: "GBp", QuotedAt: "2026-12-18T15:30:00Z",
+	}, "EUR", "GRAM", now)
+	if err != nil || gramGBp == nil || gramGBp.Currency != "GBP" || gramGBp.PriceMicros != 100_000_000 {
+		t.Fatalf("gram GBp quote = %+v err=%v", gramGBp, err)
+	}
+	if gramGBp.PrevCloseMicros == nil || *gramGBp.PrevCloseMicros != 50_000_000 {
+		t.Fatalf("gram GBp prev close = %+v", gramGBp.PrevCloseMicros)
+	}
+	troyOz, err := ParseRawYFinanceQuote(RawYFinanceQuote{
+		Price: 2500.0, Currency: "USD", QuotedAt: "2026-12-18T15:30:00Z",
+	}, "EUR", "TROY_OZ", now)
+	if err != nil || troyOz == nil || troyOz.PriceMicros != 2_500_000_000 {
+		t.Fatalf("troy oz quote = %+v err=%v", troyOz, err)
+	}
+	emptyPrice, err := ParseRawYFinanceQuote(RawYFinanceQuote{Price: "   ", Currency: "USD"}, "USD", "GRAM", now)
+	if err != nil || emptyPrice != nil {
+		t.Fatalf("empty gram quote = %+v err=%v", emptyPrice, err)
+	}
+}
+
+func TestSyncLiveQuotesConvertsGramInstrument(t *testing.T) {
+	mgr, _ := newTestManager(t)
+	accountID := insertAccount(t, mgr, "Main Brokerage")
+	goldID := insertInstrument(t, mgr, "XXXX", "XAU", "Physical Gold (g)", "USD",
+		withAsset("GOLD"), withYFSymbol("GC=F"), withQuantityUnit("GRAM"))
+	insertTransaction(t, mgr, accountID, goldID, "BUY", 1_000_000_000, "2026-01-02")
+
+	var symbols []string
+	yf := YFinanceQuoteFetcherFunc(func(_ context.Context, symbol string) (RawYFinanceQuote, error) {
+		symbols = append(symbols, symbol)
+		return RawYFinanceQuote{
+			Symbol: symbol, Price: 3110.34768, PreviousClose: 1555.17384,
+			Currency: "USD", QuotedAt: "2026-01-15T15:30:00Z",
+		}, nil
+	})
+	now := time.Date(2026, 1, 15, 16, 0, 0, 0, time.UTC)
+	summary, err := SyncLiveQuotes(context.Background(), mgr, LiveQuotesSyncOptions{
+		YFinanceQuoteFetcher: yf,
+		Now:                  func() time.Time { return now },
+		MarketHoursOnly:      false,
+		Max429Retries:        -1,
+		Log:                  func(string, ...any) {},
+	})
+	if err != nil {
+		t.Fatalf("SyncLiveQuotes: %v", err)
+	}
+	if summary.InstrumentsTotal != 1 || summary.RowsWritten != 1 || summary.QuotesYFinance != 1 {
+		t.Fatalf("summary = %+v", summary)
+	}
+	if len(symbols) != 1 || symbols[0] != "GC=F" {
+		t.Fatalf("symbols = %v, want [GC=F]", symbols)
+	}
+	var price int64
+	var currency string
+	if err := mgr.DB().QueryRowContext(context.Background(),
+		"SELECT price_micros, currency FROM live_quotes WHERE instrument_id = ?", goldID).Scan(&price, &currency); err != nil {
+		t.Fatalf("live quote missing: %v", err)
+	}
+	if price != 100_000_000 || currency != "USD" {
+		t.Fatalf("stored per-gram quote = %d %s", price, currency)
 	}
 }
 
@@ -103,7 +174,7 @@ func TestYFinanceSubprocessFetchQuote(t *testing.T) {
 	if err != nil {
 		t.Fatalf("FetchQuote: %v", err)
 	}
-	quote, err := ParseRawYFinanceQuote(raw, "EUR", time.Date(2026, 12, 18, 15, 31, 0, 0, time.UTC))
+	quote, err := ParseRawYFinanceQuote(raw, "EUR", "UNIT", time.Date(2026, 12, 18, 15, 31, 0, 0, time.UTC))
 	if err != nil || quote == nil {
 		t.Fatalf("quote=%+v err=%v", quote, err)
 	}

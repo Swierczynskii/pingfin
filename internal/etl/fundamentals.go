@@ -243,6 +243,10 @@ func SyncFundamentals(ctx context.Context, q *sqlcdb.Queries, opts FundamentalsS
 			summary.InstrumentsSkipped++
 			continue
 		}
+		if unit := strings.ToUpper(strings.TrimSpace(instrument.QuantityUnit)); unit != "" && unit != "UNIT" {
+			summary.InstrumentsSkipped++
+			continue
+		}
 		symbol := strings.TrimSpace(ResolveYFinanceSymbol(instrument))
 		if symbol == "" {
 			summary.InstrumentsFailed++

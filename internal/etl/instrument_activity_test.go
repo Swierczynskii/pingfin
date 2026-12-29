@@ -263,12 +263,15 @@ func TestSyncFundamentalsActiveNonManualOnly(t *testing.T) {
 
 	activeID := insertInstrument(t, mgr, "XNAS", "AAPL", "Apple", "USD")
 	manualID := insertInstrument(t, mgr, "XNAS", "MANU", "Manual Corp", "USD", withPref("MANUAL"))
+	goldID := insertInstrument(t, mgr, "XXXX", "XAU", "Physical Gold (g)", "USD",
+		withAsset("GOLD"), withYFSymbol("GC=F"), withQuantityUnit("GRAM"))
 	closedID := insertInstrument(t, mgr, "XNAS", "MSFT", "Microsoft", "USD")
 	archivedID := insertInstrument(t, mgr, "XNAS", "ARCH", "Archived Corp", "USD")
 	insertInstrument(t, mgr, "XNAS", "IDLE", "Untraded Corp", "USD")
 
 	insertTransaction(t, mgr, acc, activeID, "BUY", 100_000_000, "2026-01-05")
 	insertTransaction(t, mgr, acc, manualID, "BUY", 100_000_000, "2026-01-05")
+	insertTransaction(t, mgr, acc, goldID, "BUY", 100_000_000, "2026-01-05")
 	insertTransaction(t, mgr, acc, closedID, "BUY", 100_000_000, "2025-01-05")
 	insertTransaction(t, mgr, acc, closedID, "SELL", 100_000_000, "2025-06-05")
 	insertTransaction(t, mgr, archAcc, archivedID, "BUY", 100_000_000, "2026-01-05")
@@ -287,7 +290,7 @@ func TestSyncFundamentalsActiveNonManualOnly(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if summary.InstrumentsTotal != 2 || summary.InstrumentsSynced != 1 || summary.InstrumentsSkipped != 1 || summary.RowsWritten != 1 {
+	if summary.InstrumentsTotal != 3 || summary.InstrumentsSynced != 1 || summary.InstrumentsSkipped != 2 || summary.RowsWritten != 1 {
 		t.Fatalf("summary = %+v", summary)
 	}
 	if strings.Join(requested, ",") != "AAPL" {

@@ -47,7 +47,7 @@ func fetchYFinanceLiveQuote(ctx context.Context, opts *LiveQuotesSyncOptions, fe
 			lastErr = err
 			continue
 		}
-		quote, parseErr := ParseRawYFinanceQuote(raw, yfinanceFallbackCurrency(symbol, instrument.Currency), now)
+		quote, parseErr := ParseRawYFinanceQuote(raw, yfinanceFallbackCurrency(symbol, instrument.Currency), instrument.QuantityUnit, now)
 		if parseErr != nil {
 			lastErr = parseErr
 			continue
@@ -78,12 +78,13 @@ func fetchYFinanceQuoteWithRetries(ctx context.Context, opts *LiveQuotesSyncOpti
 	})
 }
 
-func ParseRawYFinanceQuote(raw RawYFinanceQuote, fallbackCurrency string, now time.Time) (*LiveQuote, error) {
+func ParseRawYFinanceQuote(raw RawYFinanceQuote, fallbackCurrency, quantityUnit string, now time.Time) (*LiveQuote, error) {
 	priceDec, ok := ParseDecimalValue(raw.Price)
 	if !ok || priceDec.Sign() <= 0 {
 		return nil, nil
 	}
 	currency, divisor := normalizeCurrencyAndDivisor(raw.Currency, fallbackCurrency)
+	divisor = divisor.Mul(quantityUnitDivisor(quantityUnit))
 	adjusted := priceDec.Div(divisor)
 	priceMicros, ok := ScaleDecimalToMicros(adjusted, false)
 	if !ok {
