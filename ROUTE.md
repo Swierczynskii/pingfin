@@ -122,15 +122,19 @@ Package-local shared files to reuse within their domains:
 | Imports | `GET /import`, `GET /import/bossa`, `GET /import/xtb` (redirect to `/import`), `POST /import/preview`, `POST /import/commit`, `POST /import/generic/preview`, `POST /import/generic/commit`, `POST /import/profiles`, `POST /import/profiles/{id}/delete` | `imports_ui.go`, `imports_unified.go`, `imports_unified_view.go`, `imports_generic.go` |
 | Settings & Ops | `GET /settings`, `POST /settings/market-data`, `POST /settings/benchmarks`, `POST /settings/benchmarks/delete`, `GET /ops`, `GET /ops/backup`, `GET /ops/export.json`, `GET /ops/export.zip`, `POST /ops/restore` | `ops_routes.go`, `settings.go`, `settings_benchmarks.go` |
 
-### Templates, Static Assets & Locales
+### Templates, Frontend TypeScript, Static Assets & Locales
 - `internal/web/templates/` — `base.html`, `index.html`, `crud_page.html`, `ops.html`, `settings.html`, `bonds/` (`index.html`, `detail.html`, `partials/`), `investments/` (`index.html`, `position_detail.html`, `partials/`), `imports/` (`unified.html`, `partials/`), `partials/` (shared banners, CRUD forms/tables, dashboard/rebalance/settings/ETL fragments, including `settings_benchmarks.html` for the user-defined benchmarks section)
-- `internal/web/static/` — `css/` (`tokens.css`, `app.css`, `dashboard.css`, `investments.css`, `bonds.css`), `js/` (`charts.js`, `dashboard.js`, `dashboard-allocation.js`, `investments-chart.js`, `investments-groups.js`, `position-chart.js`, `bonds-overview.js`, `bond-detail.js`, `crud.js`, `table-tools.js`), `img/` (`pingfin-mark.png`/`.webp`, `favicon.svg`, `favicon-16/32/48x48.png`, `favicon.ico`, `apple-touch-icon.png`), `fonts/` (IBM Plex Sans & Mono), `vendor/` (`htmx.min.js`, `lightweight-charts.standalone.production.js`)
+- `internal/web/frontend/` — strict TypeScript frontend sources (`tsconfig.json` at repo root):
+  - `types/` (`api.ts` shared JSON API/chart/table DTOs, `globals.d.ts` ambient declarations for `LightweightCharts`, `htmx`, and `PingFinCharts`/`PingFinTableTools` globals)
+  - Entrypoints & helpers: `charts.ts` + `charts_format.ts`, `dashboard.ts`, `dashboard-allocation.ts`, `investments-chart.ts` + `investments_chart_render.ts`, `investments-groups.ts`, `position-chart.ts`, `bonds-overview.ts`, `bond-detail.ts`, `crud.ts`, `table-tools.ts` + `table_pagination.ts`
+- `internal/web/static/` — `css/` (`tokens.css`, `app.css`, `dashboard.css`, `investments.css`, `bonds.css`), `js/` (generated IIFE bundles from `internal/web/frontend/` via `mise run ts-build` — do not hand-edit: `charts.js`, `dashboard.js`, `dashboard-allocation.js`, `investments-chart.js`, `investments-groups.js`, `position-chart.js`, `bonds-overview.js`, `bond-detail.js`, `crud.js`, `table-tools.js`), `img/` (`pingfin-mark.png`/`.webp`, `favicon.svg`, `favicon-16/32/48x48.png`, `favicon.ico`, `apple-touch-icon.png`), `fonts/` (IBM Plex Sans & Mono), `vendor/` (`htmx.min.js`, `lightweight-charts.standalone.production.js`)
 - `assets/` — `pingfin-logo.webp` (README wordmark, not embedded in the binary)
 - `internal/web/locales/` — `en.json`, `pl.json`, `locales.go`
 
 ## Tooling, Scripts & Testing
 
-- `mise.toml` — pinned toolchains (`go`, `sqlc`, `golangci-lint`, `govulncheck`, `tk`) and tasks: `doctor`, `dev`, `db-seed`, `db-reset`, `lint`, `test`, `test-e2e`, `sqlc`, `sqlc-diff`, `vuln`, `check`, `build`, `build-all`, `build-linux-amd64`, `build-linux-arm64`, `build-windows-amd64`, `build-darwin-arm64`, `bench`, `bump`
+- `mise.toml` — pinned toolchains (`go`, `sqlc`, `golangci-lint`, `govulncheck`, `bun`, `npm:typescript`, `tk`) and tasks: `doctor`, `dev`, `db-seed`, `db-reset`, `lint`, `test`, `test-e2e`, `sqlc`, `sqlc-diff`, `ts-build`, `ts-check`, `ts-diff`, `vuln`, `check`, `build`, `build-all`, `build-linux-amd64`, `build-linux-arm64`, `build-windows-amd64`, `build-darwin-arm64`, `bench`, `bump`
+- `tsconfig.json` — strict TypeScript configuration (`noEmit`, `strict`, `noUncheckedIndexedAccess`) covering `internal/web/frontend/`
 - `.github/workflows/` — GitHub Actions CI/CD pipelines:
   - `ci.yml` — runs `mise run check` on pushes to `main` and pull requests using `mise.toml` pins
   - `security.yml` — runs `govulncheck` (source + `nethttpomithttp2` release binary) and Trivy filesystem (`vuln,secret`) scans on push, PR, weekly schedule, and manual dispatch
@@ -138,7 +142,7 @@ Package-local shared files to reuse within their domains:
 - `tools/bench/` (`main.go`, `measure.go`, `server.go`, `report.go`, `proc.go`, `scaled.go`) — HTTP/memory/CPU/binary-size benchmark harness
 - `tools/dbseed/main.go` — deterministic synthetic dev/test DB seeder
 - `tools/dbreset/main.go` — drops and recreates empty SQLite DB from embedded schema
-- `scripts/` — `bump_version.sh`, `doctor.sh`, `yfinance_fetch.py`, `test_yfinance_fetch.py`
+- `scripts/` — `build_ts.sh`, `bump_version.sh`, `doctor.sh`, `yfinance_fetch.py`, `test_yfinance_fetch.py`
 - `internal/testdb/testdb.go` — shared synthetic SQLite fixture builder for tests
 - `internal/e2e/` — full-stack HTTP + SQLite WAL end-to-end test suite
 - `testdata/` — golden fixtures (e.g. `testdata/golden/fixture.db`)
