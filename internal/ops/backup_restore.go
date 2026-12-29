@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"sort"
@@ -147,25 +148,35 @@ func CreateOnlineBackup(ctx context.Context, mgr *db.DBManager, destPath string)
 	if mgr == nil {
 		return "", fmt.Errorf("create online backup: nil db manager")
 	}
+	var outPath string
+	var err error
 	if destPath == "" {
-		return mgr.BackupVacuumInto(ctx, "")
+		outPath, err = mgr.BackupVacuumInto(ctx, "")
+	} else if info, statErr := os.Stat(destPath); statErr == nil && info.IsDir() {
+		outPath, err = mgr.BackupVacuumInto(ctx, destPath)
+	} else {
+		dir := filepath.Dir(destPath)
+		if mkErr := os.MkdirAll(dir, 0o755); mkErr != nil {
+			slog.Error("online backup failed", "dest", destPath, "error", mkErr)
+			return "", mkErr
+		}
+		var generated string
+		generated, err = mgr.BackupVacuumInto(ctx, dir)
+		if err == nil {
+			if rnErr := os.Rename(generated, destPath); rnErr != nil {
+				_ = os.Remove(generated)
+				err = fmt.Errorf("move backup into place: %w", rnErr)
+			} else {
+				outPath = destPath
+			}
+		}
 	}
-	if info, err := os.Stat(destPath); err == nil && info.IsDir() {
-		return mgr.BackupVacuumInto(ctx, destPath)
-	}
-	dir := filepath.Dir(destPath)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return "", err
-	}
-	generated, err := mgr.BackupVacuumInto(ctx, dir)
 	if err != nil {
+		slog.Error("online backup failed", "dest", destPath, "error", err)
 		return "", err
 	}
-	if err := os.Rename(generated, destPath); err != nil {
-		_ = os.Remove(generated)
-		return "", fmt.Errorf("move backup into place: %w", err)
-	}
-	return destPath, nil
+	slog.Info("online backup created", "path", outPath)
+	return outPath, nil
 }
 
 func RestoreDatabase(ctx context.Context, mgr *db.DBManager, uploadedBytes []byte, backupDir string) (*RestoreResult, error) {
@@ -200,7 +211,9 @@ func RestoreDatabase(ctx context.Context, mgr *db.DBManager, uploadedBytes []byt
 	if err := os.WriteFile(candidatePath, uploadedBytes, 0o644); err != nil {
 		return nil, err
 	}
+	slog.Info("database restore started", "target", target, "bytes", len(uploadedBytes))
 	if err := validateSQLiteCandidate(ctx, candidatePath); err != nil {
+		slog.Warn("database restore candidate validation failed", "target", target, "error", err)
 		return nil, err
 	}
 
@@ -256,10 +269,12 @@ func RestoreDatabase(ctx context.Context, mgr *db.DBManager, uploadedBytes []byt
 	if err != nil {
 		return nil, err
 	}
-	return &RestoreResult{
+	result := &RestoreResult{
 		DBPath:       target,
 		SnapshotPath: snapshotPath,
 		TableCounts:  counts,
 		JournalMode:  strings.ToLower(journalMode),
-	}, nil
+	}
+	slog.Info("database restore completed", "target", target, "tables", len(counts), "journal_mode", result.JournalMode)
+	return result, nil
 }

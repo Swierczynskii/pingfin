@@ -5,6 +5,7 @@ import (
 	"embed"
 	"fmt"
 	"io/fs"
+	"log/slog"
 	"net"
 	"net/http"
 	"strings"
@@ -33,6 +34,7 @@ type Options struct {
 	RegisterRoutes     func(s *Server)
 	Now                func() time.Time
 	LiveQuoteRefresher LiveQuoteRefresher
+	Logger             *slog.Logger
 }
 
 type Server struct {
@@ -47,6 +49,7 @@ type Server struct {
 	yfinanceAvailable  func() bool
 	now                func() time.Time
 	liveQuoteRefresher LiveQuoteRefresher
+	logger             *slog.Logger
 
 	mux *http.ServeMux
 
@@ -124,6 +127,7 @@ func NewServer(cfg config.Config, opts Options) (*Server, error) {
 		yfinanceAvailable:  yfinanceAvailable,
 		now:                now,
 		liveQuoteRefresher: liveQuoteRefresher,
+		logger:             opts.Logger,
 		mux:                http.NewServeMux(),
 		analytics:          newAnalyticsCache(),
 	}
@@ -175,14 +179,23 @@ func (s *Server) YFinanceAvailable() bool {
 
 func (s *Server) Templates() *Templates { return s.templates }
 
+func (s *Server) log() *slog.Logger {
+	if s != nil && s.logger != nil {
+		return s.logger
+	}
+	return slog.Default()
+}
+
 func (s *Server) RenderPageOrPartial(w http.ResponseWriter, r *http.Request, fullKey string, partialKey string, data map[string]any, statusCode int) {
 	if err := s.templates.RenderPageOrPartial(w, r, fullKey, partialKey, data, statusCode); err != nil {
+		s.log().Error("template render failed", "template", fullKey, "partial", partialKey, "method", r.Method, "path", r.URL.Path, "error", err)
 		http.Error(w, "Internal Server Error", http.StatusInternalServerError)
 	}
 }
 
 func (s *Server) RenderPartial(w http.ResponseWriter, r *http.Request, name string, data map[string]any, statusCode int) {
 	if err := s.templates.RenderPartial(w, r, name, data, statusCode); err != nil {
+		s.log().Error("partial render failed", "partial", name, "method", r.Method, "path", r.URL.Path, "error", err)
 		http.Error(w, "Internal Server Error", http.StatusInternalServerError)
 	}
 }
@@ -277,6 +290,7 @@ func (s *Server) etlStatus(ctx context.Context) (etl.Status, error) {
 func (s *Server) handleEtlStatus(w http.ResponseWriter, r *http.Request) {
 	status, err := s.etlStatus(r.Context())
 	if err != nil {
+		s.log().Error("etl status query failed", "error", err)
 		writeJSONDetail(w, http.StatusInternalServerError, err.Error())
 		return
 	}
@@ -293,6 +307,7 @@ func (s *Server) handleEtlTrigger(w http.ResponseWriter, r *http.Request) {
 	}
 	status, err := s.etlStatus(r.Context())
 	if err != nil {
+		s.log().Error("etl status query failed before trigger", "job_type", jobType, "error", err)
 		writeJSONDetail(w, http.StatusInternalServerError, err.Error())
 		return
 	}
@@ -304,9 +319,11 @@ func (s *Server) handleEtlTrigger(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if _, err := s.etlRunner(s.cfg.DBPath, jobType, etlTriggerSourceUI); err != nil {
+		s.log().Error("etl trigger failed", "job_type", jobType, "error", err)
 		writeJSONDetail(w, http.StatusInternalServerError, err.Error())
 		return
 	}
+	s.log().Info("etl triggered", "job_type", jobType, "trigger", etlTriggerSourceUI)
 	data := EtlStatusData(status, true, false, jobType)
 	data["Lang"] = LangFromContext(r.Context())
 	s.RenderPartial(w, r, "etl_status", data, http.StatusAccepted)
@@ -321,7 +338,8 @@ func (s *Server) Handler() http.Handler {
 		UILanguage: s.uiLanguage,
 	})
 	uiLanguage := UiLanguageMiddleware(writeGuard, s.uiLanguage)
-	return SameOriginMiddleware(uiLanguage)
+	sameOrigin := SameOriginMiddleware(uiLanguage)
+	return LoggingMiddleware(sameOrigin, s.logger)
 }
 
 func (s *Server) Addr() string {

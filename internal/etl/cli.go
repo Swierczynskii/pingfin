@@ -12,6 +12,7 @@ import (
 	"pingfin/internal/config"
 	"pingfin/internal/db"
 	"pingfin/internal/db/sqlcdb"
+	"pingfin/internal/logging"
 	"pingfin/internal/sqlutil"
 )
 
@@ -109,6 +110,41 @@ func RunETLArgs(args []string) int {
 func runETLCommand(a etlArgs, opts CLIOptions) int {
 	ctx := context.Background()
 	cfg, cfgErr := config.FromEnv()
+	logLevel := a.logLevel
+	if logLevel == "" {
+		logLevel = strings.TrimSpace(os.Getenv("PINGFIN_LOG_LEVEL"))
+	}
+	logFormat := a.logFormat
+	if logFormat == "" {
+		logFormat = strings.TrimSpace(os.Getenv("PINGFIN_LOG_FORMAT"))
+	}
+	logFile := a.logFile
+	if logFile == "" {
+		logFile = strings.TrimSpace(os.Getenv("PINGFIN_LOG_FILE"))
+	}
+	logOpts := logging.Options{
+		Level:    logLevel,
+		Format:   logFormat,
+		FilePath: logFile,
+	}
+	if logFile == "" && opts.Stderr != nil {
+		logOpts.Output = opts.Stderr
+	}
+	if opts.Stderr == nil || opts.Stderr == os.Stderr || logFile != "" {
+		_, closeLog, err := logging.SetupDefault(logOpts)
+		if err != nil {
+			_, _ = fmt.Fprintf(opts.Stderr, "pingfin etl %s: %v\n", a.command, err)
+			return 2
+		}
+		defer func() { _ = closeLog() }()
+	} else {
+		_, closeLog, err := logging.New(logOpts)
+		if err != nil {
+			_, _ = fmt.Fprintf(opts.Stderr, "pingfin etl %s: %v\n", a.command, err)
+			return 2
+		}
+		defer func() { _ = closeLog() }()
+	}
 	dbPath := a.dbPath
 	if dbPath == "" {
 		if cfgErr == nil {

@@ -3,6 +3,7 @@ package web
 import (
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -104,14 +105,17 @@ func handleGetBackup(mgr *db.DBManager) http.HandlerFunc {
 		defer func() { _ = os.RemoveAll(tmpDir) }()
 		backupPath, err := ops.CreateOnlineBackup(r.Context(), mgr, filepath.Join(tmpDir, filename))
 		if err != nil {
+			slog.Error("web backup creation failed", "error", err)
 			writeJSONDetail(w, http.StatusInternalServerError, err.Error())
 			return
 		}
 		data, err := os.ReadFile(backupPath)
 		if err != nil {
+			slog.Error("web backup read failed", "error", err)
 			writeJSONDetail(w, http.StatusInternalServerError, err.Error())
 			return
 		}
+		slog.Info("web backup downloaded", "filename", filename, "bytes", len(data))
 		writeAttachment(w, "application/x-sqlite3", filename, data)
 	}
 }
@@ -181,9 +185,11 @@ func handlePostRestore(s *Server, mgr *db.DBManager) http.HandlerFunc {
 				renderRestoreResponse(s, mgr, r, w, Banner{Level: "error", Title: "Backup validation failed", Message: ve.Message, Dismissible: true}, http.StatusBadRequest, nil)
 				return
 			}
+			slog.Error("web database restore failed", "error", err)
 			writeJSONDetail(w, http.StatusInternalServerError, err.Error())
 			return
 		}
+		slog.Info("web database restore succeeded", "tables", len(result.TableCounts), "journal_mode", result.JournalMode)
 		snapshotNote := ""
 		if result.SnapshotPath != "" {
 			snapshotNote = fmt.Sprintf(" Pre-restore snapshot saved at %s.", result.SnapshotPath)

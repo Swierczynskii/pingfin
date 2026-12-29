@@ -125,6 +125,9 @@ func (y *yearMonthValue) Set(v string) error {
 type etlArgs struct {
 	dbPath             string
 	triggerSource      string
+	logLevel           string
+	logFormat          string
+	logFile            string
 	command            string
 	currencies         currencyList
 	startDate          dateValue
@@ -137,7 +140,7 @@ type etlArgs struct {
 	marketHoursOnlySet bool
 }
 
-const etlUsage = `Usage: pingfin etl [--db PATH] [--trigger-source cli|ui|scheduled] <sync|fx|cpi|prices|quotes> [options]
+const etlUsage = `Usage: pingfin etl [--db PATH] [--trigger-source cli|ui|scheduled] [--log-level LEVEL] [--log-format FORMAT] [--log-file PATH] <sync|fx|cpi|prices|quotes> [options]
 
 Run market-data ETL jobs (FX rates, GUS CPI, and instrument prices)
 
@@ -151,6 +154,9 @@ Commands:
 Options:
   --db PATH                 Path to the SQLite database file (defaults to PINGFIN_DB_PATH or pingfin.db)
   --trigger-source SOURCE   Trigger origin recorded in etl_runs: cli, ui, or scheduled (default: cli)
+  --log-level LEVEL         Log level: debug, info, warn, error (defaults to PINGFIN_LOG_LEVEL or info)
+  --log-format FORMAT       Log format: text, json (defaults to PINGFIN_LOG_FORMAT or text)
+  --log-file PATH           Optional log file path (defaults to PINGFIN_LOG_FILE or stderr)
   --currency CODE           NBP Table A currency code (repeatable; defaults to DB + USD/EUR/GBP/CHF) [fx, sync]
   --start-date DATE         Optional backfill start date (YYYY-MM-DD) [fx, sync, cpi]
   --end-date DATE           Optional backfill end date (YYYY-MM-DD, defaults to today) [fx, sync, cpi]
@@ -169,6 +175,9 @@ func parseETLArgs(args []string, stderr io.Writer) (etlArgs, int) {
 	rootDB := root.String("db", "", "")
 	rootTrigger := &triggerValue{val: TriggerCLI}
 	root.Var(rootTrigger, "trigger-source", "")
+	rootLogLevel := root.String("log-level", "", "")
+	rootLogFormat := root.String("log-format", "", "")
+	rootLogFile := root.String("log-file", "", "")
 	if err := root.Parse(args); err != nil {
 		if err == flag.ErrHelp {
 			return out, 0
@@ -189,6 +198,9 @@ func parseETLArgs(args []string, stderr io.Writer) (etlArgs, int) {
 	out.command = command
 	out.dbPath = *rootDB
 	out.triggerSource = rootTrigger.val
+	out.logLevel = *rootLogLevel
+	out.logFormat = *rootLogFormat
+	out.logFile = *rootLogFile
 
 	sub := flag.NewFlagSet("etl "+command, flag.ContinueOnError)
 	sub.SetOutput(stderr)
@@ -196,6 +208,9 @@ func parseETLArgs(args []string, stderr io.Writer) (etlArgs, int) {
 	subDB := sub.String("db", "", "")
 	subTrigger := &triggerValue{val: ""}
 	sub.Var(subTrigger, "trigger-source", "")
+	subLogLevel := sub.String("log-level", "", "")
+	subLogFormat := sub.String("log-format", "", "")
+	subLogFile := sub.String("log-file", "", "")
 	if command == "sync" || command == "fx" {
 		sub.Var(&out.currencies, "currency", "")
 		sub.Var(&out.startDate, "start-date", "")
@@ -231,6 +246,15 @@ func parseETLArgs(args []string, stderr io.Writer) (etlArgs, int) {
 	}
 	if set["trigger-source"] {
 		out.triggerSource = subTrigger.val
+	}
+	if set["log-level"] {
+		out.logLevel = *subLogLevel
+	}
+	if set["log-format"] {
+		out.logFormat = *subLogFormat
+	}
+	if set["log-file"] {
+		out.logFile = *subLogFile
 	}
 	if command == "quotes" {
 		out.marketHoursOnlySet = set["market-hours-only"]

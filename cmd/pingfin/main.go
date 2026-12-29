@@ -13,6 +13,7 @@ import (
 	"pingfin/internal/config"
 	"pingfin/internal/db"
 	"pingfin/internal/etl"
+	"pingfin/internal/logging"
 	"pingfin/internal/web"
 )
 
@@ -67,8 +68,11 @@ func runWeb(args []string) int {
 	liveQuotes := fs.Bool("live-quotes", false, "Enable background live quote polling (defaults to PINGFIN_LIVE_QUOTES_ENABLED or app_settings)")
 	quotesInterval := fs.Int("quotes-interval", 0, "Live quote polling interval in minutes (defaults to PINGFIN_LIVE_QUOTES_INTERVAL_MINUTES or app_settings)")
 	marketHoursOnly := fs.Bool("market-hours-only", false, "Poll live quotes only during market hours (defaults to PINGFIN_MARKET_HOURS_ONLY or app_settings)")
+	logLevel := fs.String("log-level", cfg.LogLevel, "Log level: debug, info, warn, error (defaults to PINGFIN_LOG_LEVEL or info)")
+	logFormat := fs.String("log-format", cfg.LogFormat, "Log format: text, json (defaults to PINGFIN_LOG_FORMAT or text)")
+	logFile := fs.String("log-file", cfg.LogFile, "Optional log file path (defaults to PINGFIN_LOG_FILE or stderr)")
 	fs.Usage = func() {
-		_, _ = fmt.Fprintln(fs.Output(), "Usage: pingfin web [--host H] [--port P] [--db PATH] [--live-quotes] [--quotes-interval MINUTES] [--market-hours-only]")
+		_, _ = fmt.Fprintln(fs.Output(), "Usage: pingfin web [--host H] [--port P] [--db PATH] [--live-quotes] [--quotes-interval MINUTES] [--market-hours-only] [--log-level LEVEL] [--log-format FORMAT] [--log-file PATH]")
 		_, _ = fmt.Fprintln(fs.Output(), "\nStart the PingFin web server (strictly bound to 127.0.0.1).")
 		_, _ = fmt.Fprintln(fs.Output(), "\nNote: there is no --reload flag in Go; use go run or watchexec for development.")
 		fs.PrintDefaults()
@@ -98,12 +102,24 @@ func runWeb(args []string) int {
 		cfg.MarketHoursOnly = &value
 	}
 	cfg.Bind, cfg.Port, cfg.DBPath = *host, *port, *dbPath
+	cfg.LogLevel, cfg.LogFormat, cfg.LogFile = *logLevel, *logFormat, *logFile
 	if err := cfg.Validate(); err != nil {
 		fmt.Fprintln(os.Stderr, "pingfin web:", err)
 		return 2
 	}
+	logger, closeLog, err := logging.SetupDefault(logging.Options{
+		Level:    cfg.LogLevel,
+		Format:   cfg.LogFormat,
+		FilePath: cfg.LogFile,
+	})
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "pingfin web:", err)
+		return 2
+	}
+	defer func() { _ = closeLog() }()
 	mgr, _, err := db.OpenInitialized(cfg.DBPath)
 	if err != nil {
+		logger.Error("failed to initialize database", "db", cfg.DBPath, "error", err)
 		fmt.Fprintln(os.Stderr, "pingfin web:", err)
 		return 1
 	}
@@ -111,6 +127,7 @@ func runWeb(args []string) int {
 	srv, err := web.NewServer(cfg, web.Options{
 		AppVersion: version,
 		DBManager:  mgr,
+		Logger:     logger,
 		RegisterRoutes: func(s *web.Server) {
 			web.RegisterInvestmentsRoutes(s, mgr)
 			web.RegisterBondsRoutes(s, mgr)
@@ -120,6 +137,7 @@ func runWeb(args []string) int {
 		},
 	})
 	if err != nil {
+		logger.Error("failed to initialize web server", "error", err)
 		fmt.Fprintln(os.Stderr, "pingfin web:", err)
 		return 1
 	}
@@ -135,24 +153,29 @@ func runWeb(args []string) int {
 	})
 	defer loop.Stop()
 	maybeStartPProf()
+	logger.Info("pingfin web listening", "addr", fmt.Sprintf("http://%s:%d", cfg.Bind, cfg.Port), "db", cfg.DBPath, "version", version)
 	fmt.Printf("pingfin web: listening on http://%s:%d (db=%s)\n", cfg.Bind, cfg.Port, cfg.DBPath)
 	errCh := make(chan error, 1)
 	go func() { errCh <- srv.ListenAndServe() }()
 	select {
 	case err := <-errCh:
 		if err != nil {
+			logger.Error("pingfin web exited with error", "error", err)
 			fmt.Fprintln(os.Stderr, "pingfin web:", err)
 			return 1
 		}
 		return 0
 	case <-ctx.Done():
+		logger.Info("pingfin web shutting down")
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		_ = srv.Shutdown(shutdownCtx)
 		cancel()
 		if err := <-errCh; err != nil {
+			logger.Error("pingfin web shutdown error", "error", err)
 			fmt.Fprintln(os.Stderr, "pingfin web:", err)
 			return 1
 		}
+		logger.Info("pingfin web stopped")
 		return 0
 	}
 }

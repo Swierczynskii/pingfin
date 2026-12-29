@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"log/slog"
 	"sort"
 	"strings"
 
@@ -389,8 +390,18 @@ func CommitCanonicalRows(ctx context.Context, mgr *db.DBManager, profileID, prof
 		return nil
 	})
 	if err != nil {
+		slog.Error("import commit failed", "profile_id", profileID, "source", sourceSlug, "error", err)
 		return nil, err
 	}
+	slog.Info("import committed",
+		"profile_id", profileID,
+		"source", sourceSlug,
+		"inserted", result.Inserted,
+		"skipped_duplicates", result.SkippedDuplicates,
+		"skipped_warnings", result.SkippedWarnings,
+		"created_accounts", result.CreatedAccounts,
+		"created_instruments", result.CreatedInstruments,
+	)
 	if result.CreatedAccountNames == nil {
 		result.CreatedAccountNames = []string{}
 	}

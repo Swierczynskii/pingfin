@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"time"
 
@@ -134,7 +135,11 @@ func (c *Coordinator) ReconcileStaleRuns(ctx context.Context, lockHeldByCaller b
 	if err != nil {
 		return 0, fmt.Errorf("reconcile stale etl runs: %w", err)
 	}
-	return sqlutil.RowsAffected(res), nil
+	reconciled := sqlutil.RowsAffected(res)
+	if reconciled > 0 {
+		slog.Warn("reconciled stale etl runs", "count", reconciled)
+	}
+	return reconciled, nil
 }
 
 type ActiveRun struct {
@@ -206,6 +211,15 @@ func (a *ActiveRun) Finish(ctx context.Context, status string, opts FinishOption
 		a.Run = row
 	}
 	a.finished = true
+	if status == RunFailed {
+		errMsg := ""
+		if opts.ErrorMessage != nil {
+			errMsg = *opts.ErrorMessage
+		}
+		slog.Error("etl run failed", "run_id", a.Run.ID, "job_type", a.Run.JobType, "rows_written", a.Run.RowsWritten, "error", errMsg)
+	} else {
+		slog.Info("etl run finished", "run_id", a.Run.ID, "job_type", a.Run.JobType, "status", status, "rows_written", a.Run.RowsWritten)
+	}
 	return nil
 }
 
@@ -245,6 +259,7 @@ func (c *Coordinator) StartRun(ctx context.Context, jobType, triggerSource strin
 	if err != nil {
 		return releaseOnErr(fmt.Errorf("insert etl_runs row: %w", err))
 	}
+	slog.Info("etl run started", "run_id", run.ID, "job_type", jobType, "trigger", triggerSource)
 	return &ActiveRun{Coordinator: c, Lock: lock, Run: run}, nil
 }
 
@@ -289,6 +304,7 @@ func (c *Coordinator) StartQuoteRun(ctx context.Context, jobType, triggerSource 
 	if err != nil {
 		return releaseOnErr(fmt.Errorf("insert etl_runs row: %w", err))
 	}
+	slog.Info("etl run started", "run_id", run.ID, "job_type", jobType, "trigger", triggerSource)
 	return &ActiveRun{Coordinator: c, quoteLock: lock, Run: run}, nil
 }
 

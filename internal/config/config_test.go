@@ -74,3 +74,35 @@ func TestFromMapRejectsInvalidPort(t *testing.T) {
 		}
 	}
 }
+
+func TestFromMapLoggingConfig(t *testing.T) {
+	t.Parallel()
+	def, err := FromMap(nil)
+	if err != nil {
+		t.Fatalf("FromMap(nil): %v", err)
+	}
+	if def.LogLevel != DefaultLogLevel || def.LogFormat != DefaultLogFormat || def.LogFile != "" {
+		t.Fatalf("unexpected default logging config: %+v", def)
+	}
+
+	cfg, err := FromMap([]string{
+		"PINGFIN_LOG_LEVEL=DEBUG",
+		"PINGFIN_LOG_FORMAT=JSON",
+		"PINGFIN_LOG_FILE=/tmp/pingfin.log",
+	})
+	if err != nil {
+		t.Fatalf("FromMap logging overrides: %v", err)
+	}
+	if cfg.LogLevel != "debug" || cfg.LogFormat != "json" || cfg.LogFile != "/tmp/pingfin.log" {
+		t.Fatalf("unexpected logging overrides: %+v", cfg)
+	}
+
+	for _, env := range [][]string{
+		{"PINGFIN_LOG_LEVEL=trace"},
+		{"PINGFIN_LOG_FORMAT=yaml"},
+	} {
+		if _, err := FromMap(env); err == nil {
+			t.Fatalf("expected error for %v", env)
+		}
+	}
+}

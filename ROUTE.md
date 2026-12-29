@@ -6,10 +6,10 @@ Quick-reference map of packages, entrypoints, routes, storage, analytics, shared
 
 - `cmd/pingfin/main.go` — single binary entrypoint (`var version` is the SemVer and prerelease source of truth):
   - `pingfin -V|--version` — print version
-  - `pingfin web [--host --port --db --live-quotes --quotes-interval --market-hours-only]` — opens SQLite via `db.OpenInitialized`, wires `web.Server` routes, starts `etl.StartLiveQuotesLoop`, serves HTTP on `127.0.0.1`
-  - `pingfin etl [subcommand]` — delegates to `etl.RunETLArgs` (`sync`, `fx`, `cpi`, `prices`, `quotes`)
+  - `pingfin web [--host --port --db --live-quotes --quotes-interval --market-hours-only --log-level --log-format --log-file]` — initializes `logging.SetupDefault`, opens SQLite via `db.OpenInitialized`, wires `web.Server` routes, starts `etl.StartLiveQuotesLoop`, serves HTTP on `127.0.0.1`
+  - `pingfin etl [--log-level --log-format --log-file] [subcommand]` — delegates to `etl.RunETLArgs` (`sync`, `fx`, `cpi`, `prices`, `quotes`)
 - `cmd/pingfin/pprof.go` / `cmd/pingfin/pprof_disabled.go` — optional `//go:build pprof` profiler hook
-- `internal/config/config.go` — env/CLI config (`PINGFIN_BIND`, `PINGFIN_PORT`, `PINGFIN_DB_PATH`, live-quotes overrides); enforces loopback-only binding
+- `internal/config/config.go` — env/CLI config (`PINGFIN_BIND`, `PINGFIN_PORT`, `PINGFIN_DB_PATH`, `PINGFIN_LOG_LEVEL`, `PINGFIN_LOG_FORMAT`, `PINGFIN_LOG_FILE`, live-quotes overrides); enforces loopback-only binding
 
 ## Shared Thematic Helper Packages (Leaf Packages)
 
@@ -25,6 +25,7 @@ Reuse these before adding new helpers or duplicating logic. All are cycle-safe l
 | `internal/importspec` | `schema.go`, `validate.go` | Import profile schema types and validation shared by `imports` and `db` (profile ID/slug/header/selector/date-layout/currency-transform/skip-row/sign-rule validation) |
 | `internal/benchmarks` | `catalog.go` | Curated benchmark index definitions (`All`, `DefaultKeys`, `IsValidKey`, `FilterByKeys`, `NormalizeKeys`, `Lookup`, tickers, provider symbols, localized label keys, aliases) shared by `db`, `portfolio`, `etl`, and `web` |
 | `internal/marketsymbols` | `crypto.go` | Cryptocurrency alias/base-symbol lookup, crypto pair parsing, and quote-currency extraction shared by `imports` and `etl` |
+| `internal/logging` | `logging.go` | Centralized `log/slog` initialization (`New`, `SetupDefault`), level/format parsing (`debug\|info\|warn\|error`, `text\|json`), optional log file output, and automatic secret-key redaction (`RedactAttr`, `IsSensitiveKey`) |
 
 Package-local shared files to reuse within their domains:
 - `internal/web/http_helpers.go` — `formValues`, form/path/as-of/currency parsers, `writeJSON*`, HTMX status banner responder, multipart upload reader
@@ -94,7 +95,7 @@ Package-local shared files to reuse within their domains:
 
 ### Server, Middleware & Core Plumbing
 - `server.go` — `Server`, `NewServer`, static file handler (`//go:embed static`), health/ETL wiring
-- Middleware chain (outermost -> innermost): `SameOriginMiddleware` (`csrf.go`) -> `UiLanguageMiddleware` (`i18n.go`) -> `EtlWriteGuardMiddleware` (`middleware.go`) -> `bumpGenerationOnWrite` (`analytics_cache.go`) -> `http.ServeMux`
+- Middleware chain (outermost -> innermost): `LoggingMiddleware` (`logging_middleware.go`) -> `SameOriginMiddleware` (`csrf.go`) -> `UiLanguageMiddleware` (`i18n.go`) -> `EtlWriteGuardMiddleware` (`middleware.go`) -> `bumpGenerationOnWrite` (`analytics_cache.go`) -> `http.ServeMux`
 - `templates.go` — embedded HTML template registry (`//go:embed templates`) & template helper functions
 - `analytics_cache.go` — generation-keyed in-memory cache invalidated on writes
 - `i18n.go` & `locales/` (`locales.go`, `en.json`, `pl.json`) — bilingual EN/PL translation loader
