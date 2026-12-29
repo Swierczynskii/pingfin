@@ -187,6 +187,26 @@ func UpdateInstrument(ctx context.Context, q *sqlcdb.Queries, id int64, data Ins
 	return GetInstrument(ctx, q, id)
 }
 
+type InstrumentDependentCounts struct {
+	Transactions int64
+	ManualPrices int64
+}
+
+func GetInstrumentDependentCounts(ctx context.Context, q *sqlcdb.Queries, id int64) (InstrumentDependentCounts, error) {
+	var out InstrumentDependentCounts
+	txCount, err := q.CountInstrumentTransactions(ctx, sqlutil.NullInt64(&id))
+	if err != nil {
+		return out, err
+	}
+	mpCount, err := q.CountInstrumentManualPrices(ctx, id)
+	if err != nil {
+		return out, err
+	}
+	out.Transactions = txCount
+	out.ManualPrices = mpCount
+	return out, nil
+}
+
 func DeleteInstrument(ctx context.Context, q *sqlcdb.Queries, id int64) error {
 	res, err := q.DeleteInstrument(ctx, id)
 	if err != nil {
@@ -199,4 +219,24 @@ func DeleteInstrument(ctx context.Context, q *sqlcdb.Queries, id int64) error {
 		return notFoundErr("Instrument %d not found.", id)
 	}
 	return nil
+}
+
+func DeleteInstrumentCascade(ctx context.Context, mgr *DBManager, id int64) error {
+	return mgr.WithTx(ctx, func(tx *sql.Tx) error {
+		q := sqlcdb.New(tx)
+		if err := q.DeleteInstrumentTransactions(ctx, sqlutil.NullInt64(&id)); err != nil {
+			return err
+		}
+		res, err := q.DeleteInstrument(ctx, id)
+		if err != nil {
+			if sqlutil.IsConstraintErr(err) {
+				return conflictErr("Cannot delete this instrument because it is referenced by existing transactions.")
+			}
+			return err
+		}
+		if sqlutil.RowsAffected(res) == 0 {
+			return notFoundErr("Instrument %d not found.", id)
+		}
+		return nil
+	})
 }

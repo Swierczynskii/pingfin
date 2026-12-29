@@ -35,6 +35,15 @@ WHERE id = ?;
 -- name: DeleteInstrument :execresult
 DELETE FROM instruments WHERE id = ?;
 
+-- name: CountInstrumentTransactions :one
+SELECT COUNT(*) FROM transactions WHERE instrument_id = ?;
+
+-- name: CountInstrumentManualPrices :one
+SELECT COUNT(*) FROM manual_prices WHERE instrument_id = ?;
+
+-- name: DeleteInstrumentTransactions :exec
+DELETE FROM transactions WHERE instrument_id = ?;
+
 -- name: InstrumentExists :one
 SELECT 1 FROM instruments WHERE id = ?;
 

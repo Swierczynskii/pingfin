@@ -10,6 +10,28 @@ import (
 	"database/sql"
 )
 
+const countInstrumentManualPrices = `-- name: CountInstrumentManualPrices :one
+SELECT COUNT(*) FROM manual_prices WHERE instrument_id = ?
+`
+
+func (q *Queries) CountInstrumentManualPrices(ctx context.Context, instrumentID int64) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countInstrumentManualPrices, instrumentID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const countInstrumentTransactions = `-- name: CountInstrumentTransactions :one
+SELECT COUNT(*) FROM transactions WHERE instrument_id = ?
+`
+
+func (q *Queries) CountInstrumentTransactions(ctx context.Context, instrumentID sql.NullInt64) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countInstrumentTransactions, instrumentID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const countInstrumentsPage = `-- name: CountInstrumentsPage :one
 SELECT COUNT(*) FROM instruments
 WHERE (?1 IS NULL OR instr(lower(ticker), lower(?1)) > 0 OR instr(lower(name), lower(?1)) > 0 OR instr(lower(exchange_mic), lower(?1)) > 0 OR instr(lower(isin), lower(?1)) > 0)
@@ -83,6 +105,15 @@ DELETE FROM instruments WHERE id = ?
 
 func (q *Queries) DeleteInstrument(ctx context.Context, id int64) (sql.Result, error) {
 	return q.db.ExecContext(ctx, deleteInstrument, id)
+}
+
+const deleteInstrumentTransactions = `-- name: DeleteInstrumentTransactions :exec
+DELETE FROM transactions WHERE instrument_id = ?
+`
+
+func (q *Queries) DeleteInstrumentTransactions(ctx context.Context, instrumentID sql.NullInt64) error {
+	_, err := q.db.ExecContext(ctx, deleteInstrumentTransactions, instrumentID)
+	return err
 }
 
 const getInstrument = `-- name: GetInstrument :one
