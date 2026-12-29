@@ -1,5 +1,27 @@
 {{define "crud_instruments_section"}}
 <section aria-labelledby="instruments-list-heading">
+  {{if .cascade_prompt}}
+  <div class="banner banner-warning cascade-confirm" role="alert" data-cascade-confirm="{{.cascade_prompt.ID}}">
+    <div class="banner-body">
+      <div class="banner-title">{{t "crud.cascade_delete_instrument_title"}}</div>
+      <div class="banner-message">{{t "crud.cascade_delete_instrument_message" "label" .cascade_prompt.Label}}</div>
+      {{if gt .cascade_prompt.TransactionCount 0}}
+      <div class="banner-message">{{t "crud.cascade_delete_instrument_transactions" "count" .cascade_prompt.TransactionCount}}</div>
+      {{end}}
+      {{if gt .cascade_prompt.ManualPriceCount 0}}
+      <div class="banner-message">{{t "crud.cascade_delete_instrument_manual_prices" "count" .cascade_prompt.ManualPriceCount}}</div>
+      {{end}}
+      <div class="banner-message">{{t "crud.cascade_delete_instrument_market_note"}}</div>
+      <div class="cascade-confirm-actions">
+        <form method="post" action="{{.cascade_prompt.DeleteURL}}" hx-post="{{.cascade_prompt.DeleteURL}}" hx-target="#crud-workspace" hx-swap="outerHTML">
+          <input type="hidden" name="cascade" value="true">
+          <button type="submit" class="btn btn-sm btn-danger" data-cascade-confirm-submit>{{t "crud.cascade_delete_instrument_confirm"}}</button>
+        </form>
+        <a class="btn btn-sm" href="{{.cascade_prompt.CancelURL}}" hx-get="{{.cascade_prompt.CancelURL}}" hx-target="#crud-workspace" hx-swap="outerHTML">{{t "common.cancel"}}</a>
+      </div>
+    </div>
+  </div>
+  {{end}}
   <details
     id="instruments-form-panel"
     class="crud-panel crud-collapsible{{if .edit_id}} crud-panel--editing{{end}}"

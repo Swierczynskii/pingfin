@@ -22,6 +22,15 @@ type accountCascadePrompt struct {
 	CancelURL template.URL
 }
 
+type instrumentCascadePrompt struct {
+	ID               int64
+	Label            string
+	TransactionCount int64
+	ManualPriceCount int64
+	DeleteURL        template.URL
+	CancelURL        template.URL
+}
+
 type instrumentView struct {
 	ID                int64
 	ISIN              string

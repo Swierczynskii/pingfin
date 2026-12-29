@@ -115,6 +115,7 @@ func crudSpecs(h *crudHandlers) []*crudSpec {
 					CancelURL: template.URL(fmt.Sprintf("/accounts?%s", qs)),
 				}
 			},
+			conflictKey: "crud.delete_conflict_account",
 		},
 		{
 			section: "instruments", title: "PingFin | Instruments", singular: "Instrument", entityKey: "crud.entity_instrument", page: "crud_instruments", fields: instrumentFields,
@@ -175,6 +176,35 @@ func crudSpecs(h *crudHandlers) []*crudSpec {
 				}
 				return crudInstrumentLabel(rec), nil
 			},
+			delCascade: func(ctx context.Context, id int64) (string, error) {
+				rec, err := db.GetInstrument(ctx, h.mgr.ReadQueries(), id)
+				if err != nil {
+					return "", err
+				}
+				if err := db.DeleteInstrumentCascade(ctx, h.mgr, id); err != nil {
+					return "", err
+				}
+				return crudInstrumentLabel(rec), nil
+			},
+			cascadePrompt: func(ctx context.Context, id int64, qs string) any {
+				inst, err := db.GetInstrument(ctx, h.mgr.ReadQueries(), id)
+				if err != nil || inst == nil {
+					return nil
+				}
+				counts, err := db.GetInstrumentDependentCounts(ctx, h.mgr.ReadQueries(), id)
+				if err != nil || counts.Transactions == 0 {
+					return nil
+				}
+				return &instrumentCascadePrompt{
+					ID:               inst.ID,
+					Label:            crudInstrumentLabel(inst),
+					TransactionCount: counts.Transactions,
+					ManualPriceCount: counts.ManualPrices,
+					DeleteURL:        template.URL(fmt.Sprintf("/instruments/%d/delete?%s", inst.ID, qs)),
+					CancelURL:        template.URL(fmt.Sprintf("/instruments?%s", qs)),
+				}
+			},
+			conflictKey: "crud.delete_conflict_instrument",
 		},
 		{
 			section: "transactions", title: "PingFin | Transactions", singular: "Transaction", entityKey: "crud.entity_transaction", page: "crud_transactions", fields: txFields,

@@ -33,6 +33,7 @@ type crudSpec struct {
 	del           func(ctx context.Context, id int64) (string, error)
 	delCascade    func(ctx context.Context, id int64) (string, error)
 	cascadePrompt func(ctx context.Context, id int64, qs string) any
+	conflictKey   string
 }
 
 var crudTemplateFiles = []string{
@@ -153,6 +154,13 @@ func (h *crudHandlers) baseContext(spec *crudSpec, sectionData map[string]any, f
 
 func (h *crudHandlers) t(ctx context.Context, key string, args ...any) string {
 	return h.s.Translator().Translate(LangFromContext(ctx), key, args...)
+}
+
+func (h *crudHandlers) deleteConflictMessage(ctx context.Context, spec *crudSpec, err error) string {
+	if spec.conflictKey != "" {
+		return h.t(ctx, spec.conflictKey)
+	}
+	return crudStripErr(err)
 }
 
 func (h *crudHandlers) loadRead(ctx context.Context, spec *crudSpec, vals map[string]string) (map[string]any, *Banner) {
@@ -324,10 +332,10 @@ func (h *crudHandlers) handleDelete(spec *crudSpec) http.HandlerFunc {
 					if prompt := spec.cascadePrompt(r.Context(), id, qs); prompt != nil {
 						sectionData["cascade_prompt"] = prompt
 					} else {
-						out = &crudOutcome{formErrs: []string{crudStripErr(err)}}
+						out = &crudOutcome{formErrs: []string{h.deleteConflictMessage(r.Context(), spec, err)}}
 					}
 				} else {
-					out = &crudOutcome{formErrs: []string{crudStripErr(err)}}
+					out = &crudOutcome{formErrs: []string{h.deleteConflictMessage(r.Context(), spec, err)}}
 				}
 				data := h.baseContext(spec, sectionData, nil, out, 0, nil)
 				h.renderCrud(w, r, spec.page, data, http.StatusConflict)
