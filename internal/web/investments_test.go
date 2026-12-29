@@ -521,6 +521,76 @@ func TestInvestmentsMonthlyReturnsHeatmap(t *testing.T) {
 	}
 }
 
+func TestInvestmentsHeatmapOrderAndPositionsPaginationMarkup(t *testing.T) {
+	ids, mgr := invSeedServer(t)
+
+	for _, tc := range []struct {
+		name   string
+		target string
+	}{
+		{"flat", "/investments?currency=PLN&group_by=position&as_of=2025-12-31"},
+		{"grouped_account", "/investments?currency=PLN&group_by=account&as_of=2025-12-31"},
+		{"grouped_asset_class", "/investments?currency=PLN&group_by=asset_class&as_of=2025-12-31"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			code, body := invGet(t, ids.handler, tc.target, false)
+			if code != http.StatusOK {
+				t.Fatalf("GET %s status=%d", tc.target, code)
+			}
+			perfIdx := strings.Index(body, `id="investments-performance-chart"`)
+			heatmapIdx := strings.Index(body, `class="heatmap-table"`)
+			posIdx := strings.Index(body, `aria-label="Positions"`)
+			if perfIdx < 0 || heatmapIdx < 0 || posIdx < 0 {
+				t.Fatalf("missing sections: perf=%d heatmap=%d pos=%d", perfIdx, heatmapIdx, posIdx)
+			}
+			if perfIdx >= heatmapIdx || heatmapIdx >= posIdx {
+				t.Errorf("expected performance (%d) < heatmap (%d) < positions (%d)", perfIdx, heatmapIdx, posIdx)
+			}
+			for _, want := range []string{
+				`data-paginate="10"`,
+				`data-currency="PLN"`,
+				`data-i18n-showing="Showing __FROM__–__TO__ of __TOTAL__"`,
+				`data-i18n-page-of="Page __PAGE__ / __TOTAL_PAGES__"`,
+				`data-i18n-page-subtotal="Page (__FROM__–__TO__)"`,
+				`data-page-subtotal-row`,
+				`data-total-row`,
+				`data-label-paginated="Total"`,
+				`data-table-pagination`,
+				`data-page-size="10" aria-pressed="true"`,
+				`data-page-size="25" aria-pressed="false"`,
+				`data-page-size="50" aria-pressed="false"`,
+				`data-page-prev`,
+				`data-page-next`,
+			} {
+				if !strings.Contains(body, want) {
+					t.Errorf("%s missing %q", tc.name, want)
+				}
+			}
+			if strings.Contains(body, `data-page-size="all"`) || strings.Contains(body, `data-page-size="0"`) {
+				t.Errorf("%s must not include an All page size option", tc.name)
+			}
+		})
+	}
+
+	if _, err := db.SaveUILanguage(context.Background(), mgr, db.UILanguagePL); err != nil {
+		t.Fatalf("SaveUILanguage PL: %v", err)
+	}
+	code, plBody := invGet(t, ids.handler, "/investments?currency=PLN&as_of=2025-12-31", false)
+	if code != http.StatusOK {
+		t.Fatalf("GET PL status=%d", code)
+	}
+	for _, want := range []string{
+		`data-i18n-showing="Wyświetlono __FROM__–__TO__ z __TOTAL__"`,
+		`data-i18n-page-of="Strona __PAGE__ / __TOTAL_PAGES__"`,
+		`data-i18n-page-subtotal="Strona (__FROM__–__TO__)"`,
+		`data-label-paginated="Suma całości"`,
+	} {
+		if !strings.Contains(plBody, want) {
+			t.Errorf("PL body missing %q", want)
+		}
+	}
+}
+
 func TestInvReturnCellClass(t *testing.T) {
 	cases := []struct {
 		val  string

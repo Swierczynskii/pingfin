@@ -1,6 +1,15 @@
 {{define "positions_table_core"}}
+<div class="positions-table-block" data-table-paginate-wrap>
 <div class="table-wrap">
-  <table class="data-table data-table--sticky-first" data-sortable>
+  <table
+    class="data-table data-table--sticky-first"
+    data-sortable
+    data-paginate="10"
+    data-currency="{{ .Currency }}"
+    data-i18n-showing="{{ t "investments.pagination_showing" "from" "__FROM__" "to" "__TO__" "total" "__TOTAL__" }}"
+    data-i18n-page-of="{{ t "investments.pagination_page_of" "page" "__PAGE__" "total_pages" "__TOTAL_PAGES__" }}"
+    data-i18n-page-subtotal="{{ t "investments.page_subtotal" "from" "__FROM__" "to" "__TO__" }}"
+  >
     <thead>
       <tr>
         <th data-sort-key="instrument" data-sort-type="text" aria-sort="none">
@@ -104,8 +113,18 @@
       {{end}}
     </tbody>
     <tfoot>
-      <tr>
-        <td>{{ t "investments.subtotal" }}</td>
+      <tr class="table-page-subtotal-row" data-page-subtotal-row hidden>
+        <td data-page-subtotal-label></td>
+        <td colspan="4"></td>
+        <td class="num privacy-mask" data-page-subtotal-col="cost_basis"></td>
+        <td class="num privacy-mask" data-page-subtotal-col="market_value"></td>
+        <td class="num privacy-mask" data-page-subtotal-col="unrealized"></td>
+        <td class="num privacy-mask" data-page-subtotal-col="dividends"></td>
+        <td class="num privacy-mask" data-page-subtotal-col="fees"></td>
+        <td class="num" data-page-subtotal-col="weight"></td>
+      </tr>
+      <tr class="table-total-row" data-total-row>
+        <td data-total-label data-label-default="{{ t "investments.subtotal" }}" data-label-paginated="{{ t "investments.table_total" }}">{{ t "investments.subtotal" }}</td>
         <td colspan="4"></td>
         <td class="num privacy-mask">{{ .FooterCostStr }}</td>
         <td class="num privacy-mask">{{ .FooterValueStr }}</td>
@@ -116,6 +135,23 @@
       </tr>
     </tfoot>
   </table>
+</div>
+<nav class="table-pagination" data-table-pagination aria-label="{{ t "investments.pagination_aria" }}" hidden>
+  <span class="table-pagination-summary" data-pagination-summary></span>
+  <div class="table-pagination-controls">
+    <div class="table-pagination-sizes" role="group" aria-label="{{ t "investments.pagination_per_page_aria" }}">
+      <span class="table-pagination-label">{{ t "investments.pagination_per_page" }}</span>
+      <button type="button" class="table-page-size-btn is-active" data-page-size="10" aria-pressed="true">10</button>
+      <button type="button" class="table-page-size-btn" data-page-size="25" aria-pressed="false">25</button>
+      <button type="button" class="table-page-size-btn" data-page-size="50" aria-pressed="false">50</button>
+    </div>
+    <div class="table-pagination-nav">
+      <button type="button" class="btn btn-sm" data-page-prev disabled>{{ t "investments.pagination_prev" }}</button>
+      <span class="table-pagination-page" data-pagination-page></span>
+      <button type="button" class="btn btn-sm" data-page-next disabled>{{ t "investments.pagination_next" }}</button>
+    </div>
+  </div>
+</nav>
 </div>
 {{end}}
 {{define "positions_table"}}
@@ -382,6 +418,8 @@
   </div>
 </section>
 
+{{ template "monthly_returns_heatmap" .MonthlyReturns }}
+
 <section class="section" aria-label="{{ t "investments.positions_aria" }}">
   <div class="section-header inv-positions-header">
     <div class="inv-positions-heading">
@@ -477,8 +515,6 @@
     <span>{{ t "investments.reporting_currency" }} <strong class="mono">{{ $ccy }}</strong></span>
   </div>
 </section>
-
-{{ template "monthly_returns_heatmap" .MonthlyReturns }}
 
 {{ if .Report.HasClosedPositions }}
 <section class="section" aria-label="{{ t "investments.closed_positions_aria" }}">

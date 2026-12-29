@@ -56,6 +56,7 @@ type invPositionRowView struct {
 
 type invTableView struct {
 	Rows                  []invPositionRowView
+	Currency              string
 	FilterQS              string
 	FooterCostStr         string
 	FooterValueStr        string
@@ -188,6 +189,7 @@ func invTableViewFrom(rows []portfolio.PositionRow, ccy, filterQS string, footer
 	}
 	return invTableView{
 		Rows:                  views,
+		Currency:              ccy,
 		FilterQS:              filterQS,
 		FooterCostStr:         invFormatMoneyDec(footerCost, ccy),
 		FooterValueStr:        invFormatMoneyDec(footerValue, ccy),

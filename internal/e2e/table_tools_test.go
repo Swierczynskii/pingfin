@@ -13,6 +13,7 @@ import (
 var (
 	thSortableRE    = regexp.MustCompile(`(?s)<th[^>]*data-sort-key="[^"]+"[^>]*>\s*<button type="button" class="sort-btn"`)
 	thSortableTagRE = regexp.MustCompile(`<th[^>]*data-sort-key="[^"]+"[^>]*>`)
+	sortableTableRE = regexp.MustCompile(`(?s)<table[^>]*data-sortable[^>]*>(.*?)</table>`)
 	sectionRE       = regexp.MustCompile(`(?s)<tbody>(.*?)</tbody>`)
 	footRE          = regexp.MustCompile(`(?s)<tfoot>(.*?)</tfoot>`)
 	searchRowRE     = regexp.MustCompile(`(?s)<tr data-search-text="([^"]*)">(.*?)</tr>`)
@@ -79,7 +80,8 @@ func TestInvestmentsAndBondsTableToolsEndToEnd(t *testing.T) {
 			t.Errorf("investments sortable header missing aria-sort=none: %s", th)
 		}
 	}
-	invRows := searchRowRE.FindAllStringSubmatch(tableSection(t, invBody, sectionRE, "investments tbody"), -1)
+	invTable := tableSection(t, invBody, sortableTableRE, "investments sortable table")
+	invRows := searchRowRE.FindAllStringSubmatch(tableSection(t, invTable, sectionRE, "investments tbody"), -1)
 	if len(invRows) == 0 {
 		t.Fatal("investments table has no searchable rows")
 	}
@@ -108,7 +110,7 @@ func TestInvestmentsAndBondsTableToolsEndToEnd(t *testing.T) {
 	if !sawVWCE {
 		t.Error("investments table missing VWCE searchable row")
 	}
-	invFoot := tableSection(t, invBody, footRE, "investments tfoot")
+	invFoot := tableSection(t, invTable, footRE, "investments tfoot")
 	if strings.Contains(invFoot, "data-sort-value") || strings.Contains(invFoot, "data-search-text") {
 		t.Error("investments tfoot must remain unannotated")
 	}
