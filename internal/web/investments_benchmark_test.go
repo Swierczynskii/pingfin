@@ -286,7 +286,7 @@ func TestInvestmentsPageRendersBenchmarkSelector(t *testing.T) {
 		t.Fatalf("read investments-chart.js: %v", err)
 	}
 	for _, want := range []string{
-		`if (activeBenchmarks.length > 0)`,
+		`activeBenchmarks.length > 0`,
 		`activeMode = "twr"`,
 		`is-mode-flash`,
 		`hexToRgba`,

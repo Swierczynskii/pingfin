@@ -1,4 +1,94 @@
-(function (global) {
+(() => {
+  // internal/web/frontend/charts_format.ts
+  function deltaClass(val) {
+    if (typeof val !== "number" || !Number.isFinite(val) || val === 0)
+      return "";
+    return val > 0 ? "delta-gain" : "delta-loss";
+  }
+  function formatSignedPct(val) {
+    if (typeof val !== "number" || !Number.isFinite(val))
+      return "-";
+    const rounded = Math.round(val * 100) / 100;
+    const normalized = Object.is(rounded, -0) ? 0 : rounded;
+    const sign = normalized > 0 ? "+" : "";
+    return sign + normalized.toFixed(2) + "%";
+  }
+  function formatGroupedNumber(absVal, decimals) {
+    const fixed = absVal.toFixed(decimals);
+    const parts = fixed.split(".");
+    const intPart = parts[0] ?? "0";
+    const grouped = intPart.replace(/\B(?=(\d{3})+(?!\d))/g, " ");
+    return parts.length > 1 ? grouped + "." + (parts[1] ?? "") : grouped;
+  }
+  function formatCurrencyValue(val, currency) {
+    if (typeof val !== "number" || !Number.isFinite(val))
+      return "-";
+    const rounded = Math.round(val * 100) / 100;
+    const normalized = Object.is(rounded, -0) ? 0 : rounded;
+    const sign = normalized < 0 ? "-" : "";
+    const str = sign + formatGroupedNumber(Math.abs(normalized), 2);
+    return currency ? str + " " + currency : str;
+  }
+  function formatAxisNumber(val) {
+    if (typeof val !== "number" || !Number.isFinite(val))
+      return "";
+    const normalized = Object.is(val, -0) ? 0 : val;
+    const abs = Math.abs(normalized);
+    const sign = normalized < 0 ? "-" : "";
+    if (abs >= 1e6) {
+      return sign + (abs / 1e6).toFixed(2).replace(/\.00$/, "") + "M";
+    }
+    if (abs >= 1000) {
+      return sign + formatGroupedNumber(Math.round(abs), 0);
+    }
+    const rounded = Math.round(normalized * 100) / 100;
+    const safe = Object.is(rounded, -0) ? 0 : rounded;
+    return safe.toFixed(2);
+  }
+  function formatPercentAxis(val) {
+    if (typeof val !== "number" || !Number.isFinite(val))
+      return "";
+    const rounded = Math.round(val * 10) / 10;
+    const normalized = Object.is(rounded, -0) ? 0 : rounded;
+    const sign = normalized > 0 ? "+" : "";
+    return sign + normalized.toFixed(1) + "%";
+  }
+  function formatSignedCurrency(val, currency) {
+    if (typeof val !== "number" || !Number.isFinite(val))
+      return "-";
+    const rounded = Math.round(val * 100) / 100;
+    const normalized = Object.is(rounded, -0) ? 0 : rounded;
+    const sign = normalized > 0 ? "+" : normalized < 0 ? "-" : "";
+    const absStr = formatGroupedNumber(Math.abs(normalized), 2);
+    return currency ? sign + absStr + " " + currency : sign + absStr;
+  }
+  function hexToRgba(hex, alpha) {
+    if (typeof hex !== "string")
+      return hex;
+    const match = hex.trim().match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i);
+    if (!match || !match[1])
+      return hex;
+    let raw = match[1];
+    if (raw.length === 3) {
+      const c0 = raw.charAt(0);
+      const c1 = raw.charAt(1);
+      const c2 = raw.charAt(2);
+      raw = c0 + c0 + c1 + c1 + c2 + c2;
+    }
+    const num = parseInt(raw, 16);
+    return "rgba(" + (num >> 16 & 255) + ", " + (num >> 8 & 255) + ", " + (num & 255) + ", " + alpha + ")";
+  }
+  function renderEmptyState(container, message) {
+    if (!container)
+      return;
+    container.textContent = "";
+    const el = document.createElement("div");
+    el.className = "empty-state";
+    el.textContent = message;
+    container.appendChild(el);
+  }
+
+  // internal/web/frontend/charts.ts
   function readTokens() {
     const styles = getComputedStyle(document.documentElement);
     const get = (name, fallback) => styles.getPropertyValue(name).trim() || fallback;
@@ -19,10 +109,9 @@
       seriesPlum3: get("--color-series-plum-3", "#4a3747"),
       seriesSlate: get("--color-series-slate", "#6d7678"),
       gain: get("--color-gain", "#2e6b4f"),
-      loss: get("--color-loss", "#9c4136"),
+      loss: get("--color-loss", "#9c4136")
     };
   }
-
   function createChart(container, height, tokens) {
     const t = tokens || readTokens();
     const chart = LightweightCharts.createChart(container, {
@@ -33,61 +122,57 @@
         textColor: t.inkSecondary,
         fontFamily: '"IBM Plex Mono", monospace',
         fontSize: 11,
-        attributionLogo: false,
+        attributionLogo: false
       },
       grid: {
         vertLines: { color: "rgba(31, 32, 29, 0.06)" },
-        horzLines: { color: "rgba(31, 32, 29, 0.08)" },
+        horzLines: { color: "rgba(31, 32, 29, 0.08)" }
       },
       crosshair: {
         vertLine: {
           color: "rgba(46, 64, 87, 0.35)",
           width: 1,
           style: 2,
-          labelBackgroundColor: t.accentPrimary,
+          labelBackgroundColor: t.accentPrimary
         },
         horzLine: {
           color: "rgba(46, 64, 87, 0.25)",
           width: 1,
           style: 2,
           labelVisible: false,
-          labelBackgroundColor: t.accentPrimary,
-        },
+          labelBackgroundColor: t.accentPrimary
+        }
       },
       leftPriceScale: {
         visible: true,
         borderVisible: false,
-        scaleMargins: { top: 0.12, bottom: 0.12 },
+        scaleMargins: { top: 0.12, bottom: 0.12 }
       },
       rightPriceScale: {
-        visible: false,
+        visible: false
       },
       timeScale: {
         borderVisible: false,
-        rightOffset: 2,
-      },
+        rightOffset: 2
+      }
     });
     const origAddSeries = chart.addSeries.bind(chart);
-    chart.addSeries = function (definition, options, paneIndex) {
-      const merged = Object.assign(
-        {
-          priceScaleId: "left",
-          lastValueVisible: false,
-          priceLineVisible: false,
-        },
-        options || {}
-      );
-      return paneIndex === undefined
-        ? origAddSeries(definition, merged)
-        : origAddSeries(definition, merged, paneIndex);
+    chart.addSeries = function(definition, options, paneIndex) {
+      const merged = Object.assign({
+        priceScaleId: "left",
+        lastValueVisible: false,
+        priceLineVisible: false
+      }, options || {});
+      return paneIndex === undefined ? origAddSeries(definition, merged) : origAddSeries(definition, merged, paneIndex);
     };
     return chart;
   }
-
   function findHoverPanel(container) {
-    if (!container) return null;
+    if (!container)
+      return null;
     const parent = container.parentElement;
-    if (!parent) return null;
+    if (!parent)
+      return null;
     let panel = parent.querySelector("[data-chart-hover]");
     if (!panel) {
       panel = document.createElement("div");
@@ -98,37 +183,47 @@
     }
     return panel;
   }
-
   function hideHoverOverlay(container) {
     const panel = findHoverPanel(container);
-    if (!panel) return;
+    if (!panel)
+      return;
     panel.hidden = true;
     panel.textContent = "";
   }
-
   function hoverValueParts(def, raw) {
     if (typeof def.parts === "function") {
       return def.parts(raw) || [];
     }
     if (typeof def.format === "function") {
       const text = def.format(raw);
-      return [{ text: text, privacy: Boolean(def.privacy), className: def.valueClass ? def.valueClass(raw) : "" }];
+      return [
+        {
+          text,
+          privacy: Boolean(def.privacy),
+          className: def.valueClass ? def.valueClass(raw) : ""
+        }
+      ];
     }
-    return [{ text: raw === null || raw === undefined ? "-" : String(raw), privacy: Boolean(def.privacy), className: "" }];
+    return [
+      {
+        text: raw === null || raw === undefined ? "-" : String(raw),
+        privacy: Boolean(def.privacy),
+        className: ""
+      }
+    ];
   }
-
   function bindHoverOverlay(chart, container, options) {
     const panel = findHoverPanel(container);
     const seriesDefs = options && Array.isArray(options.series) ? options.series : [];
     if (!panel) {
-      return { hide: function () {} };
+      return { hide: function() {} };
     }
-
     function hide() {
+      if (!panel)
+        return;
       panel.hidden = true;
       panel.textContent = "";
     }
-
     function valueFor(def, dateKey, param) {
       if (typeof def.valueAt === "function") {
         return def.valueAt(dateKey, param);
@@ -138,14 +233,17 @@
       }
       return null;
     }
-
     function render(dateKey, param) {
+      if (!panel)
+        return;
       const rows = [];
       for (const def of seriesDefs) {
-        if (!def) continue;
-        if (typeof def.visible === "function" && !def.visible()) continue;
+        if (!def)
+          continue;
+        if (typeof def.visible === "function" && !def.visible())
+          continue;
         const raw = valueFor(def, dateKey, param);
-        rows.push({ def: def, raw: raw });
+        rows.push({ def, raw });
       }
       if (rows.length === 0) {
         hide();
@@ -175,8 +273,10 @@
         for (const part of parts) {
           const valueEl = document.createElement("span");
           let cls = "chart-hover-value mono";
-          if (part.privacy) cls += " privacy-mask";
-          if (part.className) cls += " " + part.className;
+          if (part.privacy)
+            cls += " privacy-mask";
+          if (part.className)
+            cls += " " + part.className;
           valueEl.className = cls;
           valueEl.textContent = part.text;
           valuesEl.appendChild(valueEl);
@@ -186,8 +286,7 @@
       }
       panel.hidden = false;
     }
-
-    chart.subscribeCrosshairMove(function (param) {
+    chart.subscribeCrosshairMove(function(param) {
       if (!param || !param.time || !param.point || param.point.x < 0 || param.point.y < 0) {
         hide();
         return;
@@ -200,21 +299,20 @@
       render(dateKey, param);
     });
     hide();
-    return { hide: hide };
+    return { hide };
   }
-
   function readI18n(id) {
     const el = document.getElementById(id);
-    if (!el) return {};
+    if (!el)
+      return {};
     try {
       return JSON.parse(el.textContent || "{}");
-    } catch (_err) {
+    } catch {
       return {};
     }
   }
-
   function bindResize(getTargets) {
-    const handler = function () {
+    const handler = function() {
       for (const item of getTargets()) {
         if (item && item.chart && item.container && item.container.clientWidth > 0) {
           item.chart.applyOptions({ width: item.container.clientWidth });
@@ -222,15 +320,16 @@
       }
     };
     window.addEventListener("resize", handler);
-    return function () {
+    return function() {
       window.removeEventListener("resize", handler);
     };
   }
-
   function rangeCutoffIso(lastIso, rangeKey) {
-    if (!lastIso || rangeKey === "ALL") return null;
+    if (!lastIso || rangeKey === "ALL")
+      return null;
     const last = new Date(lastIso + "T00:00:00Z");
-    if (Number.isNaN(last.getTime())) return null;
+    if (Number.isNaN(last.getTime()))
+      return null;
     if (rangeKey === "YTD") {
       return last.getUTCFullYear() + "-01-01";
     }
@@ -250,28 +349,38 @@
     }
     return cutoff.toISOString().slice(0, 10);
   }
-
   function isRangeAvailable(series, rangeKey) {
-    if (!series || series.length === 0) return false;
-    if (rangeKey === "ALL") return true;
-    const lastIso = series[series.length - 1].time;
+    if (!series || series.length === 0)
+      return false;
+    if (rangeKey === "ALL")
+      return true;
+    const first = series[0];
+    const last = series[series.length - 1];
+    if (!first || !last)
+      return false;
+    const lastIso = last.time;
     const cutoffIso = rangeCutoffIso(lastIso, rangeKey);
-    if (!cutoffIso) return false;
+    if (!cutoffIso)
+      return false;
     if (rangeKey === "YTD") {
-      return series[0].time <= lastIso.slice(0, 4) + "-01-07";
+      return first.time <= lastIso.slice(0, 4) + "-01-07";
     }
-    return series[0].time <= cutoffIso;
+    return first.time <= cutoffIso;
   }
-
   function filterByRange(series, rangeKey) {
-    if (!series || series.length === 0) return [];
-    if (rangeKey === "ALL") return series;
-    const cutoffIso = rangeCutoffIso(series[series.length - 1].time, rangeKey);
-    if (!cutoffIso) return series;
+    if (!series || series.length === 0)
+      return [];
+    if (rangeKey === "ALL")
+      return Array.from(series);
+    const last = series[series.length - 1];
+    if (!last)
+      return [];
+    const cutoffIso = rangeCutoffIso(last.time, rangeKey);
+    if (!cutoffIso)
+      return Array.from(series);
     const filtered = series.filter((pt) => pt.time >= cutoffIso);
-    return filtered.length > 0 ? filtered : series;
+    return filtered.length > 0 ? filtered : Array.from(series);
   }
-
   function rebaseTwrSeries(points, isAll, getTwrPct) {
     const read = getTwrPct || ((pt) => pt.twr_pct);
     if (!points || points.length === 0) {
@@ -279,21 +388,28 @@
     }
     if (isAll) {
       const out = [];
-      for (let i = 0; i < points.length; i++) {
-        const val = read(points[i]);
+      for (let i = 0;i < points.length; i++) {
+        const pt = points[i];
+        if (!pt)
+          continue;
+        const val = read(pt);
         if (typeof val === "number" && Number.isFinite(val)) {
-          out.push({ time: points[i].time, value: val });
+          out.push({ time: pt.time, value: val });
         }
       }
+      const lastOut = out[out.length - 1];
       return {
         points: out,
-        windowTwr: out.length > 0 ? out[out.length - 1].value : null,
+        windowTwr: lastOut ? lastOut.value : null
       };
     }
     let baseIdx = -1;
     let baseFactor = 0;
-    for (let i = 0; i < points.length; i++) {
-      const val = read(points[i]);
+    for (let i = 0;i < points.length; i++) {
+      const pt = points[i];
+      if (!pt)
+        continue;
+      const val = read(pt);
       if (typeof val === "number" && Number.isFinite(val)) {
         const factor = 1 + val / 100;
         if (factor > 0) {
@@ -307,28 +423,31 @@
       return { points: [], windowTwr: null };
     }
     const out = [];
-    for (let i = baseIdx; i < points.length; i++) {
-      const val = read(points[i]);
+    for (let i = baseIdx;i < points.length; i++) {
+      const pt = points[i];
+      if (!pt)
+        continue;
+      const val = read(pt);
       if (typeof val === "number" && Number.isFinite(val)) {
         const rebased = ((1 + val / 100) / baseFactor - 1) * 100;
         out.push({
-          time: points[i].time,
-          value: Math.round(rebased * 10000) / 10000,
+          time: pt.time,
+          value: Math.round(rebased * 1e4) / 1e4
         });
       }
     }
+    const lastOut = out[out.length - 1];
     return {
       points: out,
-      windowTwr: out.length > 0 ? out[out.length - 1].value : null,
+      windowTwr: lastOut ? lastOut.value : null
     };
   }
-
   function syncRangeButtons(buttons, series, activeRange) {
     let nextRange = activeRange || "ALL";
     if (!isRangeAvailable(series, nextRange)) {
       nextRange = "ALL";
     }
-    buttons.forEach((btn) => {
+    for (const btn of buttons) {
       const key = btn.dataset.range || "ALL";
       const enabled = isRangeAvailable(series, key);
       btn.disabled = !enabled;
@@ -336,94 +455,10 @@
       const active = enabled && key === nextRange;
       btn.classList.toggle("is-active", active);
       btn.setAttribute("aria-pressed", active ? "true" : "false");
-    });
+    }
     return nextRange;
   }
-
-  function deltaClass(val) {
-    if (typeof val !== "number" || !Number.isFinite(val) || val === 0) return "";
-    return val > 0 ? "delta-gain" : "delta-loss";
-  }
-
-  function formatSignedPct(val) {
-    if (typeof val !== "number" || !Number.isFinite(val)) return "-";
-    const rounded = Math.round(val * 100) / 100;
-    const normalized = Object.is(rounded, -0) ? 0 : rounded;
-    const sign = normalized > 0 ? "+" : "";
-    return sign + normalized.toFixed(2) + "%";
-  }
-
-  function formatGroupedNumber(absVal, decimals) {
-    const fixed = absVal.toFixed(decimals);
-    const parts = fixed.split(".");
-    const grouped = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, " ");
-    return parts.length > 1 ? grouped + "." + parts[1] : grouped;
-  }
-
-  function formatCurrencyValue(val, currency) {
-    if (typeof val !== "number" || !Number.isFinite(val)) return "-";
-    const rounded = Math.round(val * 100) / 100;
-    const normalized = Object.is(rounded, -0) ? 0 : rounded;
-    const sign = normalized < 0 ? "-" : "";
-    const str = sign + formatGroupedNumber(Math.abs(normalized), 2);
-    return currency ? str + " " + currency : str;
-  }
-
-  function formatAxisNumber(val) {
-    if (typeof val !== "number" || !Number.isFinite(val)) return "";
-    const normalized = Object.is(val, -0) ? 0 : val;
-    const abs = Math.abs(normalized);
-    const sign = normalized < 0 ? "-" : "";
-    if (abs >= 1000000) {
-      return sign + (abs / 1000000).toFixed(2).replace(/\.00$/, "") + "M";
-    }
-    if (abs >= 1000) {
-      return sign + formatGroupedNumber(Math.round(abs), 0);
-    }
-    const rounded = Math.round(normalized * 100) / 100;
-    const safe = Object.is(rounded, -0) ? 0 : rounded;
-    return safe.toFixed(2);
-  }
-
-  function formatPercentAxis(val) {
-    if (typeof val !== "number" || !Number.isFinite(val)) return "";
-    const rounded = Math.round(val * 10) / 10;
-    const normalized = Object.is(rounded, -0) ? 0 : rounded;
-    const sign = normalized > 0 ? "+" : "";
-    return sign + normalized.toFixed(1) + "%";
-  }
-
-  function formatSignedCurrency(val, currency) {
-    if (typeof val !== "number" || !Number.isFinite(val)) return "-";
-    const rounded = Math.round(val * 100) / 100;
-    const normalized = Object.is(rounded, -0) ? 0 : rounded;
-    const sign = normalized > 0 ? "+" : normalized < 0 ? "-" : "";
-    const absStr = formatGroupedNumber(Math.abs(normalized), 2);
-    return currency ? sign + absStr + " " + currency : sign + absStr;
-  }
-
-  function hexToRgba(hex, alpha) {
-    if (typeof hex !== "string") return hex;
-    const match = hex.trim().match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i);
-    if (!match) return hex;
-    let raw = match[1];
-    if (raw.length === 3) {
-      raw = raw[0] + raw[0] + raw[1] + raw[1] + raw[2] + raw[2];
-    }
-    const num = parseInt(raw, 16);
-    return "rgba(" + ((num >> 16) & 255) + ", " + ((num >> 8) & 255) + ", " + (num & 255) + ", " + alpha + ")";
-  }
-
-  function renderEmptyState(container, message) {
-    if (!container) return;
-    container.textContent = "";
-    const el = document.createElement("div");
-    el.className = "empty-state";
-    el.textContent = message;
-    container.appendChild(el);
-  }
-
-  global.PingFinCharts = {
+  window.PingFinCharts = {
     readTokens,
     hexToRgba,
     createChart,
@@ -442,6 +477,6 @@
     formatAxisNumber,
     formatPercentAxis,
     formatSignedCurrency,
-    renderEmptyState,
+    renderEmptyState
   };
-})(window);
+})();

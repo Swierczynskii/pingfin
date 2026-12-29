@@ -1,11 +1,11 @@
-(function () {
-  const I18N = PingFinCharts.readI18n("position-chart-i18n");
-  let activeChart = null;
-  let activeOverlay = null;
-  let unbindResize = null;
-  let cachedPayload = null;
-  let activeRange = "ALL";
-
+(() => {
+  // internal/web/frontend/position-chart.ts
+  var I18N = PingFinCharts.readI18n("position-chart-i18n");
+  var activeChart = null;
+  var activeOverlay = null;
+  var unbindResize = null;
+  var cachedPayload = null;
+  var activeRange = "ALL";
   function destroyChart() {
     if (activeOverlay) {
       activeOverlay.hide();
@@ -20,82 +20,75 @@
       unbindResize = null;
     }
   }
-
   function setAvgCostLegendVisible(visible) {
     const legend = document.getElementById("position-avg-cost-legend");
     if (legend) {
       legend.hidden = !visible;
     }
   }
-
   function filterMarkersByWindow(markers, minTime, maxTime) {
-    if (!Array.isArray(markers) || markers.length === 0) return [];
-    return markers
-      .filter((m) => m.time >= minTime && m.time <= maxTime)
-      .sort((a, b) => (a.time < b.time ? -1 : a.time > b.time ? 1 : 0));
+    if (!Array.isArray(markers) || markers.length === 0)
+      return [];
+    return markers.filter((m) => m.time >= minTime && m.time <= maxTime).sort((a, b) => a.time < b.time ? -1 : a.time > b.time ? 1 : 0);
   }
-
   function buildRangeView(payload, rangeKey) {
     const allPrices = payload && Array.isArray(payload.prices) ? payload.prices : [];
     const prices = PingFinCharts.filterByRange(allPrices, rangeKey);
-    if (prices.length === 0) {
+    const first = prices[0];
+    const last = prices[prices.length - 1];
+    if (!first || !last) {
       return { prices: [], minTime: "", maxTime: "", markers: [] };
     }
-    const minTime = prices[0].time;
-    const maxTime = prices[prices.length - 1].time;
+    const minTime = first.time;
+    const maxTime = last.time;
     return {
-      prices: prices,
-      minTime: minTime,
-      maxTime: maxTime,
-      markers: filterMarkersByWindow(payload.markers, minTime, maxTime),
+      prices,
+      minTime,
+      maxTime,
+      markers: filterMarkersByWindow(payload.markers, minTime, maxTime)
     };
   }
-
   function renderPriceChart(container, payload, rangeKey) {
     destroyChart();
     PingFinCharts.hideHoverOverlay(container);
     container.textContent = "";
-
     const view = buildRangeView(payload, rangeKey);
     const visiblePrices = view.prices;
     if (visiblePrices.length === 0) {
       setAvgCostLegendVisible(false);
-      PingFinCharts.renderEmptyState(container, I18N.empty);
+      PingFinCharts.renderEmptyState(container, I18N.empty || "");
       return;
     }
-
     const tokens = PingFinCharts.readTokens();
     const chart = PingFinCharts.createChart(container, container.clientHeight || 340, tokens);
     activeChart = chart;
-
     const currency = payload.currency || "";
     const priceSeries = chart.addSeries(LightweightCharts.AreaSeries, {
       lineColor: tokens.seriesIndigo,
       topColor: "rgba(46, 64, 87, 0.16)",
       bottomColor: "rgba(46, 64, 87, 0.01)",
       lineWidth: 2,
-      title: I18N.priceLabel.replace("__CCY__", currency),
+      title: (I18N.priceLabel || "").replace("__CCY__", currency),
       priceFormat: {
         type: "custom",
-        formatter: PingFinCharts.formatAxisNumber,
+        formatter: PingFinCharts.formatAxisNumber
       },
-      priceScaleId: "left",
+      priceScaleId: "left"
     });
     priceSeries.setData(visiblePrices.map((pt) => ({ time: pt.time, value: pt.value })));
-
-    const hasAvgCost = typeof payload.avg_cost === "number" && Number.isFinite(payload.avg_cost) && payload.avg_cost > 0;
+    const avgCost = payload.avg_cost;
+    const hasAvgCost = typeof avgCost === "number" && Number.isFinite(avgCost) && avgCost > 0;
     setAvgCostLegendVisible(hasAvgCost);
     if (hasAvgCost) {
       priceSeries.createPriceLine({
-        price: payload.avg_cost,
+        price: avgCost,
         color: tokens.seriesOchre,
         lineWidth: 2,
         lineStyle: LightweightCharts.LineStyle.Dashed,
         axisLabelVisible: true,
-        title: I18N.avgCost,
+        title: I18N.avgCost || ""
       });
     }
-
     if (view.markers.length > 0) {
       const chartMarkers = view.markers.map((m) => {
         const isBuy = m.type === "BUY";
@@ -104,45 +97,43 @@
           position: isBuy ? "belowBar" : "aboveBar",
           color: isBuy ? tokens.seriesCeladon : tokens.loss,
           shape: isBuy ? "arrowUp" : "arrowDown",
-          text: (isBuy ? I18N.buy : I18N.sell) + " " + m.quantity,
+          text: (isBuy ? I18N.buy || "" : I18N.sell || "") + " " + m.quantity
         };
       });
       if (typeof LightweightCharts.createSeriesMarkers === "function") {
         LightweightCharts.createSeriesMarkers(priceSeries, chartMarkers);
       }
     }
-
-    const priceByTime = new Map();
+    const priceByTime = new Map;
     visiblePrices.forEach((pt) => priceByTime.set(pt.time, pt.value));
     const hoverSeries = [
       {
-        label: I18N.priceLabel.replace("__CCY__", currency),
+        label: (I18N.priceLabel || "").replace("__CCY__", currency),
         color: tokens.seriesIndigo,
         privacy: true,
         values: priceByTime,
-        format: (val) => PingFinCharts.formatCurrencyValue(val, currency),
-      },
+        format: (val) => PingFinCharts.formatCurrencyValue(val, currency)
+      }
     ];
     if (hasAvgCost) {
       hoverSeries.push({
-        label: I18N.vsAvg,
+        label: I18N.vsAvg || "",
         color: null,
         privacy: false,
         valueAt: (timeKey) => {
           const price = priceByTime.get(timeKey);
-          if (typeof price !== "number" || !Number.isFinite(price)) return null;
-          return ((price - payload.avg_cost) / payload.avg_cost) * 100;
+          if (typeof price !== "number" || !Number.isFinite(price))
+            return null;
+          return (price - avgCost) / avgCost * 100;
         },
         format: (val) => PingFinCharts.formatSignedPct(val),
-        valueClass: (val) => PingFinCharts.deltaClass(val),
+        valueClass: (val) => PingFinCharts.deltaClass(val)
       });
     }
-
     activeOverlay = PingFinCharts.bindHoverOverlay(chart, container, { series: hoverSeries });
     chart.timeScale().fitContent();
     unbindResize = PingFinCharts.bindResize(() => [{ chart: activeChart, container }]);
   }
-
   function applyRange(container, rangeButtons, nextRange) {
     const allPrices = cachedPayload && Array.isArray(cachedPayload.prices) ? cachedPayload.prices : [];
     activeRange = PingFinCharts.syncRangeButtons(rangeButtons, allPrices, nextRange);
@@ -150,40 +141,36 @@
       renderPriceChart(container, cachedPayload, activeRange);
     }
   }
-
   function initPositionPriceChart() {
     const container = document.getElementById("position-price-chart");
-    if (!container || typeof LightweightCharts === "undefined") return;
-
+    if (!container || typeof LightweightCharts === "undefined")
+      return;
     const chartUrl = container.dataset.chartUrl;
-    if (!chartUrl) return;
-
+    if (!chartUrl)
+      return;
     const rangeButtons = Array.from(document.querySelectorAll("[data-price-range]"));
     rangeButtons.forEach((btn) => {
-      btn.onclick = function () {
-        if (btn.disabled || btn.getAttribute("aria-disabled") === "true" || !cachedPayload) return;
+      btn.onclick = function() {
+        if (btn.disabled || btn.getAttribute("aria-disabled") === "true" || !cachedPayload)
+          return;
         applyRange(container, rangeButtons, btn.dataset.range || btn.dataset.priceRange || "ALL");
       };
     });
-
-    fetch(chartUrl)
-      .then((res) => {
-        if (!res.ok) throw new Error("http " + res.status);
-        return res.json();
-      })
-      .then((payload) => {
-        cachedPayload = payload;
-        applyRange(container, rangeButtons, activeRange);
-      })
-      .catch(() => {
-        cachedPayload = null;
-        destroyChart();
-        PingFinCharts.syncRangeButtons(rangeButtons, [], activeRange);
-        PingFinCharts.hideHoverOverlay(container);
-        setAvgCostLegendVisible(false);
-        PingFinCharts.renderEmptyState(container, I18N.error);
-      });
+    fetch(chartUrl).then((res) => {
+      if (!res.ok)
+        throw new Error("http " + res.status);
+      return res.json();
+    }).then((payload) => {
+      cachedPayload = payload;
+      applyRange(container, rangeButtons, activeRange);
+    }).catch(() => {
+      cachedPayload = null;
+      destroyChart();
+      PingFinCharts.syncRangeButtons(rangeButtons, [], activeRange);
+      PingFinCharts.hideHoverOverlay(container);
+      setAvgCostLegendVisible(false);
+      PingFinCharts.renderEmptyState(container, I18N.error || "");
+    });
   }
-
   document.addEventListener("DOMContentLoaded", initPositionPriceChart);
 })();

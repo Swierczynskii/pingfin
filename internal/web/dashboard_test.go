@@ -633,7 +633,8 @@ func TestDashboardChartLegendSyncsWithRenderedSeries(t *testing.T) {
 		`renderedSeries.push("real")`,
 		"syncChartLegend(renderedSeries)",
 		"syncChartLegend([])",
-		"color: seriesIndigo,\n        lineWidth: 2,\n        title: I18N.investments,",
+		"color: seriesIndigo,",
+		"I18N.investments",
 	} {
 		if !strings.Contains(string(dashboardJS), want) {
 			t.Errorf("pin-lei3 dashboard.js missing %q", want)

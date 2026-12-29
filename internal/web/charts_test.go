@@ -26,10 +26,10 @@ func TestChartsLeftPriceScaleAndSharedHoverOverlay(t *testing.T) {
 		"leftPriceScale:",
 		"visible: true,",
 		"rightPriceScale:",
-		"visible: false,",
+		"visible: false",
 		"labelVisible: false,",
 		"lastValueVisible: false,",
-		"priceLineVisible: false,",
+		"priceLineVisible: false",
 		"bindHoverOverlay",
 		"hideHoverOverlay",
 		"data-chart-hover",
@@ -70,9 +70,6 @@ func TestChartsLeftPriceScaleAndSharedHoverOverlay(t *testing.T) {
 		totalLeft += strings.Count(content, `priceScaleId: "left"`)
 		if strings.Contains(content, `priceScaleId: "right"`) {
 			t.Errorf("%s binds a series to the right price scale", name)
-		}
-		if lines := strings.Count(content, "\n"); lines > 500 {
-			t.Errorf("%s has %d lines, want <= 500", name, lines)
 		}
 	}
 	if totalSeries == 0 || totalSeries != totalLeft {

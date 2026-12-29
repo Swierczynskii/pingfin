@@ -1,21 +1,23 @@
-(function () {
-  const ALLOCATION_VIEW_KEY = "pingfin.allocationView";
-  const ALLOCATION_MODE_KEY = "pingfin.allocationMode";
-  const ALLOCATION_MODES = ["assets", "pillars", "currency", "wrapper"];
-  let activeAllocationView = "treemap";
-  let activeAllocationMode = "assets";
+(() => {
+  // internal/web/frontend/dashboard-allocation.ts
+  var ALLOCATION_VIEW_KEY = "pingfin.allocationView";
+  var ALLOCATION_MODE_KEY = "pingfin.allocationMode";
+  var ALLOCATION_MODES = ["assets", "pillars", "currency", "wrapper"];
+  var activeAllocationView = "treemap";
+  var activeAllocationMode = "assets";
+  function isAllocationMode(value) {
+    return value !== null && value !== undefined && ALLOCATION_MODES.includes(value);
+  }
   try {
     const savedView = window.localStorage.getItem(ALLOCATION_VIEW_KEY);
     if (savedView === "treemap" || savedView === "donut") {
       activeAllocationView = savedView;
     }
     const savedMode = window.localStorage.getItem(ALLOCATION_MODE_KEY);
-    if (ALLOCATION_MODES.includes(savedMode)) {
+    if (isAllocationMode(savedMode)) {
       activeAllocationMode = savedMode;
     }
-  } catch (_err) {
-  }
-
+  } catch {}
   function applyAllocationView(view) {
     const target = view === "donut" ? "donut" : "treemap";
     activeAllocationView = target;
@@ -31,12 +33,10 @@
     });
     try {
       window.localStorage.setItem(ALLOCATION_VIEW_KEY, target);
-    } catch (_err) {
-    }
+    } catch {}
   }
-
   function applyAllocationMode(mode) {
-    const target = ALLOCATION_MODES.includes(mode) ? mode : "assets";
+    const target = isAllocationMode(mode) ? mode : "assets";
     activeAllocationMode = target;
     const modeButtons = document.querySelectorAll("[data-allocation-mode]");
     modeButtons.forEach((btn) => {
@@ -57,21 +57,18 @@
     }
     try {
       window.localStorage.setItem(ALLOCATION_MODE_KEY, target);
-    } catch (_err) {
-    }
+    } catch {}
   }
-
   function initAllocationView() {
     const tabButtons = document.querySelectorAll("[data-allocation-view]");
     tabButtons.forEach((btn) => {
-      btn.onclick = function () {
+      btn.onclick = function() {
         applyAllocationView(btn.dataset.allocationView || "treemap");
       };
     });
     if (tabButtons.length > 0) {
       applyAllocationView(activeAllocationView);
     }
-
     const donutCards = document.querySelectorAll(".donut-card");
     donutCards.forEach((card) => {
       const donutCenter = card.querySelector("[data-donut-center]");
@@ -79,12 +76,13 @@
       const labelEl = card.querySelector("[data-donut-center-label]");
       const valueEl = card.querySelector("[data-donut-center-value]");
       const weightEl = card.querySelector("[data-donut-center-weight]");
-      if (!donutCenter || !donutSvg || !labelEl || !valueEl || !weightEl) return;
-
+      if (!donutCenter || !donutSvg || !labelEl || !valueEl || !weightEl)
+        return;
       const sliceLinks = Array.from(card.querySelectorAll("[data-donut-slice]"));
       const legendRows = Array.from(card.querySelectorAll("[data-donut-legend]"));
-
       function highlightSlice(sliceId, el) {
+        if (!donutCenter || !donutSvg || !labelEl || !valueEl || !weightEl)
+          return;
         donutSvg.classList.add("has-highlight");
         sliceLinks.forEach((node) => {
           node.classList.toggle("is-highlighted", node.dataset.donutSlice === sliceId);
@@ -96,8 +94,9 @@
         valueEl.textContent = el.dataset.sliceValue || donutCenter.dataset.defaultValue || "";
         weightEl.textContent = el.dataset.sliceWeight || donutCenter.dataset.defaultWeight || "";
       }
-
       function clearHighlight() {
+        if (!donutCenter || !donutSvg || !labelEl || !valueEl || !weightEl)
+          return;
         donutSvg.classList.remove("has-highlight");
         sliceLinks.forEach((node) => node.classList.remove("is-highlighted"));
         legendRows.forEach((node) => node.classList.remove("is-highlighted"));
@@ -105,43 +104,47 @@
         valueEl.textContent = donutCenter.dataset.defaultValue || "";
         weightEl.textContent = donutCenter.dataset.defaultWeight || "";
       }
-
       sliceLinks.forEach((node) => {
         const sliceId = node.dataset.donutSlice || "";
-        node.onmouseenter = function () { highlightSlice(sliceId, node); };
-        node.onfocus = function () { highlightSlice(sliceId, node); };
+        node.onmouseenter = function() {
+          highlightSlice(sliceId, node);
+        };
+        node.onfocus = function() {
+          highlightSlice(sliceId, node);
+        };
         node.onmouseleave = clearHighlight;
         node.onblur = clearHighlight;
       });
-
       legendRows.forEach((node) => {
         const sliceId = node.dataset.donutLegend || "";
-        node.onmouseenter = function () { highlightSlice(sliceId, node); };
-        node.onfocus = function () { highlightSlice(sliceId, node); };
+        node.onmouseenter = function() {
+          highlightSlice(sliceId, node);
+        };
+        node.onfocus = function() {
+          highlightSlice(sliceId, node);
+        };
         node.onmouseleave = clearHighlight;
         node.onblur = clearHighlight;
       });
     });
   }
-
   function initAllocationMode() {
     const modeButtons = document.querySelectorAll("[data-allocation-mode]");
     modeButtons.forEach((btn) => {
-      btn.onclick = function () {
+      btn.onclick = function() {
         applyAllocationMode(btn.dataset.allocationMode || "assets");
       };
     });
     applyAllocationMode(activeAllocationMode);
   }
-
   function initDashboardAllocation() {
     initAllocationView();
     initAllocationMode();
   }
-
   document.addEventListener("DOMContentLoaded", initDashboardAllocation);
-  document.body.addEventListener("htmx:afterSwap", function (evt) {
-    if (evt.target && evt.target.id === "dashboard-content") {
+  document.body.addEventListener("htmx:afterSwap", function(evt) {
+    const target = evt.target;
+    if (target && target.id === "dashboard-content") {
       initDashboardAllocation();
     }
   });
