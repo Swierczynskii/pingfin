@@ -18,6 +18,7 @@ type InstrumentInput struct {
 	Name              string
 	AssetClass        string
 	Currency          string
+	QuantityUnit      string
 	YfinanceSymbol    *string
 	PreferredProvider string
 }
@@ -53,6 +54,14 @@ func (in *InstrumentInput) Normalize() error {
 	if in.Currency, err = CleanCurrency(in.Currency); err != nil {
 		return err
 	}
+	if strings.TrimSpace(in.QuantityUnit) == "" {
+		in.QuantityUnit = "UNIT"
+	} else {
+		in.QuantityUnit = strings.ToUpper(strings.TrimSpace(in.QuantityUnit))
+	}
+	if !slices.Contains(QuantityUnits, in.QuantityUnit) {
+		return validationErr("quantity_unit must be one of %s.", strings.Join(QuantityUnits, ", "))
+	}
 	if in.YfinanceSymbol != nil {
 		in.YfinanceSymbol = CleanOptionalText(*in.YfinanceSymbol)
 	}
@@ -75,6 +84,7 @@ type Instrument struct {
 	Name              string
 	AssetClass        string
 	Currency          string
+	QuantityUnit      string
 	YfinanceSymbol    *string
 	PreferredProvider string
 	CreatedAt         string
@@ -90,7 +100,7 @@ type InstrumentPageFilter struct {
 func rowToInstrument(r sqlcdb.Instrument) Instrument {
 	return Instrument{
 		ID: r.ID, ISIN: sqlutil.StringPtr(r.Isin), ExchangeMIC: r.ExchangeMic, Ticker: r.Ticker,
-		Name: r.Name, AssetClass: r.AssetClass, Currency: r.Currency,
+		Name: r.Name, AssetClass: r.AssetClass, Currency: r.Currency, QuantityUnit: r.QuantityUnit,
 		YfinanceSymbol:    sqlutil.StringPtr(r.YfinanceSymbol),
 		PreferredProvider: r.PreferredProvider, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
 	}
@@ -151,7 +161,7 @@ func CreateInstrument(ctx context.Context, q *sqlcdb.Queries, data InstrumentInp
 	}
 	r, err := q.CreateInstrument(ctx, sqlcdb.CreateInstrumentParams{
 		Isin: sqlutil.NullString(data.ISIN), ExchangeMic: data.ExchangeMIC, Ticker: data.Ticker,
-		Name: data.Name, AssetClass: data.AssetClass, Currency: data.Currency,
+		Name: data.Name, AssetClass: data.AssetClass, Currency: data.Currency, QuantityUnit: data.QuantityUnit,
 		YfinanceSymbol:    sqlutil.NullString(data.YfinanceSymbol),
 		PreferredProvider: data.PreferredProvider,
 	})
@@ -169,9 +179,16 @@ func UpdateInstrument(ctx context.Context, q *sqlcdb.Queries, id int64, data Ins
 	if err := data.Normalize(); err != nil {
 		return nil, err
 	}
+	existing, err := GetInstrument(ctx, q, id)
+	if err != nil {
+		return nil, err
+	}
+	if existing == nil {
+		return nil, notFoundErr("Instrument %d not found.", id)
+	}
 	res, err := q.UpdateInstrument(ctx, sqlcdb.UpdateInstrumentParams{
 		Isin: sqlutil.NullString(data.ISIN), ExchangeMic: data.ExchangeMIC, Ticker: data.Ticker,
-		Name: data.Name, AssetClass: data.AssetClass, Currency: data.Currency,
+		Name: data.Name, AssetClass: data.AssetClass, Currency: data.Currency, QuantityUnit: data.QuantityUnit,
 		YfinanceSymbol:    sqlutil.NullString(data.YfinanceSymbol),
 		PreferredProvider: data.PreferredProvider, ID: id,
 	})
@@ -183,6 +200,14 @@ func UpdateInstrument(ctx context.Context, q *sqlcdb.Queries, id int64, data Ins
 	}
 	if sqlutil.RowsAffected(res) == 0 {
 		return nil, notFoundErr("Instrument %d not found.", id)
+	}
+	if existing.QuantityUnit != data.QuantityUnit {
+		if err := q.DeleteMarketPricesForInstrument(ctx, id); err != nil {
+			return nil, err
+		}
+		if err := q.DeleteLiveQuoteForInstrument(ctx, id); err != nil {
+			return nil, err
+		}
 	}
 	return GetInstrument(ctx, q, id)
 }

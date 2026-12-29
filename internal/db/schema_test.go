@@ -679,6 +679,93 @@ func TestBenchmarkPricesSymbolMigrationAddsColumnAndPreservesRows(t *testing.T) 
 	}
 }
 
+func TestInstrumentsQuantityUnitMigrationAddsColumnAndPreservesRows(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "legacy-qty.db")
+	mgr, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = mgr.Close() }()
+	ctx := context.Background()
+	handle := mgr.DB()
+	legacy := strings.Replace(EmbeddedSchema(), "\n    quantity_unit TEXT NOT NULL DEFAULT 'UNIT' CHECK (quantity_unit IN ('UNIT', 'GRAM', 'TROY_OZ')),", "", 1)
+	if legacy == EmbeddedSchema() {
+		t.Fatal("legacy schema replacement failed")
+	}
+	if _, err := ApplySchemaWithOptions(ctx, handle, legacy, ApplySchemaOptions{Backup: false}); err != nil {
+		t.Fatalf("create legacy schema: %v", err)
+	}
+	ddl, err := tableDDL(ctx, handle, "instruments")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if InstrumentsHasQuantityUnitColumn(ddl) {
+		t.Fatalf("legacy instruments unexpectedly has quantity_unit column: %q", ddl)
+	}
+	if _, err := handle.ExecContext(ctx,
+		"INSERT INTO instruments (exchange_mic, ticker, name, asset_class, currency) VALUES ('XNAS', 'AAPL', 'Apple', 'EQUITY', 'USD')"); err != nil {
+		t.Fatalf("seed legacy row: %v", err)
+	}
+	if _, err := handle.ExecContext(ctx, "PRAGMA user_version = 8"); err != nil {
+		t.Fatal(err)
+	}
+
+	report, err := ApplySchemaWithOptions(ctx, handle, EmbeddedSchema(), ApplySchemaOptions{Backup: false})
+	if err != nil {
+		t.Fatalf("ApplySchema: %v", err)
+	}
+	if !report.Applied {
+		t.Error("expected report.Applied=true after quantity_unit migration")
+	}
+	ddl, err = tableDDL(ctx, handle, "instruments")
+	if err != nil || !InstrumentsHasQuantityUnitColumn(ddl) {
+		t.Fatalf("post-migration DDL lacks quantity_unit column: %q err=%v", ddl, err)
+	}
+	var unit string
+	if err := handle.QueryRowContext(ctx, "SELECT quantity_unit FROM instruments WHERE ticker = 'AAPL'").Scan(&unit); err != nil {
+		t.Fatalf("preserved row: %v", err)
+	}
+	if unit != "UNIT" {
+		t.Errorf("migrated legacy quantity_unit = %q, want UNIT", unit)
+	}
+	if _, err := handle.ExecContext(ctx, "UPDATE instruments SET quantity_unit = 'BAD' WHERE ticker = 'AAPL'"); err == nil {
+		t.Error("expected CHECK constraint failure for invalid quantity_unit")
+	}
+	if _, err := handle.ExecContext(ctx, "UPDATE instruments SET quantity_unit = 'GRAM' WHERE ticker = 'AAPL'"); err != nil {
+		t.Fatalf("update valid quantity_unit: %v", err)
+	}
+	if v := userVersionOf(t, handle); v != SchemaUserVersion {
+		t.Errorf("user_version = %d, want %d", v, SchemaUserVersion)
+	}
+	report, err = ApplySchema(ctx, handle)
+	if err != nil {
+		t.Fatalf("second apply after migration: %v", err)
+	}
+	if report.Applied || len(report.Statements) != 0 {
+		t.Errorf("second apply: Applied=%v statements=%d, want false/0", report.Applied, len(report.Statements))
+	}
+}
+
+func TestInstrumentsHasQuantityUnitColumnVariants(t *testing.T) {
+	full := `CREATE TABLE instruments (ticker TEXT, quantity_unit TEXT NOT NULL DEFAULT 'UNIT') STRICT`
+	if !InstrumentsHasQuantityUnitColumn(full) {
+		t.Error("plain quantity_unit column should match")
+	}
+	quoted := `CREATE TABLE instruments ("ticker" TEXT, "quantity_unit" TEXT NOT NULL DEFAULT 'UNIT') STRICT`
+	if !InstrumentsHasQuantityUnitColumn(quoted) {
+		t.Error("quoted quantity_unit column should match")
+	}
+	if InstrumentsHasQuantityUnitColumn(`CREATE TABLE instruments (ticker TEXT, currency TEXT) STRICT`) {
+		t.Error("schema without quantity_unit column must not match")
+	}
+	if InstrumentsHasQuantityUnitColumn(`CREATE TABLE instruments (ticker TEXT, quantity_unit_note TEXT) STRICT`) {
+		t.Error("similar column name must not match")
+	}
+	if InstrumentsHasQuantityUnitColumn("") {
+		t.Error("empty DDL must not match")
+	}
+}
+
 func TestBenchmarkPricesHasSymbolColumnVariants(t *testing.T) {
 	full := `CREATE TABLE benchmark_prices (benchmark_key TEXT, symbol TEXT NOT NULL DEFAULT '', price_date TEXT) STRICT`
 	if !BenchmarkPricesHasSymbolColumn(full) {

@@ -132,6 +132,83 @@ func TestInstrumentsCRUDAndValidation(t *testing.T) {
 	}
 }
 
+func TestInstrumentQuantityUnitGoldAndCacheClear(t *testing.T) {
+	mgr, _ := newTestManager(t)
+	ctx := context.Background()
+	q := mgr.Queries()
+
+	if _, err := CreateInstrument(ctx, q, InstrumentInput{
+		ExchangeMIC: "XXXX", Ticker: "XAU", Name: "Physical Gold (g)", AssetClass: "GOLD",
+		Currency: "USD", QuantityUnit: "ounce",
+	}); !errors.Is(err, ErrValidation) || !strings.Contains(err.Error(), "quantity_unit") {
+		t.Fatalf("bad quantity_unit err = %v", err)
+	}
+
+	defaultUnit := mustInstrument(t, ctx, mgr, InstrumentInput{
+		ExchangeMIC: "XNAS", Ticker: "AAPL", Name: "Apple", AssetClass: "EQUITY", Currency: "USD",
+	})
+	if defaultUnit.QuantityUnit != "UNIT" {
+		t.Fatalf("default quantity_unit = %q, want UNIT", defaultUnit.QuantityUnit)
+	}
+
+	gold := mustInstrument(t, ctx, mgr, InstrumentInput{
+		ExchangeMIC: "XXXX", Ticker: "XAU", Name: "Physical Gold (g)", AssetClass: "GOLD",
+		Currency: "USD", QuantityUnit: " gram ",
+	})
+	if gold.AssetClass != "GOLD" || gold.QuantityUnit != "GRAM" {
+		t.Fatalf("gold instrument = %+v", gold)
+	}
+	if _, err := mgr.DB().ExecContext(ctx,
+		"INSERT INTO market_prices (instrument_id, price_date, close_micros, currency, source) VALUES (?, '2026-01-02', 100000000, 'USD', 'YFINANCE')", gold.ID); err != nil {
+		t.Fatalf("seed market price: %v", err)
+	}
+	if _, err := WriteLiveQuotes(ctx, mgr, []LiveQuoteInput{{
+		InstrumentID: gold.ID, PriceMicros: 100_000_000, Currency: "USD", Source: "YFINANCE",
+		QuotedAt: "2026-01-02T15:00:00Z", FetchedAt: "2026-01-02T15:00:05Z",
+	}}); err != nil {
+		t.Fatalf("seed live quote: %v", err)
+	}
+	countCaches := func() (int, int) {
+		t.Helper()
+		var prices, quotes int
+		if err := mgr.DB().QueryRowContext(ctx, "SELECT COUNT(*) FROM market_prices WHERE instrument_id = ?", gold.ID).Scan(&prices); err != nil {
+			t.Fatal(err)
+		}
+		if err := mgr.DB().QueryRowContext(ctx, "SELECT COUNT(*) FROM live_quotes WHERE instrument_id = ?", gold.ID).Scan(&quotes); err != nil {
+			t.Fatal(err)
+		}
+		return prices, quotes
+	}
+
+	updated, err := UpdateInstrument(ctx, q, gold.ID, InstrumentInput{
+		ExchangeMIC: "XXXX", Ticker: "XAU", Name: "Physical Gold Renamed", AssetClass: "GOLD",
+		Currency: "USD", QuantityUnit: "GRAM", PreferredProvider: "AUTO",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if updated.QuantityUnit != "GRAM" {
+		t.Fatalf("updated = %+v", updated)
+	}
+	if prices, quotes := countCaches(); prices != 1 || quotes != 1 {
+		t.Fatalf("same-unit update cleared caches: prices=%d quotes=%d", prices, quotes)
+	}
+
+	updated, err = UpdateInstrument(ctx, q, gold.ID, InstrumentInput{
+		ExchangeMIC: "XXXX", Ticker: "XAU", Name: "Physical Gold (g)", AssetClass: "GOLD",
+		Currency: "USD", QuantityUnit: "TROY_OZ", PreferredProvider: "AUTO",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if updated.QuantityUnit != "TROY_OZ" {
+		t.Fatalf("updated unit = %q, want TROY_OZ", updated.QuantityUnit)
+	}
+	if prices, quotes := countCaches(); prices != 0 || quotes != 0 {
+		t.Fatalf("unit change did not clear caches: prices=%d quotes=%d", prices, quotes)
+	}
+}
+
 func TestTransactionsScaledIntsAndGuards(t *testing.T) {
 	mgr, _ := newTestManager(t)
 	ctx := context.Background()

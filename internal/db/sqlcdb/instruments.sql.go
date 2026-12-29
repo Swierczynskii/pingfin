@@ -52,11 +52,11 @@ func (q *Queries) CountInstrumentsPage(ctx context.Context, arg CountInstruments
 
 const createInstrument = `-- name: CreateInstrument :one
 INSERT INTO instruments (
-    isin, exchange_mic, ticker, name, asset_class, currency,
+    isin, exchange_mic, ticker, name, asset_class, currency, quantity_unit,
     yfinance_symbol, preferred_provider
 )
-VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-RETURNING id, isin, exchange_mic, ticker, name, asset_class, currency,
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+RETURNING id, isin, exchange_mic, ticker, name, asset_class, currency, quantity_unit,
           yfinance_symbol, preferred_provider, created_at, updated_at
 `
 
@@ -67,6 +67,7 @@ type CreateInstrumentParams struct {
 	Name              string
 	AssetClass        string
 	Currency          string
+	QuantityUnit      string
 	YfinanceSymbol    sql.NullString
 	PreferredProvider string
 }
@@ -79,6 +80,7 @@ func (q *Queries) CreateInstrument(ctx context.Context, arg CreateInstrumentPara
 		arg.Name,
 		arg.AssetClass,
 		arg.Currency,
+		arg.QuantityUnit,
 		arg.YfinanceSymbol,
 		arg.PreferredProvider,
 	)
@@ -91,6 +93,7 @@ func (q *Queries) CreateInstrument(ctx context.Context, arg CreateInstrumentPara
 		&i.Name,
 		&i.AssetClass,
 		&i.Currency,
+		&i.QuantityUnit,
 		&i.YfinanceSymbol,
 		&i.PreferredProvider,
 		&i.CreatedAt,
@@ -116,8 +119,26 @@ func (q *Queries) DeleteInstrumentTransactions(ctx context.Context, instrumentID
 	return err
 }
 
+const deleteLiveQuoteForInstrument = `-- name: DeleteLiveQuoteForInstrument :exec
+DELETE FROM live_quotes WHERE instrument_id = ?
+`
+
+func (q *Queries) DeleteLiveQuoteForInstrument(ctx context.Context, instrumentID int64) error {
+	_, err := q.db.ExecContext(ctx, deleteLiveQuoteForInstrument, instrumentID)
+	return err
+}
+
+const deleteMarketPricesForInstrument = `-- name: DeleteMarketPricesForInstrument :exec
+DELETE FROM market_prices WHERE instrument_id = ?
+`
+
+func (q *Queries) DeleteMarketPricesForInstrument(ctx context.Context, instrumentID int64) error {
+	_, err := q.db.ExecContext(ctx, deleteMarketPricesForInstrument, instrumentID)
+	return err
+}
+
 const getInstrument = `-- name: GetInstrument :one
-SELECT id, isin, exchange_mic, ticker, name, asset_class, currency,
+SELECT id, isin, exchange_mic, ticker, name, asset_class, currency, quantity_unit,
        yfinance_symbol, preferred_provider, created_at, updated_at
 FROM instruments
 WHERE id = ?
@@ -134,6 +155,7 @@ func (q *Queries) GetInstrument(ctx context.Context, id int64) (Instrument, erro
 		&i.Name,
 		&i.AssetClass,
 		&i.Currency,
+		&i.QuantityUnit,
 		&i.YfinanceSymbol,
 		&i.PreferredProvider,
 		&i.CreatedAt,
@@ -201,7 +223,7 @@ func (q *Queries) ListActiveAccountTradeEvents(ctx context.Context) ([]ListActiv
 }
 
 const listInstruments = `-- name: ListInstruments :many
-SELECT id, isin, exchange_mic, ticker, name, asset_class, currency,
+SELECT id, isin, exchange_mic, ticker, name, asset_class, currency, quantity_unit,
        yfinance_symbol, preferred_provider, created_at, updated_at
 FROM instruments
 ORDER BY ticker COLLATE NOCASE ASC, exchange_mic ASC, id ASC
@@ -224,6 +246,7 @@ func (q *Queries) ListInstruments(ctx context.Context) ([]Instrument, error) {
 			&i.Name,
 			&i.AssetClass,
 			&i.Currency,
+			&i.QuantityUnit,
 			&i.YfinanceSymbol,
 			&i.PreferredProvider,
 			&i.CreatedAt,
@@ -243,7 +266,7 @@ func (q *Queries) ListInstruments(ctx context.Context) ([]Instrument, error) {
 }
 
 const listInstrumentsPage = `-- name: ListInstrumentsPage :many
-SELECT id, isin, exchange_mic, ticker, name, asset_class, currency,
+SELECT id, isin, exchange_mic, ticker, name, asset_class, currency, quantity_unit,
        yfinance_symbol, preferred_provider, created_at, updated_at
 FROM instruments, (SELECT CAST(?1 AS TEXT) AS sk) _sort
 WHERE (?2 IS NULL OR instr(lower(ticker), lower(?2)) > 0 OR instr(lower(name), lower(?2)) > 0 OR instr(lower(exchange_mic), lower(?2)) > 0 OR instr(lower(isin), lower(?2)) > 0)
@@ -294,6 +317,7 @@ func (q *Queries) ListInstrumentsPage(ctx context.Context, arg ListInstrumentsPa
 			&i.Name,
 			&i.AssetClass,
 			&i.Currency,
+			&i.QuantityUnit,
 			&i.YfinanceSymbol,
 			&i.PreferredProvider,
 			&i.CreatedAt,
@@ -370,6 +394,7 @@ SET isin = ?,
     name = ?,
     asset_class = ?,
     currency = ?,
+    quantity_unit = ?,
     yfinance_symbol = ?,
     preferred_provider = ?,
     updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
@@ -383,6 +408,7 @@ type UpdateInstrumentParams struct {
 	Name              string
 	AssetClass        string
 	Currency          string
+	QuantityUnit      string
 	YfinanceSymbol    sql.NullString
 	PreferredProvider string
 	ID                int64
@@ -396,6 +422,7 @@ func (q *Queries) UpdateInstrument(ctx context.Context, arg UpdateInstrumentPara
 		arg.Name,
 		arg.AssetClass,
 		arg.Currency,
+		arg.QuantityUnit,
 		arg.YfinanceSymbol,
 		arg.PreferredProvider,
 		arg.ID,

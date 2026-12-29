@@ -1,22 +1,22 @@
 -- name: ListInstruments :many
-SELECT id, isin, exchange_mic, ticker, name, asset_class, currency,
+SELECT id, isin, exchange_mic, ticker, name, asset_class, currency, quantity_unit,
        yfinance_symbol, preferred_provider, created_at, updated_at
 FROM instruments
 ORDER BY ticker COLLATE NOCASE ASC, exchange_mic ASC, id ASC;
 
 -- name: GetInstrument :one
-SELECT id, isin, exchange_mic, ticker, name, asset_class, currency,
+SELECT id, isin, exchange_mic, ticker, name, asset_class, currency, quantity_unit,
        yfinance_symbol, preferred_provider, created_at, updated_at
 FROM instruments
 WHERE id = ?;
 
 -- name: CreateInstrument :one
 INSERT INTO instruments (
-    isin, exchange_mic, ticker, name, asset_class, currency,
+    isin, exchange_mic, ticker, name, asset_class, currency, quantity_unit,
     yfinance_symbol, preferred_provider
 )
-VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-RETURNING id, isin, exchange_mic, ticker, name, asset_class, currency,
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+RETURNING id, isin, exchange_mic, ticker, name, asset_class, currency, quantity_unit,
           yfinance_symbol, preferred_provider, created_at, updated_at;
 
 -- name: UpdateInstrument :execresult
@@ -27,6 +27,7 @@ SET isin = ?,
     name = ?,
     asset_class = ?,
     currency = ?,
+    quantity_unit = ?,
     yfinance_symbol = ?,
     preferred_provider = ?,
     updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
@@ -47,8 +48,14 @@ DELETE FROM transactions WHERE instrument_id = ?;
 -- name: InstrumentExists :one
 SELECT 1 FROM instruments WHERE id = ?;
 
+-- name: DeleteMarketPricesForInstrument :exec
+DELETE FROM market_prices WHERE instrument_id = ?;
+
+-- name: DeleteLiveQuoteForInstrument :exec
+DELETE FROM live_quotes WHERE instrument_id = ?;
+
 -- name: ListInstrumentsPage :many
-SELECT id, isin, exchange_mic, ticker, name, asset_class, currency,
+SELECT id, isin, exchange_mic, ticker, name, asset_class, currency, quantity_unit,
        yfinance_symbol, preferred_provider, created_at, updated_at
 FROM instruments, (SELECT CAST(sqlc.arg(sort_key) AS TEXT) AS sk) _sort
 WHERE (sqlc.narg(search_term) IS NULL OR instr(lower(ticker), lower(sqlc.narg(search_term))) > 0 OR instr(lower(name), lower(sqlc.narg(search_term))) > 0 OR instr(lower(exchange_mic), lower(sqlc.narg(search_term))) > 0 OR instr(lower(isin), lower(sqlc.narg(search_term))) > 0)

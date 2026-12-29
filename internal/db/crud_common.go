@@ -33,7 +33,8 @@ const (
 var (
 	TaxWrappers        = []string{"STANDARD", "IKE", "IKZE", "OKI"}
 	AccountTypes       = []string{"BROKERAGE", "BOND", "CASH", "OTHER"}
-	AssetClasses       = []string{"EQUITY", "ETF", "BOND_ETF", "REIT", "COMMODITY", "CRYPTO", "OTHER"}
+	AssetClasses       = []string{"EQUITY", "ETF", "BOND_ETF", "REIT", "COMMODITY", "GOLD", "CRYPTO", "OTHER"}
+	QuantityUnits      = []string{"UNIT", "GRAM", "TROY_OZ"}
 	PreferredProviders = []string{"AUTO", "YFINANCE", "MANUAL"}
 	TxTypes            = []string{"BUY", "SELL", "DIVIDEND", "DIVIDEND_REVERSAL", "FEE", "TAX", "DEPOSIT", "WITHDRAWAL", "FX_IN", "FX_OUT", "INTEREST", "ADJUSTMENT"}
 )

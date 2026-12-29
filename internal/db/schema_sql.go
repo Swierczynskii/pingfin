@@ -15,6 +15,7 @@ var (
 	transactionsSourceNotSlugRe  = regexp.MustCompile(`(?is)(?:^|[^A-Za-z0-9_])(?:"source"|source)\s+NOT\s+GLOB\s+'[^']*'`)
 	transactionsCreateRe         = regexp.MustCompile(`(?i)\bCREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?(?:"transactions"|transactions)\s*\(`)
 	benchmarkSymbolColumnRe      = regexp.MustCompile(`(?is)(?:^|[,(])\s*(?:"symbol"|symbol)\s+TEXT\b`)
+	quantityUnitColumnRe         = regexp.MustCompile(`(?is)(?:^|[,(])\s*(?:"quantity_unit"|quantity_unit)\s+TEXT\b`)
 	createTableRe                = regexp.MustCompile(`(?i)\bCREATE\s+TABLE\s+`)
 	createUniqueIdxRe            = regexp.MustCompile(`(?i)\bCREATE\s+UNIQUE\s+INDEX\s+`)
 	createIndexRe                = regexp.MustCompile(`(?i)\bCREATE\s+INDEX\s+`)
@@ -27,6 +28,10 @@ func EtlRunsHasCPICheck(ddl string) bool {
 
 func BenchmarkPricesHasSymbolColumn(ddl string) bool {
 	return benchmarkSymbolColumnRe.MatchString(ddl)
+}
+
+func InstrumentsHasQuantityUnitColumn(ddl string) bool {
+	return quantityUnitColumnRe.MatchString(ddl)
 }
 
 func TransactionsHasFlexibleSourceCheck(ddl string) bool {

@@ -312,6 +312,26 @@ func migrateBenchmarkPricesSymbolColumn(ctx context.Context, handle *sql.DB) ([]
 	return []string{stmt}, nil
 }
 
+func migrateInstrumentsQuantityUnitColumn(ctx context.Context, handle *sql.DB) ([]string, error) {
+	cols, err := tableColumns(ctx, handle, "instruments")
+	if err != nil {
+		return nil, err
+	}
+	if len(cols) == 0 {
+		return nil, nil
+	}
+	for _, c := range cols {
+		if c == "quantity_unit" {
+			return nil, nil
+		}
+	}
+	stmt := "ALTER TABLE instruments ADD COLUMN quantity_unit TEXT NOT NULL DEFAULT 'UNIT' CHECK (quantity_unit IN ('UNIT', 'GRAM', 'TROY_OZ'))"
+	if _, err := handle.ExecContext(ctx, stmt); err != nil {
+		return nil, fmt.Errorf("migrate instruments quantity_unit column: %w", err)
+	}
+	return []string{stmt}, nil
+}
+
 func tableColumns(ctx context.Context, q interface {
 	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
 }, table string) ([]string, error) {

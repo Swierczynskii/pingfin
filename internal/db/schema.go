@@ -13,7 +13,7 @@ var embeddedSchema string
 
 func EmbeddedSchema() string { return embeddedSchema }
 
-const SchemaUserVersion = 8
+const SchemaUserVersion = 9
 
 func schemaUserVersion(ctx context.Context, handle *sql.DB) (int, error) {
 	var v int
@@ -132,6 +132,13 @@ func ApplySchemaWithOptions(ctx context.Context, handle *sql.DB, schemaText stri
 		} else if err != nil {
 			return ApplyReport{}, fmt.Errorf("inspect benchmark_prices: %w", err)
 		}
+		needsQuantityUnitMigration := false
+		if ddl, err := tableDDL(ctx, handle, "instruments"); err == nil && ddl != "" {
+			target := extractCreateTable(schemaText, "instruments")
+			needsQuantityUnitMigration = !InstrumentsHasQuantityUnitColumn(ddl) && InstrumentsHasQuantityUnitColumn(target)
+		} else if err != nil {
+			return ApplyReport{}, fmt.Errorf("inspect instruments: %w", err)
+		}
 
 		missing := missingStatements(ctx, handle, executable)
 		var obsolete []string
@@ -142,7 +149,7 @@ func ApplySchemaWithOptions(ctx context.Context, handle *sql.DB, schemaText stri
 			}
 		}
 
-		if needsMigration || needsTransactionsMigration || needsBenchmarkSymbolMigration || len(missing) > 0 || len(obsolete) > 0 {
+		if needsMigration || needsTransactionsMigration || needsBenchmarkSymbolMigration || needsQuantityUnitMigration || len(missing) > 0 || len(obsolete) > 0 {
 			if opts.Backup {
 				if bp, berr := backupVacuumIntoHandle(ctx, handle, "", opts.BackupDir); berr == nil {
 					report.BackupPath = bp
@@ -172,6 +179,16 @@ func ApplySchemaWithOptions(ctx context.Context, handle *sql.DB, schemaText stri
 			}
 			if needsBenchmarkSymbolMigration {
 				migStmts, err := migrateBenchmarkPricesSymbolColumn(ctx, handle)
+				if err != nil {
+					return ApplyReport{}, err
+				}
+				if len(migStmts) > 0 {
+					report.Statements = append(report.Statements, migStmts...)
+					report.Applied = true
+				}
+			}
+			if needsQuantityUnitMigration {
+				migStmts, err := migrateInstrumentsQuantityUnitColumn(ctx, handle)
 				if err != nil {
 					return ApplyReport{}, err
 				}

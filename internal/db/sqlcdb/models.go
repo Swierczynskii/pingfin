@@ -125,6 +125,7 @@ type Instrument struct {
 	Name              string
 	AssetClass        string
 	Currency          string
+	QuantityUnit      string
 	YfinanceSymbol    sql.NullString
 	PreferredProvider string
 	CreatedAt         string
