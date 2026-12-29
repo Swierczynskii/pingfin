@@ -69,11 +69,19 @@
 <section class="section" aria-label="{{ t "investments.price_chart_aria" }}">
   <div class="section-header inv-chart-section-header">
     <h2 class="section-title">{{ t "investments.price_chart_title" }}</h2>
-    <div class="chart-header-controls" role="group" aria-label="{{ t "investments.price_chart_range_aria" }}">
-      <button type="button" class="chart-mode-btn" data-price-range="3M" data-range="3M" aria-pressed="false">{{ t "investments.price_chart_range_3m" }}</button>
-      <button type="button" class="chart-mode-btn" data-price-range="1Y" data-range="1Y" aria-pressed="false">{{ t "investments.price_chart_range_1y" }}</button>
-      <button type="button" class="chart-mode-btn" data-price-range="3Y" data-range="3Y" aria-pressed="false">{{ t "investments.price_chart_range_3y" }}</button>
-      <button type="button" class="chart-mode-btn is-active" data-price-range="ALL" data-range="ALL" aria-pressed="true">{{ t "investments.price_chart_range_all" }}</button>
+    <div class="chart-controls-row">
+      <div class="control-cluster">
+        <span class="control-cluster-label">{{ t "investments.chart_range_label" }}</span>
+        <div class="chart-control-group" role="group" aria-label="{{ t "investments.price_chart_range_aria" }}">
+          <button type="button" class="chart-mode-btn" data-price-range="1M" data-range="1M" aria-pressed="false">{{ t "investments.price_chart_range_1m" }}</button>
+          <button type="button" class="chart-mode-btn" data-price-range="3M" data-range="3M" aria-pressed="false">{{ t "investments.price_chart_range_3m" }}</button>
+          <button type="button" class="chart-mode-btn" data-price-range="YTD" data-range="YTD" aria-pressed="false">{{ t "investments.price_chart_range_ytd" }}</button>
+          <button type="button" class="chart-mode-btn" data-price-range="1Y" data-range="1Y" aria-pressed="false">{{ t "investments.price_chart_range_1y" }}</button>
+          <button type="button" class="chart-mode-btn" data-price-range="3Y" data-range="3Y" aria-pressed="false">{{ t "investments.price_chart_range_3y" }}</button>
+          <button type="button" class="chart-mode-btn" data-price-range="5Y" data-range="5Y" aria-pressed="false">{{ t "investments.price_chart_range_5y" }}</button>
+          <button type="button" class="chart-mode-btn is-active" data-price-range="ALL" data-range="ALL" aria-pressed="true">{{ t "investments.price_chart_range_all" }}</button>
+        </div>
+      </div>
     </div>
   </div>
   <div class="chart-frame">

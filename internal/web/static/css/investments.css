@@ -59,11 +59,6 @@
   display: none;
 }
 
-.chart-header-controls {
-  display: inline-flex;
-  gap: var(--space-1);
-}
-
 .chart-legend--with-benchmark {
   align-items: center;
   justify-content: space-between;

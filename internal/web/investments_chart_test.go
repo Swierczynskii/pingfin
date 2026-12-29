@@ -205,16 +205,32 @@ func TestPositionChartJSONAndSplitAdjustment(t *testing.T) {
 		"/static/js/position-chart.js",
 		`id="position-price-chart"`,
 		`data-chart-hover`,
+		`class="chart-controls-row"`,
+		`class="control-cluster"`,
+		`class="chart-control-group"`,
 		fmt.Sprintf(`/investments/positions/%d/chart.json?currency=USD&amp;as_of=2024-12-31`, aapl.ID),
-		`data-price-range="3M"`,
-		`data-price-range="1Y"`,
-		`data-price-range="3Y"`,
-		`data-price-range="ALL"`,
+		`data-price-range="1M" data-range="1M" aria-pressed="false"`,
+		`data-price-range="3M" data-range="3M" aria-pressed="false"`,
+		`data-price-range="YTD" data-range="YTD" aria-pressed="false"`,
+		`data-price-range="1Y" data-range="1Y" aria-pressed="false"`,
+		`data-price-range="3Y" data-range="3Y" aria-pressed="false"`,
+		`data-price-range="5Y" data-range="5Y" aria-pressed="false"`,
+		`data-price-range="ALL" data-range="ALL" aria-pressed="true"`,
 	}
 	for _, s := range wantSubstr {
 		if !strings.Contains(htmlBody, s) {
 			t.Errorf("position detail HTML missing %q", s)
 		}
+	}
+	rangeOrder := []string{"1M", "3M", "YTD", "1Y", "3Y", "5Y", "ALL"}
+	prevIdx := -1
+	for _, key := range rangeOrder {
+		needle := fmt.Sprintf(`data-price-range="%s"`, key)
+		idx := strings.Index(htmlBody, needle)
+		if idx <= prevIdx {
+			t.Errorf("range button %s out of order (idx=%d prev=%d)", key, idx, prevIdx)
+		}
+		prevIdx = idx
 	}
 	if strings.Contains(htmlBody, "unpkg.com") || strings.Contains(htmlBody, "cdn.jsdelivr.net") {
 		t.Errorf("position detail HTML must not reference external CDNs")

@@ -254,8 +254,12 @@
   function isRangeAvailable(series, rangeKey) {
     if (!series || series.length === 0) return false;
     if (rangeKey === "ALL") return true;
-    const cutoffIso = rangeCutoffIso(series[series.length - 1].time, rangeKey);
+    const lastIso = series[series.length - 1].time;
+    const cutoffIso = rangeCutoffIso(lastIso, rangeKey);
     if (!cutoffIso) return false;
+    if (rangeKey === "YTD") {
+      return series[0].time <= lastIso.slice(0, 4) + "-01-07";
+    }
     return series[0].time <= cutoffIso;
   }
 
