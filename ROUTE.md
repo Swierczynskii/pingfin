@@ -129,7 +129,11 @@ Package-local shared files to reuse within their domains:
 
 ## Tooling, Scripts & Testing
 
-- `mise.toml` — pinned toolchains (`go`, `sqlc`, `golangci-lint`, `tk`) and tasks: `doctor`, `dev`, `db-seed`, `db-reset`, `lint`, `test`, `test-e2e`, `sqlc`, `sqlc-diff`, `check`, `build`, `build-all`, `build-linux-amd64`, `build-linux-arm64`, `build-windows-amd64`, `build-darwin-arm64`, `bench`, `bump`
+- `mise.toml` — pinned toolchains (`go`, `sqlc`, `golangci-lint`, `govulncheck`, `tk`) and tasks: `doctor`, `dev`, `db-seed`, `db-reset`, `lint`, `test`, `test-e2e`, `sqlc`, `sqlc-diff`, `vuln`, `check`, `build`, `build-all`, `build-linux-amd64`, `build-linux-arm64`, `build-windows-amd64`, `build-darwin-arm64`, `bench`, `bump`
+- `.github/workflows/` — GitHub Actions CI/CD pipelines:
+  - `ci.yml` — runs `mise run check` on pushes to `main` and pull requests using `mise.toml` pins
+  - `security.yml` — runs `govulncheck` (source + `nethttpomithttp2` release binary) and Trivy filesystem (`vuln,secret`) scans on push, PR, weekly schedule, and manual dispatch
+  - `release.yml` — on `v*` tags, validates tag vs `cmd/pingfin/main.go`, runs `mise run check`, cross-builds all 4 release binaries (`mise run build-all`), generates `dist/SHA256SUMS`, and publishes a GitHub Release (marking prerelease tags)
 - `tools/bench/` (`main.go`, `measure.go`, `server.go`, `report.go`, `proc.go`, `scaled.go`) — HTTP/memory/CPU/binary-size benchmark harness
 - `tools/dbseed/main.go` — deterministic synthetic dev/test DB seeder
 - `tools/dbreset/main.go` — drops and recreates empty SQLite DB from embedded schema

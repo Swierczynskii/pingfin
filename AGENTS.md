@@ -28,7 +28,15 @@ When working on an epic (`type: epic`), use a dedicated epic branch instead of m
 2. Branch each granular child ticket worktree off the epic branch:
    `git worktree add .worktrees/<child-id> -b <child-id> epic/<epic-id>`
 3. As each child ticket finishes, close it (`tk close <child-id>`), rebase onto `epic/<epic-id>`, fast-forward merge it into `epic/<epic-id>`, and remove the child worktree/branch. Do **not** bump the version on child merges.
-4. Once all child tickets in the epic are merged and `mise run check` passes on `epic/<epic-id>`, rebase `epic/<epic-id>` onto `main`, fast-forward merge into `main` (with user go-ahead), close the epic ticket, delete `epic/<epic-id>`, and bump SemVer once for the whole epic (see **Versioning**).
+4. Once all child tickets in the epic are merged and `mise run check` passes on `epic/<epic-id>`, push `epic/<epic-id>` and open a GitHub PR (see **Hybrid CI/PR Flow**), or rebase `epic/<epic-id>` onto `main` and fast-forward merge into `main` (with user go-ahead), close the epic ticket, delete `epic/<epic-id>`, and bump SemVer once for the whole epic (see **Versioning**).
+
+### Hybrid CI/PR Flow
+
+PingFin uses GitHub Actions (`.github/workflows/ci.yml`, `security.yml`, `release.yml`) with a hybrid local/PR workflow:
+- **GitHub `main` protection (recommended Ruleset):** block `force-push` and branch deletion on `main`, without requiring mandatory PR/reviewer approval (or with admin bypass), so linear solo/agent merges remain frictionless while history stays protected.
+- **Small/routine standalone tickets:** continue the fast local flow — implement in `.worktrees/<id>`, run `mise run check` locally, rebase + `git merge --ff-only` into `main` (with user go-ahead), bump version (`mise run bump`), and push; `ci.yml` + `security.yml` run on `push` to `main` as a clean-environment safety net.
+- **Large features, risky refactors, and epics (`epic/<epic-id>`):** push the branch (`git push -u origin <branch>`) and open a GitHub Pull Request (e.g. via `gh pr create`), wait for green `ci` + `security` checks and review the diff on GitHub, then land with **Rebase and merge** (linear history, no merge commits) or local `ff-only` merge; pull `main` and bump version once on `main` (feature/epic branches never bump `cmd/pingfin/main.go` themselves).
+- **Releases:** keep the SemVer bump + `chore(release): v<version>` commit on `main`; pushing a `v*` tag triggers `release.yml` to validate the tag against `cmd/pingfin/main.go`, run `mise run check`, cross-build all 4 binaries + `SHA256SUMS`, and publish a GitHub Release (marking `-alpha`/`-beta`/`-rc` tags as prereleases).
 
 ## Rules
 - Comments in code are forbidden (keep only mandatory compiler/tool directives such as `//go:build`, `//go:embed`, `sqlc` `-- name:` annotations, PEP 723 script headers, shebangs, strictly required `//nolint`, and vendored third-party license headers).
@@ -58,4 +66,4 @@ The single source of truth for the version is `var version` in `cmd/pingfin/main
 1. Bump the version: `mise run bump -- patch|minor|major [--pre alpha|beta|rc]`, `mise run bump -- --pre alpha|beta|rc` to increment a prerelease, or `mise run bump -- release` to promote a prerelease (add `--dry-run` anywhere to preview; edits `cmd/pingfin/main.go`).
 2. `mise run check`
 3. `git add cmd/pingfin/main.go && git commit -m "chore(release): v<version>"`
-4. **Git tags (`X.Y` only for now):** Only create git tags for `X.Y` (major/minor) milestones (or when explicitly asked by the user) — do **not** tag patch (`Z`) or routine `-alpha.N` bumps: `git tag -a v<version> -m "Release v<version>"`
+4. **Git tags (`X.Y` only for now):** Only create git tags for `X.Y` (major/minor) milestones (or when explicitly asked by the user) — do **not** tag patch (`Z`) or routine `-alpha.N` bumps: `git tag -a v<version> -m "Release v<version>"`. Pushing a `v*` tag triggers `.github/workflows/release.yml` to validate the tag, run `mise run check`, build all 4 binaries + `SHA256SUMS`, and publish a GitHub Release.
