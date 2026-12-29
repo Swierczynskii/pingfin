@@ -145,7 +145,10 @@ func TestCRUDFlows(t *testing.T) {
 
 	blocked := e.postForm("/accounts/"+id(accountID)+"/delete", nil)
 	e.mustStatus(blocked, http.StatusConflict)
-	e.assertContains(blocked, "Cannot delete this account")
+	e.assertContains(blocked, "Account has linked records")
+	e.assertContains(blocked, "E2E Broker Renamed")
+	e.assertNotContains(blocked, "Cannot delete this account")
+	e.assertNotContains(blocked, "banner-error")
 
 	e.assertContains(e.mustPostForm("/transactions/"+id(buyID)+"/delete", nil), "Transaction deleted")
 	e.assertContains(e.mustPostForm("/transactions/"+id(depositID)+"/delete", nil), "Transaction deleted")

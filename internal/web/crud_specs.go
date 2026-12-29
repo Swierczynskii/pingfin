@@ -2,6 +2,8 @@ package web
 
 import (
 	"context"
+	"fmt"
+	"html/template"
 	"strconv"
 
 	"pingfin/internal/db"
@@ -59,24 +61,60 @@ func crudSpecs(h *crudHandlers) []*crudSpec {
 					"tax_wrapper": rec.TaxWrapper, "currency": rec.Currency, "notes": rec.Notes, "active": active,
 				}, true, nil
 			},
-			create: func(ctx context.Context, form formValues) (*crudOutcome, error) {
+			create: func(ctx context.Context, form formValues) (string, *crudOutcome, error) {
 				in, out := crudParseAccount(form)
 				if out != nil && out.has() {
-					return out, nil
+					return "", out, nil
 				}
-				_, err := db.CreateAccount(ctx, h.mgr.Queries(), in)
-				return nil, err
+				rec, err := db.CreateAccount(ctx, h.mgr.Queries(), in)
+				if err != nil {
+					return "", nil, err
+				}
+				return crudAccountLabel(rec), nil, nil
 			},
-			update: func(ctx context.Context, id int64, form formValues) (*crudOutcome, error) {
+			update: func(ctx context.Context, id int64, form formValues) (string, *crudOutcome, error) {
 				in, out := crudParseAccount(form)
 				if out != nil && out.has() {
-					return out, nil
+					return "", out, nil
 				}
-				_, err := db.UpdateAccount(ctx, h.mgr.Queries(), id, in)
-				return nil, err
+				rec, err := db.UpdateAccount(ctx, h.mgr.Queries(), id, in)
+				if err != nil {
+					return "", nil, err
+				}
+				return crudAccountLabel(rec), nil, nil
 			},
-			del:        func(ctx context.Context, id int64) error { return db.DeleteAccount(ctx, h.mgr.Queries(), id) },
-			delCascade: func(ctx context.Context, id int64) error { return db.DeleteAccountCascade(ctx, h.mgr, id) },
+			del: func(ctx context.Context, id int64) (string, error) {
+				rec, err := db.GetAccount(ctx, h.mgr.ReadQueries(), id)
+				if err != nil {
+					return "", err
+				}
+				if err := db.DeleteAccount(ctx, h.mgr.Queries(), id); err != nil {
+					return "", err
+				}
+				return crudAccountLabel(rec), nil
+			},
+			delCascade: func(ctx context.Context, id int64) (string, error) {
+				rec, err := db.GetAccount(ctx, h.mgr.ReadQueries(), id)
+				if err != nil {
+					return "", err
+				}
+				if err := db.DeleteAccountCascade(ctx, h.mgr, id); err != nil {
+					return "", err
+				}
+				return crudAccountLabel(rec), nil
+			},
+			cascadePrompt: func(ctx context.Context, id int64, qs string) any {
+				acc, err := db.GetAccount(ctx, h.mgr.ReadQueries(), id)
+				if err != nil || acc == nil {
+					return nil
+				}
+				return &accountCascadePrompt{
+					ID:        acc.ID,
+					Name:      acc.Name,
+					DeleteURL: template.URL(fmt.Sprintf("/accounts/%d/delete?%s", acc.ID, qs)),
+					CancelURL: template.URL(fmt.Sprintf("/accounts?%s", qs)),
+				}
+			},
 		},
 		{
 			section: "instruments", title: "PingFin | Instruments", singular: "Instrument", entityKey: "crud.entity_instrument", page: "crud_instruments", fields: instrumentFields,
@@ -113,15 +151,30 @@ func crudSpecs(h *crudHandlers) []*crudSpec {
 					"preferred_provider": rec.PreferredProvider,
 				}, true, nil
 			},
-			create: func(ctx context.Context, form formValues) (*crudOutcome, error) {
-				_, err := db.CreateInstrument(ctx, h.mgr.Queries(), crudParseInstrument(form))
-				return nil, err
+			create: func(ctx context.Context, form formValues) (string, *crudOutcome, error) {
+				rec, err := db.CreateInstrument(ctx, h.mgr.Queries(), crudParseInstrument(form))
+				if err != nil {
+					return "", nil, err
+				}
+				return crudInstrumentLabel(rec), nil, nil
 			},
-			update: func(ctx context.Context, id int64, form formValues) (*crudOutcome, error) {
-				_, err := db.UpdateInstrument(ctx, h.mgr.Queries(), id, crudParseInstrument(form))
-				return nil, err
+			update: func(ctx context.Context, id int64, form formValues) (string, *crudOutcome, error) {
+				rec, err := db.UpdateInstrument(ctx, h.mgr.Queries(), id, crudParseInstrument(form))
+				if err != nil {
+					return "", nil, err
+				}
+				return crudInstrumentLabel(rec), nil, nil
 			},
-			del: func(ctx context.Context, id int64) error { return db.DeleteInstrument(ctx, h.mgr.Queries(), id) },
+			del: func(ctx context.Context, id int64) (string, error) {
+				rec, err := db.GetInstrument(ctx, h.mgr.ReadQueries(), id)
+				if err != nil {
+					return "", err
+				}
+				if err := db.DeleteInstrument(ctx, h.mgr.Queries(), id); err != nil {
+					return "", err
+				}
+				return crudInstrumentLabel(rec), nil
+			},
 		},
 		{
 			section: "transactions", title: "PingFin | Transactions", singular: "Transaction", entityKey: "crud.entity_transaction", page: "crud_transactions", fields: txFields,
@@ -194,23 +247,38 @@ func crudSpecs(h *crudHandlers) []*crudSpec {
 					"currency":     rec.Currency, "fx_rate": fx, "notes": rec.Notes,
 				}, true, nil
 			},
-			create: func(ctx context.Context, form formValues) (*crudOutcome, error) {
+			create: func(ctx context.Context, form formValues) (string, *crudOutcome, error) {
 				in, out := crudParseTransaction(form)
 				if out != nil && out.has() {
-					return out, nil
+					return "", out, nil
 				}
-				_, err := db.CreateTransaction(ctx, h.mgr.Queries(), in)
-				return nil, err
+				rec, err := db.CreateTransaction(ctx, h.mgr.Queries(), in)
+				if err != nil {
+					return "", nil, err
+				}
+				return crudTransactionLabel(rec), nil, nil
 			},
-			update: func(ctx context.Context, id int64, form formValues) (*crudOutcome, error) {
+			update: func(ctx context.Context, id int64, form formValues) (string, *crudOutcome, error) {
 				in, out := crudParseTransaction(form)
 				if out != nil && out.has() {
-					return out, nil
+					return "", out, nil
 				}
-				_, err := db.UpdateTransaction(ctx, h.mgr.Queries(), id, in)
-				return nil, err
+				rec, err := db.UpdateTransaction(ctx, h.mgr.Queries(), id, in)
+				if err != nil {
+					return "", nil, err
+				}
+				return crudTransactionLabel(rec), nil, nil
 			},
-			del: func(ctx context.Context, id int64) error { return db.DeleteTransaction(ctx, h.mgr.Queries(), id) },
+			del: func(ctx context.Context, id int64) (string, error) {
+				rec, err := db.GetTransaction(ctx, h.mgr.ReadQueries(), id)
+				if err != nil {
+					return "", err
+				}
+				if err := db.DeleteTransaction(ctx, h.mgr.Queries(), id); err != nil {
+					return "", err
+				}
+				return crudTransactionLabel(rec), nil
+			},
 		},
 		{
 			section: "cash-balances", title: "PingFin | Cash Balances", singular: "Cash balance", entityKey: "crud.entity_cash_balance", page: "crud_cash_balances", fields: cbFields,
@@ -257,23 +325,38 @@ func crudSpecs(h *crudHandlers) []*crudSpec {
 					"as_of_date": rec.AsOfDate, "balance": db.FormatDecimalPlaces(rec.Balance, 2, 2), "notes": rec.Notes,
 				}, true, nil
 			},
-			create: func(ctx context.Context, form formValues) (*crudOutcome, error) {
+			create: func(ctx context.Context, form formValues) (string, *crudOutcome, error) {
 				in, out := crudParseCashBalance(form)
 				if out != nil && out.has() {
-					return out, nil
+					return "", out, nil
 				}
-				_, err := db.CreateCashBalance(ctx, h.mgr.Queries(), in)
-				return nil, err
+				rec, err := db.CreateCashBalance(ctx, h.mgr.Queries(), in)
+				if err != nil {
+					return "", nil, err
+				}
+				return crudCashBalanceLabel(rec), nil, nil
 			},
-			update: func(ctx context.Context, id int64, form formValues) (*crudOutcome, error) {
+			update: func(ctx context.Context, id int64, form formValues) (string, *crudOutcome, error) {
 				in, out := crudParseCashBalance(form)
 				if out != nil && out.has() {
-					return out, nil
+					return "", out, nil
 				}
-				_, err := db.UpdateCashBalance(ctx, h.mgr.Queries(), id, in)
-				return nil, err
+				rec, err := db.UpdateCashBalance(ctx, h.mgr.Queries(), id, in)
+				if err != nil {
+					return "", nil, err
+				}
+				return crudCashBalanceLabel(rec), nil, nil
 			},
-			del: func(ctx context.Context, id int64) error { return db.DeleteCashBalance(ctx, h.mgr.Queries(), id) },
+			del: func(ctx context.Context, id int64) (string, error) {
+				rec, err := db.GetCashBalance(ctx, h.mgr.ReadQueries(), id)
+				if err != nil {
+					return "", err
+				}
+				if err := db.DeleteCashBalance(ctx, h.mgr.Queries(), id); err != nil {
+					return "", err
+				}
+				return crudCashBalanceLabel(rec), nil
+			},
 		},
 		{
 			section: "manual-prices", title: "PingFin | Manual Prices", singular: "Manual price", entityKey: "crud.entity_manual_price", page: "crud_manual_prices", fields: mpFields,
@@ -318,23 +401,38 @@ func crudSpecs(h *crudHandlers) []*crudSpec {
 					"price": db.FormatDecimalPlaces(rec.Price, 2, 6), "currency": rec.Currency, "notes": rec.Notes,
 				}, true, nil
 			},
-			create: func(ctx context.Context, form formValues) (*crudOutcome, error) {
+			create: func(ctx context.Context, form formValues) (string, *crudOutcome, error) {
 				in, out := crudParseManualPrice(form)
 				if out != nil && out.has() {
-					return out, nil
+					return "", out, nil
 				}
-				_, err := db.CreateManualPrice(ctx, h.mgr.Queries(), in)
-				return nil, err
+				rec, err := db.CreateManualPrice(ctx, h.mgr.Queries(), in)
+				if err != nil {
+					return "", nil, err
+				}
+				return crudManualPriceLabel(rec), nil, nil
 			},
-			update: func(ctx context.Context, id int64, form formValues) (*crudOutcome, error) {
+			update: func(ctx context.Context, id int64, form formValues) (string, *crudOutcome, error) {
 				in, out := crudParseManualPrice(form)
 				if out != nil && out.has() {
-					return out, nil
+					return "", out, nil
 				}
-				_, err := db.UpdateManualPrice(ctx, h.mgr.Queries(), id, in)
-				return nil, err
+				rec, err := db.UpdateManualPrice(ctx, h.mgr.Queries(), id, in)
+				if err != nil {
+					return "", nil, err
+				}
+				return crudManualPriceLabel(rec), nil, nil
 			},
-			del: func(ctx context.Context, id int64) error { return db.DeleteManualPrice(ctx, h.mgr.Queries(), id) },
+			del: func(ctx context.Context, id int64) (string, error) {
+				rec, err := db.GetManualPrice(ctx, h.mgr.ReadQueries(), id)
+				if err != nil {
+					return "", err
+				}
+				if err := db.DeleteManualPrice(ctx, h.mgr.Queries(), id); err != nil {
+					return "", err
+				}
+				return crudManualPriceLabel(rec), nil
+			},
 		},
 	}
 }

@@ -138,23 +138,24 @@ func TestCRUDAccountsCycleAndPartials(t *testing.T) {
 	upd := crudAccountForm("Renamed IKE")
 	rec := env.post(t, fmt.Sprintf("/accounts/%d", acc.ID), upd, bondsCRUDHTMXHeaders)
 	assertStatus(t, rec, http.StatusOK, "POST account update")
-	assertContains(t, rec, "Account updated", "Renamed IKE")
+	assertContains(t, rec, "Account updated", "Renamed IKE", "Saved changes to &#34;Renamed IKE&#34;.")
 	rec = env.put(fmt.Sprintf("/accounts/%d", acc.ID), crudAccountForm("Put IKE"), bondsCRUDHTMXHeaders)
 	assertStatus(t, rec, http.StatusOK, "PUT account update")
-	assertContains(t, rec, "Put IKE")
+	assertContains(t, rec, "Put IKE", "Saved changes to &#34;Put IKE&#34;.")
 
 	missing := env.get("/accounts/999999/edit", bondsHTMXHeaders)
 	assertStatus(t, missing, http.StatusNotFound, "GET missing account edit")
 
 	rec = env.post(t, fmt.Sprintf("/accounts/%d/delete", acc.ID), url.Values{}, bondsCRUDHTMXHeaders)
 	assertStatus(t, rec, http.StatusOK, "POST account delete")
-	assertContains(t, rec, "Account deleted")
-	assertNotContains(t, rec, "Put IKE")
+	assertContains(t, rec, "Account deleted", "Removed &#34;Put IKE&#34;.")
+	assertNotContains(t, rec, fmt.Sprintf(`hx-delete="/accounts/%d?`, acc.ID))
 
 	acc2 := env.mustAccount(t, "Second Cash")
 	rec = env.del(fmt.Sprintf("/accounts/%d", acc2.ID), bondsCRUDHTMXHeaders)
 	assertStatus(t, rec, http.StatusOK, "DELETE account")
-	assertNotContains(t, rec, "Second Cash")
+	assertContains(t, rec, "Account deleted", "Removed &#34;Second Cash&#34;.")
+	assertNotContains(t, rec, fmt.Sprintf(`hx-delete="/accounts/%d?`, acc2.ID))
 }
 
 func TestCRUDInstrumentsCycle(t *testing.T) {
@@ -269,7 +270,8 @@ func TestCRUDTransactionsCycle(t *testing.T) {
 
 	rec = env.del(fmt.Sprintf("/accounts/%d", acc.ID), bondsCRUDHTMXHeaders)
 	assertStatus(t, rec, http.StatusConflict, "delete referenced account")
-	assertContains(t, rec, "Cannot delete this account")
+	assertContains(t, rec, "Account has linked records", "Tx Account", "Delete account and all linked records")
+	assertNotContains(t, rec, "Cannot delete this account", "banner-error")
 
 	rec = env.post(t, fmt.Sprintf("/transactions/%d/delete", tx.ID), url.Values{}, bondsCRUDHTMXHeaders)
 	assertStatus(t, rec, http.StatusOK, "delete transaction")

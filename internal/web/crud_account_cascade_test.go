@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/shopspring/decimal"
@@ -75,24 +76,35 @@ func TestCRUDCascadeDeletePromptAndConfirmationFlow(t *testing.T) {
 
 	rec := env.del(fmt.Sprintf("/accounts/%d?page=1&per_page=10", acc.ID), bondsCRUDHTMXHeaders)
 	assertStatus(t, rec, http.StatusConflict, "non-cascade delete conflict")
-	assertContains(t, rec, "Cannot delete this account",
+	assertContains(t, rec, "Account has linked records",
 		fmt.Sprintf(`data-cascade-confirm="%d"`, acc.ID),
 		fmt.Sprintf(`hx-post="/accounts/%d/delete?page=1&amp;per_page=10"`, acc.ID),
 		`name="cascade" value="true"`,
 		"Delete account and all linked records",
 		"Cascade UI Account",
 		`href="/accounts?page=1&amp;per_page=10"`)
+	assertNotContains(t, rec, "Cannot delete this account", "banner-error")
+	body := rec.Body.String()
+	panelIdx := strings.Index(body, `id="accounts-form-panel"`)
+	if panelIdx < 0 {
+		t.Fatalf("expected accounts form panel in response:\n%s", body)
+	}
+	endIdx := min(panelIdx+180, len(body))
+	if strings.Contains(body[panelIdx:endIdx], " open") {
+		t.Fatalf("expected accounts form panel collapsed during cascade prompt:\n%s", body[panelIdx:endIdx])
+	}
 	if got, err := db.GetAccount(context.Background(), env.mgr.Queries(), acc.ID); err != nil || got == nil {
 		t.Fatalf("account should remain after refused delete: %v %v", got, err)
 	}
 
 	rec = env.post(t, fmt.Sprintf("/accounts/%d/delete", acc.ID), url.Values{}, bondsCRUDHTMXHeaders)
 	assertStatus(t, rec, http.StatusConflict, "non-cascade POST delete conflict")
-	assertContains(t, rec, "Cannot delete this account", "Delete account and all linked records")
+	assertContains(t, rec, "Account has linked records", "Delete account and all linked records")
+	assertNotContains(t, rec, "Cannot delete this account", "banner-error")
 
 	rec = env.post(t, fmt.Sprintf("/accounts/%d/delete?page=1&per_page=10", acc.ID), url.Values{"cascade": {"true"}}, bondsCRUDHTMXHeaders)
 	assertStatus(t, rec, http.StatusOK, "cascade POST delete")
-	assertContains(t, rec, "Account deleted")
+	assertContains(t, rec, "Account deleted", "Removed &#34;Cascade UI Account&#34;.")
 	if got, err := db.GetAccount(context.Background(), env.mgr.Queries(), acc.ID); err != nil || got != nil {
 		t.Fatalf("account after cascade delete = %v err=%v", got, err)
 	}
@@ -133,6 +145,7 @@ func TestCRUDCascadeDeleteViaDeleteQueryParamAndLocale(t *testing.T) {
 	assertContains(t, rec, "Konto ma powiązane rekordy",
 		"Usuń konto i wszystkie powiązane rekordy",
 		"Konto kaskada")
+	assertNotContains(t, rec, "Cannot delete this account", "banner-error")
 
 	rec = env.del(fmt.Sprintf("/accounts/%d?cascade=1", acc.ID), bondsCRUDHTMXHeaders)
 	assertStatus(t, rec, http.StatusOK, "cascade DELETE delete")

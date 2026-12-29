@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"html/template"
 	"net/http"
 	"os"
 	"strconv"
@@ -21,18 +20,19 @@ type crudHandlers struct {
 }
 
 type crudSpec struct {
-	section    string
-	title      string
-	singular   string
-	entityKey  string
-	page       string
-	fields     []string
-	loadData   func(ctx context.Context, vals map[string]string) (map[string]any, error)
-	editForm   func(ctx context.Context, id int64) (formValues, bool, error)
-	create     func(ctx context.Context, form formValues) (*crudOutcome, error)
-	update     func(ctx context.Context, id int64, form formValues) (*crudOutcome, error)
-	del        func(ctx context.Context, id int64) error
-	delCascade func(ctx context.Context, id int64) error
+	section       string
+	title         string
+	singular      string
+	entityKey     string
+	page          string
+	fields        []string
+	loadData      func(ctx context.Context, vals map[string]string) (map[string]any, error)
+	editForm      func(ctx context.Context, id int64) (formValues, bool, error)
+	create        func(ctx context.Context, form formValues) (string, *crudOutcome, error)
+	update        func(ctx context.Context, id int64, form formValues) (string, *crudOutcome, error)
+	del           func(ctx context.Context, id int64) (string, error)
+	delCascade    func(ctx context.Context, id int64) (string, error)
+	cascadePrompt func(ctx context.Context, id int64, qs string) any
 }
 
 var crudTemplateFiles = []string{
@@ -218,7 +218,7 @@ func (h *crudHandlers) handleEdit(spec *crudSpec) http.HandlerFunc {
 func (h *crudHandlers) handleCreate(spec *crudSpec) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		form := crudParseFormData(r)
-		out, err := spec.create(r.Context(), form)
+		label, out, err := spec.create(r.Context(), form)
 		if err != nil {
 			status, o := crudClassifyErr(err, spec.fields)
 			if status == http.StatusNotFound || status == http.StatusInternalServerError {
@@ -236,7 +236,7 @@ func (h *crudHandlers) handleCreate(spec *crudSpec) http.HandlerFunc {
 		notice := &Banner{
 			Level:       "success",
 			Title:       h.t(r.Context(), "crud.notice_saved_title", "entity", entity),
-			Message:     h.t(r.Context(), "crud.notice_saved_msg", "entity", strings.ToLower(entity)),
+			Message:     h.t(r.Context(), "crud.notice_saved_msg", "label", label),
 			Dismissible: true,
 		}
 		data := h.baseContext(spec, h.loadDataOrEmpty(spec, crudValsFromForm(form)), nil, nil, 0, notice)
@@ -259,7 +259,7 @@ func (h *crudHandlers) handleUpdate(spec *crudSpec) http.HandlerFunc {
 			return
 		}
 		form := crudParseFormData(r)
-		out, err := spec.update(r.Context(), id, form)
+		label, out, err := spec.update(r.Context(), id, form)
 		if err != nil {
 			status, o := crudClassifyErr(err, spec.fields)
 			if status == http.StatusNotFound || status == http.StatusInternalServerError {
@@ -277,7 +277,7 @@ func (h *crudHandlers) handleUpdate(spec *crudSpec) http.HandlerFunc {
 		notice := &Banner{
 			Level:       "success",
 			Title:       h.t(r.Context(), "crud.notice_updated_title", "entity", entity),
-			Message:     h.t(r.Context(), "crud.notice_updated_msg", "entity", strings.ToLower(entity), "id", id),
+			Message:     h.t(r.Context(), "crud.notice_updated_msg", "label", label),
 			Dismissible: true,
 		}
 		data := h.baseContext(spec, h.loadDataOrEmpty(spec, crudValsFromForm(form)), nil, nil, 0, notice)
@@ -301,32 +301,35 @@ func (h *crudHandlers) handleDelete(spec *crudSpec) http.HandlerFunc {
 			writeJSONDetail(w, http.StatusNotFound, fmt.Sprintf("%s %s not found.", spec.singular, r.PathValue("item_id")))
 			return
 		}
-		del := spec.del
+		var label string
+		var err error
 		if spec.delCascade != nil && crudCascadeRequested(r) {
-			del = spec.delCascade
+			label, err = spec.delCascade(r.Context(), id)
+		} else {
+			label, err = spec.del(r.Context(), id)
 		}
-		if err := del(r.Context(), id); err != nil {
+		if err != nil {
 			if errors.Is(err, db.ErrNotFound) {
 				writeJSONDetail(w, http.StatusNotFound, crudStripErr(err))
 				return
 			}
 			if errors.Is(err, db.ErrConflict) {
-				out := &crudOutcome{formErrs: []string{crudStripErr(err)}}
-				data := h.baseContext(spec, h.loadDataOrEmpty(spec, crudQueryVals(r.URL.Query())), nil, out, 0, nil)
-				if spec.delCascade != nil {
-					if acc, getErr := db.GetAccount(r.Context(), h.mgr.ReadQueries(), id); getErr == nil && acc != nil {
-						qs := ""
-						if p, ok := data["pagination"].(crudPaginationView); ok {
-							qs = p.QueryString
-						}
-						data["cascade_prompt"] = &accountCascadePrompt{
-							ID:        acc.ID,
-							Name:      acc.Name,
-							DeleteURL: template.URL(fmt.Sprintf("/accounts/%d/delete?%s", acc.ID, qs)),
-							CancelURL: template.URL(fmt.Sprintf("/accounts?%s", qs)),
-						}
+				sectionData := h.loadDataOrEmpty(spec, crudQueryVals(r.URL.Query()))
+				var out *crudOutcome
+				if spec.cascadePrompt != nil {
+					qs := ""
+					if p, ok := sectionData["pagination"].(crudPaginationView); ok {
+						qs = p.QueryString
 					}
+					if prompt := spec.cascadePrompt(r.Context(), id, qs); prompt != nil {
+						sectionData["cascade_prompt"] = prompt
+					} else {
+						out = &crudOutcome{formErrs: []string{crudStripErr(err)}}
+					}
+				} else {
+					out = &crudOutcome{formErrs: []string{crudStripErr(err)}}
 				}
+				data := h.baseContext(spec, sectionData, nil, out, 0, nil)
 				h.renderCrud(w, r, spec.page, data, http.StatusConflict)
 				return
 			}
@@ -337,7 +340,7 @@ func (h *crudHandlers) handleDelete(spec *crudSpec) http.HandlerFunc {
 		notice := &Banner{
 			Level:       "info",
 			Title:       h.t(r.Context(), "crud.notice_deleted_title", "entity", entity),
-			Message:     h.t(r.Context(), "crud.notice_deleted_msg", "entity", strings.ToLower(entity), "id", id),
+			Message:     h.t(r.Context(), "crud.notice_deleted_msg", "label", label),
 			Dismissible: true,
 		}
 		data := h.baseContext(spec, h.loadDataOrEmpty(spec, crudQueryVals(r.URL.Query())), nil, nil, 0, notice)

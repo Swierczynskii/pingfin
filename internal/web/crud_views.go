@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"fmt"
 	"html/template"
 	"strconv"
 	"strings"
@@ -93,6 +94,61 @@ func crudStrVal(p *string) string {
 		return ""
 	}
 	return *p
+}
+
+func crudAccountLabel(rec *db.Account) string {
+	if rec == nil {
+		return ""
+	}
+	return rec.Name
+}
+
+func crudInstrumentLabel(rec *db.Instrument) string {
+	if rec == nil {
+		return ""
+	}
+	return fmt.Sprintf("%s (%s)", rec.Ticker, rec.ExchangeMIC)
+}
+
+func crudTickerFromLabel(label string) string {
+	label = strings.TrimSpace(label)
+	if i := strings.Index(label, " ("); i > 0 {
+		return strings.TrimSpace(label[:i])
+	}
+	return label
+}
+
+func crudTransactionLabel(rec *db.Transaction) string {
+	if rec == nil {
+		return ""
+	}
+	parts := []string{rec.TxType}
+	if ticker := crudTickerFromLabel(crudStrVal(rec.InstrumentLabel)); ticker != "" {
+		parts = append(parts, ticker)
+	}
+	return fmt.Sprintf("%s (%s)", strings.Join(parts, " "), rec.TradeDate)
+}
+
+func crudCashBalanceLabel(rec *db.CashBalance) string {
+	if rec == nil {
+		return ""
+	}
+	account := crudStrVal(rec.AccountName)
+	if account == "" {
+		account = strconv.FormatInt(rec.AccountID, 10)
+	}
+	return fmt.Sprintf("%s · %s (%s)", account, rec.Currency, rec.AsOfDate)
+}
+
+func crudManualPriceLabel(rec *db.ManualPrice) string {
+	if rec == nil {
+		return ""
+	}
+	label := crudStrVal(rec.InstrumentLabel)
+	if label == "" {
+		label = strconv.FormatInt(rec.InstrumentID, 10)
+	}
+	return fmt.Sprintf("%s · %s", label, rec.PriceDate)
 }
 
 func crudAccountViews(rows []db.Account) []accountView {
