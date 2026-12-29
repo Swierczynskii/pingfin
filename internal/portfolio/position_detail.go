@@ -125,7 +125,8 @@ func GetPositionDetail(ctx context.Context, q *sqlcdb.Queries, instrumentID int6
 	return &PositionDetail{
 		AsOfDate: asOf, ReportingCurrency: currency, InstrumentID: inst.id, Ticker: inst.ticker,
 		Name: inst.name, ExchangeMIC: inst.exchangeMIC, ISIN: inst.isin, AssetClass: inst.assetClass,
-		NativeCurrency: inst.currency, EffectivePrice: effPrice, UnitPriceReporting: unitPriceReporting,
+		NativeCurrency: inst.currency, QuantityUnit: inst.quantityUnit,
+		EffectivePrice: effPrice, UnitPriceReporting: unitPriceReporting,
 		PriceSource: priceSource, Quantity: totalQty, AvgUnitCost: quantizeMoney(avgUnitCost),
 		CostBasis: quantizeMoney(totalCost), MarketValue: quantizeMoney(totalMV),
 		UnrealizedGain: quantizeMoney(totalUnr), UnrealizedGainPct: safePct(totalUnr, totalCost),

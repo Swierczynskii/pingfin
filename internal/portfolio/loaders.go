@@ -21,14 +21,19 @@ func loadInstruments(ctx context.Context, q *sqlcdb.Queries) (map[int64]instrume
 	}
 	out := make(map[int64]instrumentRow, len(rows))
 	for _, r := range rows {
+		unit := r.QuantityUnit
+		if unit == "" {
+			unit = "UNIT"
+		}
 		out[r.ID] = instrumentRow{
-			id:          r.ID,
-			isin:        sqlutil.StringPtr(r.Isin),
-			exchangeMIC: r.ExchangeMic,
-			ticker:      r.Ticker,
-			name:        r.Name,
-			assetClass:  r.AssetClass,
-			currency:    r.Currency,
+			id:           r.ID,
+			isin:         sqlutil.StringPtr(r.Isin),
+			exchangeMIC:  r.ExchangeMic,
+			ticker:       r.Ticker,
+			name:         r.Name,
+			assetClass:   r.AssetClass,
+			currency:     r.Currency,
+			quantityUnit: unit,
 		}
 	}
 	return out, nil

@@ -55,7 +55,7 @@ func buildPositionRow(inst instrumentRow, accountIDs []int64, accountNames, wrap
 
 	row := PositionRow{
 		InstrumentID: inst.id, Ticker: inst.ticker, Name: inst.name, ExchangeMIC: inst.exchangeMIC,
-		AssetClass: inst.assetClass, NativeCurrency: inst.currency,
+		AssetClass: inst.assetClass, NativeCurrency: inst.currency, QuantityUnit: inst.quantityUnit,
 		AccountIDs: accountIDs, AccountNames: accountNames, TaxWrappers: wrappers,
 		Quantity: quantity, AvgUnitCost: quantizeMoney(avgUnitCost), CostBasis: quantizeMoney(costBasis),
 		MarketValue: quantizeMoney(marketValue), UnrealizedGain: quantizeMoney(unrealized),

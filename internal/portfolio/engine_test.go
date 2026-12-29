@@ -871,13 +871,18 @@ func loadGolden(t *testing.T) goldenFile {
 
 func openGoldenDB(t *testing.T) *db.DBManager {
 	t.Helper()
-	path := filepath.Join("..", "..", "testdata", "golden", "fixture.db")
-	if _, err := os.Stat(path); err != nil {
+	src := filepath.Join("..", "..", "testdata", "golden", "fixture.db")
+	data, err := os.ReadFile(src)
+	if err != nil {
 		t.Fatalf("golden fixture: %v", err)
 	}
-	mgr, err := db.OpenReadOnly(path)
+	path := filepath.Join(t.TempDir(), "fixture.db")
+	if err := os.WriteFile(path, data, 0o600); err != nil {
+		t.Fatalf("copy golden fixture: %v", err)
+	}
+	mgr, _, err := db.OpenInitialized(path)
 	if err != nil {
-		t.Fatalf("OpenReadOnly golden: %v", err)
+		t.Fatalf("OpenInitialized golden: %v", err)
 	}
 	t.Cleanup(func() { _ = mgr.Close() })
 	return mgr

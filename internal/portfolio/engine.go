@@ -109,6 +109,7 @@ type PositionRow struct {
 	ExchangeMIC       string
 	AssetClass        string
 	NativeCurrency    string
+	QuantityUnit      string
 	AccountIDs        []int64
 	AccountNames      []string
 	TaxWrappers       []string
@@ -231,6 +232,7 @@ type PositionDetail struct {
 	ISIN                *string
 	AssetClass          string
 	NativeCurrency      string
+	QuantityUnit        string
 	EffectivePrice      *EffectivePriceRecord
 	UnitPriceReporting  *decimal.Decimal
 	PriceSource         PriceSourceLabel
@@ -260,13 +262,14 @@ type CashFlow struct {
 }
 
 type instrumentRow struct {
-	id          int64
-	isin        *string
-	exchangeMIC string
-	ticker      string
-	name        string
-	assetClass  string
-	currency    string
+	id           int64
+	isin         *string
+	exchangeMIC  string
+	ticker       string
+	name         string
+	assetClass   string
+	currency     string
+	quantityUnit string
 }
 
 type accountRow struct {
