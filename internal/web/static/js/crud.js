@@ -106,6 +106,31 @@
   });
 
   document.body.addEventListener("click", function (evt) {
+    var instrumentPrefillBtn = evt.target && evt.target.closest ? evt.target.closest("[data-prefill-instrument]") : null;
+    if (instrumentPrefillBtn) {
+      var instrumentForm = instrumentPrefillBtn.closest("form");
+      if (instrumentForm) {
+        var instrumentFields = {
+          "data-prefill-ticker": "ticker",
+          "data-prefill-name": "name",
+          "data-prefill-exchange-mic": "exchange_mic",
+          "data-prefill-asset-class": "asset_class",
+          "data-prefill-currency": "currency",
+          "data-prefill-quantity-unit": "quantity_unit",
+          "data-prefill-yfinance-symbol": "yfinance_symbol",
+          "data-prefill-preferred-provider": "preferred_provider",
+        };
+        Object.keys(instrumentFields).forEach(function (attr) {
+          var value = instrumentPrefillBtn.getAttribute(attr);
+          if (value === null) return;
+          var control = instrumentForm.elements.namedItem(instrumentFields[attr]);
+          if (control) {
+            control.value = value;
+          }
+        });
+      }
+      return;
+    }
     var prefillBtn = evt.target && evt.target.closest ? evt.target.closest("[data-prefill-cpi]") : null;
     if (prefillBtn) {
       var ym = prefillBtn.getAttribute("data-prefill-cpi");

@@ -104,6 +104,7 @@ func (h *crudHandlers) baseContext(spec *crudSpec, sectionData map[string]any, f
 		"tax_wrappers":        db.TaxWrappers,
 		"account_types":       db.AccountTypes,
 		"asset_classes":       db.AssetClasses,
+		"quantity_units":      db.QuantityUnits,
 		"preferred_providers": db.PreferredProviders,
 		"tx_types":            db.TxTypes,
 		"today_iso":           time.Now().Format(timeutil.DateLayout),

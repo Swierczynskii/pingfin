@@ -29,25 +29,25 @@ Reuse these before adding new helpers or duplicating logic. All are cycle-safe l
 
 Package-local shared files to reuse within their domains:
 - `internal/web/http_helpers.go` — `formValues`, form/path/as-of/currency parsers, `writeJSON*`, HTMX status banner responder, multipart upload reader
-- `internal/web/format.go` — money, signed money, quantity, percent, bps, pp, delta CSS class, and date formatters
+- `internal/web/format.go` — money, signed money, quantity (with `g`/`oz` unit suffix helpers), percent, bps, pp, delta CSS class, and date formatters
 - `internal/imports/common.go` — SHA-256 hash, currency normalization, dedup set loader, shared `transactions` insert helper
 - `internal/etl/retry.go` — generic backoff retry helper, 429/rate-limit detection, yfinance command resolution
 
 ## Database & `sqlc` Layout (`internal/db/`)
 
 - Schema & migrations:
-  - `schema.sql` — declarative SQLite STRICT schema (embedded via `//go:embed`), including `benchmark_prices` for curated index histories
+  - `schema.sql` — declarative SQLite STRICT schema (embedded via `//go:embed`), including `benchmark_prices` for curated index histories and `instruments.quantity_unit` (`UNIT`/`GRAM`/`TROY_OZ`) with `GOLD` asset class support
   - `schema.go` — `ApplySchema`, `ApplySchemaWithOptions`, `SchemaUserVersion`
   - `schema_sql.go` — SQL statement splitter and idempotent DDL helpers
-  - `schema_migrations.go` — targeted migrations (`etl_runs` CPI check, `transactions.source` v6 slug check with scoped FK checks and safe FK/handle restoration, `benchmark_prices.symbol` column) and `BackupVacuumInto` (defaults beside the SQLite DB file)
+  - `schema_migrations.go` — targeted migrations (`etl_runs` CPI check, `transactions.source` v6 slug check with scoped FK checks and safe FK/handle restoration, `benchmark_prices.symbol` column, `instruments.quantity_unit` column) and `BackupVacuumInto` (defaults beside the SQLite DB file)
 - Connection pool & lifecycle:
   - `manager.go` — `DBManager` (separate writer/reader WAL pools, `OpenInitialized`, `WithReadQueries`, `WithWriteTx`, write generation counter `NotifyWrite`)
 - Generated `sqlc` layer (configured in `sqlc.yaml`, verified by `sqlc diff`):
   - `queries/*.sql` — 15 domain query files (`accounts`, `app_settings`, `benchmarks`, `bonds`, `cash_balances`, `cpi`, `etl_runs`, `fx_rates`, `instrument_fundamentals`, `instruments`, `live_quotes`, `manual_prices`, `portfolio`, `prices`, `transactions`)
   - `sqlcdb/*.go` — generated `sqlcdb.Queries` and row models (do not hand-edit; run `mise run sqlc`)
 - Domain CRUD & settings:
-  - `crud_common.go` — sentinels (`ErrNotFound`, `ErrConflict`, `ErrValidation`), enum slices, validators, pagination helper
-  - `crud_accounts.go`, `crud_instruments.go`, `crud_transactions.go`, `crud_cash_balances.go`, `crud_prices.go`
+  - `crud_common.go` — sentinels (`ErrNotFound`, `ErrConflict`, `ErrValidation`), enum slices (including `AssetClasses` with `GOLD` and `QuantityUnits`), validators, pagination helper
+  - `crud_accounts.go`, `crud_instruments.go` (unit validation and cache clear on quantity-unit change), `crud_transactions.go`, `crud_cash_balances.go`, `crud_prices.go`
   - `settings_common.go`, `settings_market.go`, `settings_allocation.go`, `settings_import_profiles.go` — `app_settings` typed readers/writers (UI language, market data providers, enabled comparison benchmarks, custom contribution limits, target allocation, custom import presets)
   - `live_quotes.go` — upsert/list helpers for `live_quotes`
 
@@ -73,8 +73,8 @@ Package-local shared files to reuse within their domains:
 - Coordination & CLI: `coordinator.go` (`etl_runs` lifecycle, stale-lock recovery, `EtlLock` via `filelock`), `cli.go` & `cli_flags.go` (`RunCLI`/`RunETLArgs`)
 - HTTP & shared primitives: `http.go` (`HTTPFetcher`), `retry.go`, `market_models.go`, `market_hours.go`
 - Macro & FX: `nbp_client.go` & `nbp_sync.go` (NBP Table A FX), `cpi_client.go` & `cpi_sync.go` (GUS DBW monthly YoY CPI)
-- Market prices & fundamentals: `market_sync.go`, `market_store.go`, `instrument_activity.go` (split-adjusted active holdings & closed holding window detection), `benchmark_sync.go` (curated index histories into `benchmark_prices`), `yfinance_provider.go` & `yfinance_subprocess.go` (embeds `yfinance_fetch.py`), `fundamentals.go`
-- Live quotes: `live_quotes.go` (`QuoteLock`), `live_quotes_loop.go` (background poller), `live_quotes_sync.go` & `live_quotes_parse.go`
+- Market prices & fundamentals: `market_sync.go`, `market_store.go`, `instrument_activity.go` (split-adjusted active holdings & closed holding window detection), `benchmark_sync.go` (curated index histories into `benchmark_prices`), `yfinance_provider.go` & `yfinance_subprocess.go` (embeds `yfinance_fetch.py`; converts per-gram instruments and skips fundamentals for non-`UNIT` quantity units), `fundamentals.go`
+- Live quotes: `live_quotes.go` (`QuoteLock`), `live_quotes_loop.go` (background poller), `live_quotes_sync.go` & `live_quotes_parse.go` (per-gram quote conversion combined with pence scaling)
 
 ### Broker Imports (`internal/imports/`)
 - `common.go` — shared dedup, hashing, currency, and transaction insertion
@@ -103,9 +103,9 @@ Package-local shared files to reuse within their domains:
 
 ### Feature Handlers & View Models
 - Dashboard: `dashboard.go`, `dashboard_views.go`, `dashboard_rebalance.go`
-- Investments: `investments_routes.go`, `investments_api.go`, `investments_views.go`, `investments_detail_views.go`, `investments_fundamentals.go`
+- Investments: `investments_routes.go`, `investments_api.go`, `investments_views.go`, `investments_detail_views.go` (quantity unit suffixes on positions, lots & ledger), `investments_fundamentals.go`
 - Bonds: `bonds_routes.go`, `bonds_views.go`, `bonds_crud.go`, `bonds_mutations.go`, `bonds_series.go`
-- Manual CRUD: `crud_specs.go`, `crud_handlers.go`, `crud_views.go`, `crud_parsers.go`, `crud_pagination.go`
+- Manual CRUD: `crud_specs.go`, `crud_handlers.go`, `crud_views.go`, `crud_parsers.go`, `crud_pagination.go` (instrument form includes `quantity_unit` and the Physical Gold (g) bullion preset; `GOLD` asset class & bullion units localized in EN/PL)
 - Imports UI: `imports_ui.go`, `imports_unified.go`, `imports_unified_view.go`, `imports_generic.go`
 - Settings, Ops & ETL: `settings.go`, `ops_routes.go`, `etl.go`, `etl_proc_unix.go`, `etl_proc_windows.go`
 

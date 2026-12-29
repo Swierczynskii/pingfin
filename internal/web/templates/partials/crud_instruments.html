@@ -46,6 +46,11 @@
 
         <div class="form-group">
           <div class="form-group-title">{{t "crud.inst_group_core"}}</div>
+          {{if not .edit_id}}
+          <div class="form-actions">
+            <button type="button" class="btn btn-sm" data-prefill-instrument data-prefill-ticker="XAU" data-prefill-name="{{t "crud.preset_physical_gold"}}" data-prefill-asset-class="GOLD" data-prefill-exchange-mic="XXXX" data-prefill-yfinance-symbol="GC=F" data-prefill-quantity-unit="GRAM" data-prefill-currency="USD" data-prefill-preferred-provider="AUTO">{{t "crud.preset_physical_gold"}}</button>
+          </div>
+          {{end}}
           <div class="form-grid">
             <div class="form-field">
               <label class="form-label" for="inst-ticker">{{t "crud.field_ticker"}}</label>
@@ -79,6 +84,14 @@
               <label class="form-label" for="inst-currency">{{t "common.currency"}}</label>
               <input id="inst-currency" name="currency" type="text" maxlength="3" class="form-input form-input-mono{{with index .errors "currency"}} is-invalid{{end}}" value="{{.form_values.Or "currency" "PLN"}}" placeholder="PLN" required>
               {{with index .errors "currency"}}{{range .}}<span class="field-error">{{.}}</span>{{end}}{{end}}
+            </div>
+            <div class="form-field">
+              <label class="form-label" for="inst-quantity-unit">{{t "crud.field_quantity_unit"}}</label>
+              <select id="inst-quantity-unit" name="quantity_unit" class="form-select{{with index .errors "quantity_unit"}} is-invalid{{end}}">
+                {{$unitSel := .form_values.Or "quantity_unit" "UNIT"}}
+                {{range .quantity_units}}<option value="{{.}}"{{if eq $unitSel .}} selected{{end}}>{{if eq . "GRAM"}}{{t "crud.quantity_unit_gram"}}{{else if eq . "TROY_OZ"}}{{t "crud.quantity_unit_troy_oz"}}{{else}}{{t "crud.quantity_unit_unit"}}{{end}}</option>{{end}}
+              </select>
+              {{with index .errors "quantity_unit"}}{{range .}}<span class="field-error">{{.}}</span>{{end}}{{end}}
             </div>
           </div>
         </div>

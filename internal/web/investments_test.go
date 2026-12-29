@@ -715,6 +715,7 @@ func TestInvAssetClassLabelAndGroupPluralization(t *testing.T) {
 		"BOND_ETF":  "Bond ETFs",
 		"REIT":      "REITs",
 		"COMMODITY": "Commodities",
+		"GOLD":      "Gold",
 		"CRYPTO":    "Cryptocurrencies",
 		"OTHER":     "Other",
 	}
@@ -730,6 +731,7 @@ func TestInvAssetClassLabelAndGroupPluralization(t *testing.T) {
 		"BOND_ETF":  "ETF obligacyjne",
 		"REIT":      "REIT",
 		"COMMODITY": "Surowce",
+		"GOLD":      "Złoto",
 		"CRYPTO":    "Kryptowaluty",
 		"OTHER":     "Pozostałe",
 		"CUSTOM":    "CUSTOM",

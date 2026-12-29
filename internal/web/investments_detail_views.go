@@ -90,7 +90,7 @@ func invDetailViewFrom(d *portfolio.PositionDetail) invDetailView {
 		AssetClass:             d.AssetClass,
 		NativeCurrency:         d.NativeCurrency,
 		PriceSource:            string(d.PriceSource),
-		QuantityStr:            invFormatQty(d.Quantity),
+		QuantityStr:            invFormatQtyWithUnit(d.Quantity, d.QuantityUnit),
 		AvgUnitCostStr:         invFormatMoneyDec(d.AvgUnitCost, ccy),
 		CostBasisStr:           invFormatMoneyDec(d.CostBasis, ccy),
 		MarketValueStr:         invFormatMoneyDec(d.MarketValue, ccy),
@@ -135,8 +135,8 @@ func invDetailViewFrom(d *portfolio.PositionDetail) invDetailView {
 			AccountName:            lot.AccountName,
 			TaxWrapper:             lot.TaxWrapper,
 			IsExempt:               invIsExemptWrapper(lot.TaxWrapper),
-			OriginalQuantityStr:    invFormatQty(lot.OriginalQuantity),
-			RemainingQuantityStr:   invFormatQty(lot.RemainingQuantity),
+			OriginalQuantityStr:    invFormatQtyWithUnit(lot.OriginalQuantity, d.QuantityUnit),
+			RemainingQuantityStr:   invFormatQtyWithUnit(lot.RemainingQuantity, d.QuantityUnit),
 			UnitCostStr:            invFormatMoneyDec(lot.UnitCost, ccy),
 			CostBasisStr:           invFormatMoneyDec(lot.CostBasis, ccy),
 			MarketValueStr:         invFormatMoneyDec(lot.MarketValue, ccy),
@@ -148,7 +148,7 @@ func invDetailViewFrom(d *portfolio.PositionDetail) invDetailView {
 	for _, tx := range d.Transactions {
 		qty := "-"
 		if !tx.Quantity.IsZero() {
-			qty = invFormatQty(tx.Quantity)
+			qty = invFormatQtyWithUnit(tx.Quantity, d.QuantityUnit)
 		}
 		view.Transactions = append(view.Transactions, invTxView{
 			TradeDateStr:   tx.TradeDate.Format(timeutil.DateLayout),

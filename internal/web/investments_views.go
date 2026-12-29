@@ -152,7 +152,7 @@ func invPositionRowViewFrom(p portfolio.PositionRow, ccy string, filterQS string
 		Name:             p.Name,
 		ExchangeMIC:      p.ExchangeMIC,
 		TaxWrappers:      wrappers,
-		QuantityStr:      invFormatQty(p.Quantity),
+		QuantityStr:      invFormatQtyWithUnit(p.Quantity, p.QuantityUnit),
 		AvgUnitCostStr:   invFormatMoneyDec(p.AvgUnitCost, ccy),
 		UnitPriceStr:     unitPrice,
 		PriceSource:      string(p.PriceSource),
@@ -234,6 +234,8 @@ func invAssetClassLabel(code string, tr *Translator, lang string) string {
 		return tr.Translate(lang, "investments.asset_class_reit")
 	case "COMMODITY":
 		return tr.Translate(lang, "investments.asset_class_commodity")
+	case "GOLD":
+		return tr.Translate(lang, "investments.asset_class_gold")
 	case "CRYPTO":
 		return tr.Translate(lang, "investments.asset_class_crypto")
 	case "OTHER":

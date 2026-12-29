@@ -97,6 +97,21 @@ func invFormatQty(v decimal.Decimal) string {
 	return whole + "." + trimmed
 }
 
+func invQuantityUnitSuffix(unit string) string {
+	switch strings.ToUpper(strings.TrimSpace(unit)) {
+	case "GRAM":
+		return " g"
+	case "TROY_OZ":
+		return " oz"
+	default:
+		return ""
+	}
+}
+
+func invFormatQtyWithUnit(v decimal.Decimal, unit string) string {
+	return invFormatQty(v) + invQuantityUnitSuffix(unit)
+}
+
 func formatSignedFixed(v decimal.Decimal, places int32, signed bool) string {
 	q := money.RoundHalfUp(v, places)
 	if q.IsZero() {

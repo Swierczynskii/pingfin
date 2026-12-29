@@ -39,6 +39,7 @@ type instrumentView struct {
 	Name              string
 	AssetClass        string
 	Currency          string
+	QuantityUnit      string
 	YfinanceSymbol    string
 	PreferredProvider string
 	EffectiveYF       string
@@ -197,7 +198,7 @@ func crudInstrumentViews(ctx context.Context, h *crudHandlers, rows []db.Instrum
 	for _, r := range rows {
 		mi := etl.MarketInstrument{
 			ID: r.ID, ExchangeMIC: r.ExchangeMIC, Ticker: r.Ticker, Name: r.Name,
-			Currency: r.Currency, ISIN: crudStrVal(r.ISIN), AssetClass: r.AssetClass,
+			Currency: r.Currency, QuantityUnit: r.QuantityUnit, ISIN: crudStrVal(r.ISIN), AssetClass: r.AssetClass,
 			YfinanceSymbol:    crudStrVal(r.YfinanceSymbol),
 			PreferredProvider: etl.PreferredProvider(r.PreferredProvider),
 		}
@@ -210,7 +211,7 @@ func crudInstrumentViews(ctx context.Context, h *crudHandlers, rows []db.Instrum
 		}
 		out = append(out, instrumentView{
 			ID: r.ID, ISIN: crudStrVal(r.ISIN), ExchangeMIC: r.ExchangeMIC, Ticker: r.Ticker,
-			Name: r.Name, AssetClass: r.AssetClass, Currency: r.Currency,
+			Name: r.Name, AssetClass: r.AssetClass, Currency: r.Currency, QuantityUnit: r.QuantityUnit,
 			YfinanceSymbol:    crudStrVal(r.YfinanceSymbol),
 			PreferredProvider: r.PreferredProvider,
 			EffectiveYF:       effectiveYF,

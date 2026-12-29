@@ -219,8 +219,8 @@ func dashGoldenServer(t *testing.T, lang string) http.Handler {
 	dashMust(t, err, "read golden fixture")
 	dbPath := filepath.Join(t.TempDir(), "fixture.db")
 	dashMust(t, os.WriteFile(dbPath, data, 0o600), "copy golden fixture")
-	mgr, err := db.OpenReadOnly(dbPath)
-	dashMust(t, err, "OpenReadOnly golden copy")
+	mgr, _, err := db.OpenInitialized(dbPath)
+	dashMust(t, err, "OpenInitialized golden copy")
 	t.Cleanup(func() { _ = mgr.Close() })
 	opts := Options{
 		AppVersion: "test-version",
