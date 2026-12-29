@@ -127,14 +127,25 @@ SELECT
     mp.created_at, mp.updated_at
 FROM manual_prices mp
 JOIN instruments i ON i.id = mp.instrument_id
-WHERE (?1 IS NULL OR instr(lower(i.ticker), lower(?1)) > 0 OR instr(lower(i.name), lower(?1)) > 0 OR instr(lower(i.exchange_mic), lower(?1)) > 0 OR instr(lower(i.isin), lower(?1)) > 0)
-  AND (?2 IS NULL OR mp.price_date >= ?2)
-  AND (?3 IS NULL OR mp.price_date <= ?3)
-ORDER BY mp.price_date DESC, i.ticker COLLATE NOCASE ASC, mp.id DESC
-LIMIT ?5 OFFSET ?4
+JOIN (SELECT CAST(?1 AS TEXT) AS sk) _sort ON 1 = 1
+WHERE (?2 IS NULL OR instr(lower(i.ticker), lower(?2)) > 0 OR instr(lower(i.name), lower(?2)) > 0 OR instr(lower(i.exchange_mic), lower(?2)) > 0 OR instr(lower(i.isin), lower(?2)) > 0)
+  AND (?3 IS NULL OR mp.price_date >= ?3)
+  AND (?4 IS NULL OR mp.price_date <= ?4)
+ORDER BY
+  CASE WHEN _sort.sk = 'date_asc' THEN mp.price_date END ASC,
+  CASE WHEN _sort.sk = 'date_desc' THEN mp.price_date END DESC,
+  CASE WHEN _sort.sk = 'instrument_asc' THEN i.ticker END COLLATE NOCASE ASC,
+  CASE WHEN _sort.sk = 'instrument_desc' THEN i.ticker END COLLATE NOCASE DESC,
+  CASE WHEN _sort.sk = 'price_asc' THEN mp.price_micros END ASC,
+  CASE WHEN _sort.sk = 'price_desc' THEN mp.price_micros END DESC,
+  CASE WHEN _sort.sk = 'currency_asc' THEN mp.currency END ASC,
+  CASE WHEN _sort.sk = 'currency_desc' THEN mp.currency END DESC,
+  mp.price_date DESC, i.ticker COLLATE NOCASE ASC, mp.id DESC
+LIMIT ?6 OFFSET ?5
 `
 
 type ListManualPricesPageParams struct {
+	SortKey    string
 	SearchTerm interface{}
 	DateFrom   interface{}
 	DateTo     interface{}
@@ -157,6 +168,7 @@ type ListManualPricesPageRow struct {
 
 func (q *Queries) ListManualPricesPage(ctx context.Context, arg ListManualPricesPageParams) ([]ListManualPricesPageRow, error) {
 	rows, err := q.db.QueryContext(ctx, listManualPricesPage,
+		arg.SortKey,
 		arg.SearchTerm,
 		arg.DateFrom,
 		arg.DateTo,

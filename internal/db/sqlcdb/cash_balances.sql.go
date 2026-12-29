@@ -15,21 +15,24 @@ SELECT COUNT(*) FROM cash_balances cb
 JOIN accounts a ON a.id = cb.account_id
 WHERE (?1 IS NULL OR cb.account_id = ?1)
   AND (?2 IS NULL OR cb.currency = ?2)
-  AND (?3 IS NULL OR cb.as_of_date >= ?3)
-  AND (?4 IS NULL OR cb.as_of_date <= ?4)
+  AND (?3 IS NULL OR instr(lower(a.name), lower(?3)) > 0 OR instr(lower(cb.notes), lower(?3)) > 0 OR instr(lower(cb.currency), lower(?3)) > 0)
+  AND (?4 IS NULL OR cb.as_of_date >= ?4)
+  AND (?5 IS NULL OR cb.as_of_date <= ?5)
 `
 
 type CountCashBalancesPageParams struct {
-	AccountID interface{}
-	Currency  interface{}
-	DateFrom  interface{}
-	DateTo    interface{}
+	AccountID  interface{}
+	Currency   interface{}
+	SearchTerm interface{}
+	DateFrom   interface{}
+	DateTo     interface{}
 }
 
 func (q *Queries) CountCashBalancesPage(ctx context.Context, arg CountCashBalancesPageParams) (int64, error) {
 	row := q.db.QueryRowContext(ctx, countCashBalancesPage,
 		arg.AccountID,
 		arg.Currency,
+		arg.SearchTerm,
 		arg.DateFrom,
 		arg.DateTo,
 	)
@@ -183,21 +186,34 @@ SELECT
     cb.created_at, cb.updated_at
 FROM cash_balances cb
 JOIN accounts a ON a.id = cb.account_id
-WHERE (?1 IS NULL OR cb.account_id = ?1)
-  AND (?2 IS NULL OR cb.currency = ?2)
-  AND (?3 IS NULL OR cb.as_of_date >= ?3)
-  AND (?4 IS NULL OR cb.as_of_date <= ?4)
-ORDER BY cb.as_of_date DESC, a.name COLLATE NOCASE ASC, cb.currency ASC, cb.id DESC
-LIMIT ?6 OFFSET ?5
+JOIN (SELECT CAST(?1 AS TEXT) AS sk) _sort ON 1 = 1
+WHERE (?2 IS NULL OR cb.account_id = ?2)
+  AND (?3 IS NULL OR cb.currency = ?3)
+  AND (?4 IS NULL OR instr(lower(a.name), lower(?4)) > 0 OR instr(lower(cb.notes), lower(?4)) > 0 OR instr(lower(cb.currency), lower(?4)) > 0)
+  AND (?5 IS NULL OR cb.as_of_date >= ?5)
+  AND (?6 IS NULL OR cb.as_of_date <= ?6)
+ORDER BY
+  CASE WHEN _sort.sk = 'date_asc' THEN cb.as_of_date END ASC,
+  CASE WHEN _sort.sk = 'date_desc' THEN cb.as_of_date END DESC,
+  CASE WHEN _sort.sk = 'account_asc' THEN a.name END COLLATE NOCASE ASC,
+  CASE WHEN _sort.sk = 'account_desc' THEN a.name END COLLATE NOCASE DESC,
+  CASE WHEN _sort.sk = 'currency_asc' THEN cb.currency END ASC,
+  CASE WHEN _sort.sk = 'currency_desc' THEN cb.currency END DESC,
+  CASE WHEN _sort.sk = 'balance_asc' THEN cb.balance_minor END ASC,
+  CASE WHEN _sort.sk = 'balance_desc' THEN cb.balance_minor END DESC,
+  cb.as_of_date DESC, a.name COLLATE NOCASE ASC, cb.currency ASC, cb.id DESC
+LIMIT ?8 OFFSET ?7
 `
 
 type ListCashBalancesPageParams struct {
-	AccountID interface{}
-	Currency  interface{}
-	DateFrom  interface{}
-	DateTo    interface{}
-	Offset    int64
-	Limit     int64
+	SortKey    string
+	AccountID  interface{}
+	Currency   interface{}
+	SearchTerm interface{}
+	DateFrom   interface{}
+	DateTo     interface{}
+	Offset     int64
+	Limit      int64
 }
 
 type ListCashBalancesPageRow struct {
@@ -214,8 +230,10 @@ type ListCashBalancesPageRow struct {
 
 func (q *Queries) ListCashBalancesPage(ctx context.Context, arg ListCashBalancesPageParams) ([]ListCashBalancesPageRow, error) {
 	rows, err := q.db.QueryContext(ctx, listCashBalancesPage,
+		arg.SortKey,
 		arg.AccountID,
 		arg.Currency,
+		arg.SearchTerm,
 		arg.DateFrom,
 		arg.DateTo,
 		arg.Offset,

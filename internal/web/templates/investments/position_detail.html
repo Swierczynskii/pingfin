@@ -27,8 +27,24 @@
       {{ end }}
     </div>
   </div>
-  <span class="page-meta">{{ t "common.as_of" }} <span class="mono">{{ $d.AsOfDateStr }}</span> &middot; {{ $ccy }}</span>
+  <div class="page-header-actions">
+    <span class="page-meta">{{ t "common.as_of" }} <span class="mono">{{ $d.AsOfDateStr }}</span> &middot; {{ $ccy }}</span>
+  </div>
 </header>
+
+<section class="hero-metric" aria-label="{{ t "investments.market_value" }}">
+  <div class="hero-label">{{ t "investments.market_value" }} ({{ $ccy }})</div>
+  <div class="hero-value privacy-mask">{{ $d.MarketValueStr }}</div>
+  <div class="hero-sub">
+    {{ t "investments.unrealized_pl" }}
+    <span class="mono {{ $d.UnrealizedDelta }}">
+      <span class="privacy-mask">{{ $d.UnrealizedStr }}</span> ({{ $d.UnrealizedPctSignedStr }})
+    </span>
+    &middot;
+    {{ t "investments.cost_basis" }}
+    <span class="mono privacy-mask">{{ $d.CostBasisStr }}</span>
+  </div>
+</section>
 
 <section class="summary-strip" aria-label="{{ t "investments.position_summary_aria" }}">
   <div class="summary-item">

@@ -41,6 +41,29 @@
   </div>
 </section>
 
+<section class="summary-strip" aria-label="{{t "bonds.metrics_aria"}}">
+  <div class="summary-item">
+    <span class="summary-label">{{t "bonds.cost_basis"}}</span>
+    <span class="summary-value privacy-mask">{{.val_cost_fmt}}</span>
+  </div>
+  <div class="summary-item">
+    <span class="summary-label">{{t "bonds.gross_accrued"}}</span>
+    <span class="summary-value privacy-mask">{{.val_gross_value_fmt}}</span>
+  </div>
+  <div class="summary-item">
+    <span class="summary-label">{{t "bonds.summary_early_net"}}</span>
+    <span class="summary-value privacy-mask">{{.val_net_fmt}}</span>
+  </div>
+  <div class="summary-item">
+    <span class="summary-label">{{t "bonds.col_net_profit"}}</span>
+    <span class="summary-value {{.val_net_profit_class}} privacy-mask">{{.val_net_profit_fmt}}</span>
+  </div>
+  <div class="summary-item">
+    <span class="summary-label">{{t "common.quantity"}}</span>
+    <span class="summary-value">{{.valuation.RemainingQuantity}} / {{.lot.Quantity}}</span>
+  </div>
+</section>
+
 <section class="section" aria-labelledby="waterfall-heading">
   <div class="section-header">
     <h2 id="waterfall-heading" class="section-title">{{t "bonds.waterfall_title"}}</h2>
@@ -128,7 +151,20 @@
 <section class="section" aria-labelledby="chart-heading">
   <div class="section-header">
     <h2 id="chart-heading" class="section-title">{{t "bonds.chart_title"}}</h2>
-    <span class="section-note">{{t "bonds.chart_note" "start" .lot_purchase_date_fmt "end" .as_of}}</span>
+    <div class="chart-controls-row">
+      <div class="control-cluster">
+        <span class="control-cluster-label">{{t "dashboard.chart_range_label"}}</span>
+        <div class="chart-control-group" role="group" aria-label="{{t "dashboard.chart_range_aria"}}">
+          <button type="button" class="chart-mode-btn" data-bond-detail-range="1M" data-range="1M" aria-pressed="false">1M</button>
+          <button type="button" class="chart-mode-btn" data-bond-detail-range="3M" data-range="3M" aria-pressed="false">3M</button>
+          <button type="button" class="chart-mode-btn" data-bond-detail-range="YTD" data-range="YTD" aria-pressed="false">YTD</button>
+          <button type="button" class="chart-mode-btn" data-bond-detail-range="1Y" data-range="1Y" aria-pressed="false">1Y</button>
+          <button type="button" class="chart-mode-btn" data-bond-detail-range="3Y" data-range="3Y" aria-pressed="false">3Y</button>
+          <button type="button" class="chart-mode-btn" data-bond-detail-range="5Y" data-range="5Y" aria-pressed="false">5Y</button>
+          <button type="button" class="chart-mode-btn is-active" data-bond-detail-range="ALL" data-range="ALL" aria-pressed="true">{{t "dashboard.range_all"}}</button>
+        </div>
+      </div>
+    </div>
   </div>
   <div class="chart-frame">
     <div
@@ -139,9 +175,18 @@
     <div class="chart-hover-panel" data-chart-hover hidden></div>
   </div>
   <div class="chart-legend">
-    <span><span class="swatch" style="background-color: #2a6f5b;"></span>{{t "bonds.wf_early_net"}}</span>
-    <span><span class="swatch" style="background-color: #435b7c;"></span>{{t "bonds.wf_gross_value"}}</span>
-    <span><span class="swatch" style="background-color: #9a8f82;"></span>{{t "bonds.wf_cost_basis"}}</span>
+    <span class="legend-item">
+      <span class="legend-swatch" style="background-color: var(--color-series-celadon);" aria-hidden="true"></span>
+      {{t "bonds.wf_early_net"}}
+    </span>
+    <span class="legend-item">
+      <span class="legend-swatch" style="background-color: var(--color-series-indigo);" aria-hidden="true"></span>
+      {{t "bonds.wf_gross_value"}}
+    </span>
+    <span class="legend-item">
+      <span class="legend-swatch" style="background-color: var(--color-series-slate);" aria-hidden="true"></span>
+      {{t "bonds.wf_cost_basis"}}
+    </span>
   </div>
 </section>
 
@@ -240,8 +285,9 @@
               hx-delete="/bonds/redemptions/{{.Redemption.ID}}?as_of={{$.as_of}}"
               hx-target="#bond-detail-content"
               hx-swap="innerHTML"
+              hx-confirm="{{t "bonds.confirm_delete_redemption" "qty" .Redemption.Quantity "code" $.lot.EmissionCode "date" .DateFmt}}"
             >
-              <button type="submit" class="btn btn-sm btn-danger">{{t "common.delete"}}</button>
+              <button type="submit" class="btn btn-sm btn-danger-quiet">{{t "common.delete"}}</button>
             </form>
           </td>
         </tr>
@@ -262,36 +308,36 @@
     <input type="hidden" name="as_of" value="{{.as_of}}">
     <div class="form-grid">
       <div class="form-field">
-        <label for="redemption_date">{{t "bonds.field_redemption_date"}}</label>
-        <input id="redemption_date" name="redemption_date" type="date" value="{{.as_of}}" required>
+        <label class="form-label" for="redemption_date">{{t "bonds.field_redemption_date"}}</label>
+        <input id="redemption_date" name="redemption_date" type="date" class="form-input form-input-mono" value="{{.as_of}}" required>
       </div>
       <div class="form-field">
-        <label for="redemption_type">{{t "common.type"}}</label>
-        <select id="redemption_type" name="redemption_type">
+        <label class="form-label" for="redemption_type">{{t "common.type"}}</label>
+        <select id="redemption_type" name="redemption_type" class="form-select">
           <option value="EARLY">{{t "bonds.redemption_early"}}</option>
           <option value="MATURITY">{{t "bonds.redemption_maturity"}}</option>
         </select>
       </div>
       <div class="form-field">
-        <label for="redemption_quantity">{{t "bonds.field_redemption_qty" "max_qty" .valuation.RemainingQuantity}}</label>
+        <label class="form-label" for="redemption_quantity">{{t "bonds.field_redemption_qty" "max_qty" .valuation.RemainingQuantity}}</label>
         <input
           id="redemption_quantity"
           name="quantity"
           type="number"
           min="1"
           max="{{.valuation.RemainingQuantity}}"
-          class="mono"
+          class="form-input form-input-mono"
           value="{{.valuation.RemainingQuantity}}"
           required
         >
       </div>
       <div class="form-field">
-        <label for="payout_net">{{t "bonds.field_net_payout"}}</label>
-        <input id="payout_net" name="payout_net" class="mono" placeholder="{{t "bonds.placeholder_auto_calc"}}">
+        <label class="form-label" for="payout_net">{{t "bonds.field_net_payout"}}</label>
+        <input id="payout_net" name="payout_net" class="form-input form-input-mono" placeholder="{{t "bonds.placeholder_auto_calc"}}">
       </div>
       <div class="form-field">
-        <label for="redemption_notes">{{t "common.notes"}}</label>
-        <input id="redemption_notes" name="notes" placeholder="{{t "common.optional"}}">
+        <label class="form-label" for="redemption_notes">{{t "common.notes"}}</label>
+        <input id="redemption_notes" name="notes" class="form-input" placeholder="{{t "common.optional"}}">
       </div>
       <div class="form-field">
         <button type="submit" class="btn btn-primary">{{t "bonds.btn_record_redemption"}}</button>

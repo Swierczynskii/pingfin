@@ -253,33 +253,6 @@
 </div>
 {{ end }}
 
-{{ if .Limits }}
-<section class="limit-tracker" aria-label="{{ t "investments.limits_aria" }}">
-  <div class="section-header">
-    <h2 class="section-title">{{ t "investments.limits_title" "year" .Limits.Year }}</h2>
-    <span class="section-note">{{ t "investments.limits_note" }}</span>
-  </div>
-  <div class="limit-grid">
-    {{ range .Limits.Rows }}
-    <div class="limit-card{{ if .IsOver }} limit-card--over{{ end }}">
-      <div class="limit-card-head">
-        <span class="limit-card-label">{{ .Label }}{{ if .SubLabel }} <span class="text-subtle">{{ .SubLabel }}</span>{{ end }}</span>
-        <span class="limit-card-pct mono">{{ .PercentStr }}</span>
-      </div>
-      <div class="limit-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ .PercentNow }}" aria-label="{{ .Label }}">
-        <div class="limit-bar-fill" style="{{ .BarStyle }}"></div>
-      </div>
-      <div class="limit-card-meta mono">
-        <span class="privacy-mask">{{ .ContributedStr }} / {{ .LimitStr }}</span>
-        <span class="privacy-mask">{{ t "investments.limits_remaining" }} {{ .RemainingStr }}</span>
-      </div>
-      {{ if .IsOver }}<div class="limit-card-warning">{{ t "investments.limits_over" }}</div>{{ end }}
-    </div>
-    {{ end }}
-  </div>
-</section>
-{{ end }}
-
 <section class="hero-metric" aria-label="{{ t "investments.portfolio_value_aria" }}">
   <div class="hero-label">{{ t "investments.portfolio_market_value" "ccy" $ccy }}</div>
   <div class="hero-value privacy-mask">{{ $s.TotalValueStr }}</div>
@@ -329,6 +302,33 @@
     <span class="summary-value {{ $s.TwrDelta }}">{{ $s.TwrStr }}</span>
   </div>
 </section>
+
+{{ if .Limits }}
+<section class="limit-tracker" aria-label="{{ t "investments.limits_aria" }}">
+  <div class="section-header">
+    <h2 class="section-title">{{ t "investments.limits_title" "year" .Limits.Year }}</h2>
+    <span class="section-note">{{ t "investments.limits_note" }}</span>
+  </div>
+  <div class="limit-grid">
+    {{ range .Limits.Rows }}
+    <div class="limit-card{{ if .IsOver }} limit-card--over{{ end }}">
+      <div class="limit-card-head">
+        <span class="limit-card-label">{{ .Label }}{{ if .SubLabel }} <span class="text-subtle">{{ .SubLabel }}</span>{{ end }}</span>
+        <span class="limit-card-pct mono">{{ .PercentStr }}</span>
+      </div>
+      <div class="limit-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ .PercentNow }}" aria-label="{{ .Label }}">
+        <div class="limit-bar-fill" style="{{ .BarStyle }}"></div>
+      </div>
+      <div class="limit-card-meta mono">
+        <span class="privacy-mask">{{ .ContributedStr }} / {{ .LimitStr }}</span>
+        <span class="privacy-mask">{{ t "investments.limits_remaining" }} {{ .RemainingStr }}</span>
+      </div>
+      {{ if .IsOver }}<div class="limit-card-warning">{{ t "investments.limits_over" }}</div>{{ end }}
+    </div>
+    {{ end }}
+  </div>
+</section>
+{{ end }}
 
 <section class="section" aria-label="{{ t "investments.performance_aria" }}">
   <div class="section-header inv-chart-section-header">

@@ -159,11 +159,13 @@ type Transaction struct {
 }
 
 type TransactionPageFilter struct {
-	AccountID *int64
-	TxType    string
-	Search    string
-	DateFrom  string
-	DateTo    string
+	AccountID    *int64
+	InstrumentID *int64
+	TxType       string
+	Search       string
+	DateFrom     string
+	DateTo       string
+	SortKey      string
 }
 
 func rowToTransaction(id, accountID int64, accountName string, instrumentID sql.NullInt64,
@@ -195,31 +197,56 @@ func rowToTransaction(id, accountID int64, accountName string, instrumentID sql.
 
 func ListTransactionsPage(ctx context.Context, q *sqlcdb.Queries, f TransactionPageFilter, pp PageParams) ([]Transaction, int64, int64, error) {
 	accountID := sqlutil.OptIntArg(f.AccountID)
+	instrumentID := sqlutil.OptIntArg(f.InstrumentID)
 	txType := sqlutil.OptStrArg(strings.ToUpper(f.TxType))
 	searchTerm := sqlutil.OptStrArg(f.Search)
 	dateFrom := optDateArg(f.DateFrom)
 	dateTo := optDateArg(f.DateTo)
+	sortKey := strings.ToLower(strings.TrimSpace(f.SortKey))
 	return paginatePage(
 		pp,
 		func() (int64, error) {
 			return q.CountTransactionsPage(ctx, sqlcdb.CountTransactionsPageParams{
-				AccountID:  accountID,
-				TxType:     txType,
-				SearchTerm: searchTerm,
-				DateFrom:   dateFrom,
-				DateTo:     dateTo,
+				AccountID:    accountID,
+				InstrumentID: instrumentID,
+				TxType:       txType,
+				SearchTerm:   searchTerm,
+				DateFrom:     dateFrom,
+				DateTo:       dateTo,
 			})
 		},
 		func(limit, offset int64) ([]sqlcdb.ListTransactionsPageRow, error) {
-			return q.ListTransactionsPage(ctx, sqlcdb.ListTransactionsPageParams{
-				AccountID:  accountID,
-				TxType:     txType,
-				SearchTerm: searchTerm,
-				DateFrom:   dateFrom,
-				DateTo:     dateTo,
-				Limit:      limit,
-				Offset:     offset,
+			if sortKey == "" {
+				return q.ListTransactionsPage(ctx, sqlcdb.ListTransactionsPageParams{
+					AccountID:    accountID,
+					InstrumentID: instrumentID,
+					TxType:       txType,
+					SearchTerm:   searchTerm,
+					DateFrom:     dateFrom,
+					DateTo:       dateTo,
+					Limit:        limit,
+					Offset:       offset,
+				})
+			}
+			rows, err := q.ListTransactionsPageSorted(ctx, sqlcdb.ListTransactionsPageSortedParams{
+				AccountID:    accountID,
+				InstrumentID: instrumentID,
+				TxType:       txType,
+				SearchTerm:   searchTerm,
+				DateFrom:     dateFrom,
+				DateTo:       dateTo,
+				SortKey:      sortKey,
+				Limit:        limit,
+				Offset:       offset,
 			})
+			if err != nil {
+				return nil, err
+			}
+			out := make([]sqlcdb.ListTransactionsPageRow, len(rows))
+			for i, r := range rows {
+				out[i] = sqlcdb.ListTransactionsPageRow(r)
+			}
+			return out, nil
 		},
 		func(r sqlcdb.ListTransactionsPageRow) Transaction {
 			return rowToTransaction(r.ID, r.AccountID, r.AccountName, r.InstrumentID,

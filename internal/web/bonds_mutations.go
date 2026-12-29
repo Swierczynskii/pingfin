@@ -17,10 +17,15 @@ func (h *bondsHandlers) handleCreatePurchase(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	isCRUD := bondsIsCRUDView(r, form)
-	payload, err := bondsParsePurchaseForm(form)
+	payload, fieldErrs, err := bondsParsePurchaseFormWithErrors(form)
 	if err != nil {
 		if isCRUD {
-			h.renderCRUD(w, r, asOf, nil, []string{err.Error()}, form, nil, nil, true, false, false, http.StatusUnprocessableEntity)
+			h.renderCRUD(w, r, asOf, bondsCRUDOpts{
+				formErrors:     []string{err.Error()},
+				fieldErrors:    fieldErrs,
+				purchaseValues: form,
+				openPurchase:   true,
+			}, http.StatusUnprocessableEntity)
 			return
 		}
 		h.renderOverview(w, r, asOf, err.Error(), nil, http.StatusUnprocessableEntity)
@@ -30,8 +35,39 @@ func (h *bondsHandlers) handleCreatePurchase(w http.ResponseWriter, r *http.Requ
 		writeJSONDetail(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	notice := &Banner{Level: "success", Title: "Bond lot added", Message: fmt.Sprintf("Recorded %d x %s.", payload.Quantity, payload.EmissionCode), Dismissible: true}
+	notice := &Banner{
+		Level:       "success",
+		Title:       h.t(r.Context(), "bonds.notice_lot_added_title"),
+		Message:     h.t(r.Context(), "bonds.notice_lot_added_msg", "qty", payload.Quantity, "code", payload.EmissionCode),
+		Dismissible: true,
+	}
 	h.finishCRUDOrOverview(w, r, isCRUD, false, asOf, asOfRaw, crudValsFromForm(form), notice, notice)
+}
+
+func (h *bondsHandlers) handleEditPurchaseForm(w http.ResponseWriter, r *http.Request) {
+	lotID, ok := pathID(r, "lot_id")
+	if !ok {
+		writeJSONDetail(w, http.StatusNotFound, "Bond lot not found")
+		return
+	}
+	asOf, ok := parseAsOfOr400(w, r.URL.Query().Get("as_of"))
+	if !ok {
+		return
+	}
+	existing, err := bondsPkg.GetBondLot(r.Context(), h.readQueries(), lotID)
+	if err != nil {
+		writeJSONDetail(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	if existing == nil {
+		writeJSONDetail(w, http.StatusNotFound, "Bond lot not found")
+		return
+	}
+	h.renderCRUD(w, r, asOf, bondsCRUDOpts{
+		purchaseValues: bondsLotFormValues(*existing),
+		editLotID:      lotID,
+		openPurchase:   true,
+	}, http.StatusOK)
 }
 
 func (h *bondsHandlers) handleEditPurchase(w http.ResponseWriter, r *http.Request) {
@@ -46,6 +82,7 @@ func (h *bondsHandlers) handleEditPurchase(w http.ResponseWriter, r *http.Reques
 	if !ok {
 		return
 	}
+	isCRUD := bondsIsCRUDView(r, form)
 	existing, err := bondsPkg.GetBondLot(r.Context(), h.queries(), lotID)
 	if err != nil {
 		writeJSONDetail(w, http.StatusInternalServerError, err.Error())
@@ -55,7 +92,7 @@ func (h *bondsHandlers) handleEditPurchase(w http.ResponseWriter, r *http.Reques
 		writeJSONDetail(w, http.StatusNotFound, "Bond lot not found")
 		return
 	}
-	payload, err := bondsParsePurchaseForm(form)
+	payload, fieldErrs, err := bondsParsePurchaseFormWithErrors(form)
 	if err == nil {
 		var redeemed int64
 		for _, red := range existing.Redemptions {
@@ -63,9 +100,20 @@ func (h *bondsHandlers) handleEditPurchase(w http.ResponseWriter, r *http.Reques
 		}
 		if payload.Quantity < redeemed {
 			err = bondsValidationErrorf("Quantity (%d) cannot be less than already redeemed (%d).", payload.Quantity, redeemed)
+			fieldErrs = map[string][]string{"quantity": {err.Error()}}
 		}
 	}
 	if err != nil {
+		if isCRUD {
+			h.renderCRUD(w, r, asOf, bondsCRUDOpts{
+				formErrors:     []string{err.Error()},
+				fieldErrors:    fieldErrs,
+				purchaseValues: form,
+				editLotID:      lotID,
+				openPurchase:   true,
+			}, http.StatusUnprocessableEntity)
+			return
+		}
 		h.renderDetailFull(w, r, lotID, asOf, err.Error(), http.StatusUnprocessableEntity)
 		return
 	}
@@ -76,6 +124,16 @@ func (h *bondsHandlers) handleEditPurchase(w http.ResponseWriter, r *http.Reques
 	}
 	if !updated {
 		writeJSONDetail(w, http.StatusNotFound, "Bond lot not found")
+		return
+	}
+	if isCRUD {
+		notice := &Banner{
+			Level:       "success",
+			Title:       h.t(r.Context(), "bonds.notice_lot_updated_title"),
+			Message:     h.t(r.Context(), "bonds.notice_lot_updated_msg", "code", payload.EmissionCode, "id", lotID),
+			Dismissible: true,
+		}
+		h.finishCRUDOrOverview(w, r, true, false, asOf, asOfRaw, crudValsFromForm(form), notice, nil)
 		return
 	}
 	http.Redirect(w, r, bondsRedirectURL(fmt.Sprintf("/bonds/%d", lotID), asOfRaw), http.StatusSeeOther)
@@ -102,7 +160,12 @@ func (h *bondsHandlers) handleDeletePurchase(w http.ResponseWriter, r *http.Requ
 		writeJSONDetail(w, http.StatusNotFound, "Bond lot not found")
 		return
 	}
-	notice := &Banner{Level: "info", Title: "Bond lot deleted", Message: fmt.Sprintf("Removed bond lot #%d.", lotID), Dismissible: true}
+	notice := &Banner{
+		Level:       "info",
+		Title:       h.t(r.Context(), "bonds.notice_lot_deleted_title"),
+		Message:     h.t(r.Context(), "bonds.notice_lot_deleted_msg", "id", lotID),
+		Dismissible: true,
+	}
 	h.finishCRUDOrOverview(w, r, isCRUD, false, asOf, asOfRaw, crudQueryVals(r.URL.Query()), notice, nil)
 }
 
@@ -128,12 +191,21 @@ func (h *bondsHandlers) handleCreateRedemptionCRUD(w http.ResponseWriter, r *htt
 		quantity, _, err = h.createRedemptionFromForm(r.Context(), *lot, form)
 	}
 	if err != nil {
-		h.renderCRUD(w, r, asOf, nil, []string{err.Error()}, nil, form, nil, false, true, false, http.StatusUnprocessableEntity)
+		h.renderCRUD(w, r, asOf, bondsCRUDOpts{
+			formErrors:       []string{err.Error()},
+			redemptionValues: form,
+			openRedemption:   true,
+		}, http.StatusUnprocessableEntity)
 		return
 	}
 	if IsHtmxRequest(r) {
-		notice := &Banner{Level: "success", Title: "Redemption recorded", Message: fmt.Sprintf("Recorded redemption of %d x %s.", quantity, lot.EmissionCode), Dismissible: true}
-		h.renderCRUD(w, r, asOf, notice, nil, nil, nil, nil, false, false, false, http.StatusOK)
+		notice := &Banner{
+			Level:       "success",
+			Title:       h.t(r.Context(), "bonds.notice_redemption_added_title"),
+			Message:     h.t(r.Context(), "bonds.notice_redemption_added_msg", "qty", quantity, "code", lot.EmissionCode),
+			Dismissible: true,
+		}
+		h.renderCRUD(w, r, asOf, bondsCRUDOpts{notice: notice}, http.StatusOK)
 		return
 	}
 	http.Redirect(w, r, bondsRedirectPreserved("/transactions/bonds", asOfRaw, crudValsFromForm(form)), http.StatusSeeOther)
@@ -169,7 +241,11 @@ func (h *bondsHandlers) handleCreateRedemptionForLot(w http.ResponseWriter, r *h
 				redValues[k] = v
 			}
 			redValues["lot_id"] = strconv.FormatInt(lotID, 10)
-			h.renderCRUD(w, r, asOf, nil, []string{err.Error()}, nil, redValues, nil, false, true, false, http.StatusUnprocessableEntity)
+			h.renderCRUD(w, r, asOf, bondsCRUDOpts{
+				formErrors:       []string{err.Error()},
+				redemptionValues: redValues,
+				openRedemption:   true,
+			}, http.StatusUnprocessableEntity)
 			return
 		}
 		h.renderDetailFull(w, r, lotID, asOf, err.Error(), http.StatusUnprocessableEntity)
@@ -177,8 +253,13 @@ func (h *bondsHandlers) handleCreateRedemptionForLot(w http.ResponseWriter, r *h
 	}
 	if isCRUD {
 		if IsHtmxRequest(r) {
-			notice := &Banner{Level: "success", Title: "Redemption recorded", Message: fmt.Sprintf("Recorded redemption of %d x %s.", quantity, lot.EmissionCode), Dismissible: true}
-			h.renderCRUD(w, r, asOf, notice, nil, nil, nil, nil, false, false, false, http.StatusOK)
+			notice := &Banner{
+				Level:       "success",
+				Title:       h.t(r.Context(), "bonds.notice_redemption_added_title"),
+				Message:     h.t(r.Context(), "bonds.notice_redemption_added_msg", "qty", quantity, "code", lot.EmissionCode),
+				Dismissible: true,
+			}
+			h.renderCRUD(w, r, asOf, bondsCRUDOpts{notice: notice}, http.StatusOK)
 			return
 		}
 		http.Redirect(w, r, bondsRedirectPreserved("/transactions/bonds", asOfRaw, crudValsFromForm(form)), http.StatusSeeOther)
@@ -215,8 +296,13 @@ func (h *bondsHandlers) handleDeleteRedemption(w http.ResponseWriter, r *http.Re
 	lotID := *lotIDPtr
 	if isCRUD {
 		if IsHtmxRequest(r) {
-			notice := &Banner{Level: "info", Title: "Redemption deleted", Message: fmt.Sprintf("Removed redemption #%d.", redemptionID), Dismissible: true}
-			h.renderCRUD(w, r, asOf, notice, nil, nil, nil, nil, false, false, false, http.StatusOK)
+			notice := &Banner{
+				Level:       "info",
+				Title:       h.t(r.Context(), "bonds.notice_redemption_deleted_title"),
+				Message:     h.t(r.Context(), "bonds.notice_redemption_deleted_msg", "id", redemptionID),
+				Dismissible: true,
+			}
+			h.renderCRUD(w, r, asOf, bondsCRUDOpts{notice: notice}, http.StatusOK)
 			return
 		}
 		http.Redirect(w, r, bondsRedirectPreserved("/transactions/bonds", asOfRaw, crudQueryVals(r.URL.Query())), http.StatusSeeOther)
@@ -247,7 +333,11 @@ func (h *bondsHandlers) handleSaveCPI(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		if isCRUD {
-			h.renderCRUD(w, r, asOf, nil, []string{err.Error()}, nil, nil, form, false, false, true, http.StatusUnprocessableEntity)
+			h.renderCRUD(w, r, asOf, bondsCRUDOpts{
+				formErrors: []string{err.Error()},
+				cpiValues:  form,
+				openCPI:    true,
+			}, http.StatusUnprocessableEntity)
 			return
 		}
 		h.renderOverview(w, r, asOf, err.Error(), nil, http.StatusUnprocessableEntity)
@@ -257,7 +347,12 @@ func (h *bondsHandlers) handleSaveCPI(w http.ResponseWriter, r *http.Request) {
 		writeJSONDetail(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	notice := &Banner{Level: "success", Title: "CPI saved", Message: fmt.Sprintf("Saved CPI override for %s.", yearMonth), Dismissible: true}
+	notice := &Banner{
+		Level:       "success",
+		Title:       h.t(r.Context(), "bonds.notice_cpi_saved_title"),
+		Message:     h.t(r.Context(), "bonds.notice_cpi_saved_msg", "ym", yearMonth),
+		Dismissible: true,
+	}
 	h.finishCRUDOrOverview(w, r, isCRUD, true, asOf, asOfRaw, crudValsFromForm(form), notice, nil)
 }
 
@@ -278,6 +373,11 @@ func (h *bondsHandlers) handleDeleteCPI(w http.ResponseWriter, r *http.Request) 
 		writeJSONDetail(w, http.StatusNotFound, "CPI entry not found")
 		return
 	}
-	notice := &Banner{Level: "info", Title: "CPI deleted", Message: fmt.Sprintf("Removed CPI entry for %s.", yearMonth), Dismissible: true}
+	notice := &Banner{
+		Level:       "info",
+		Title:       h.t(r.Context(), "bonds.notice_cpi_deleted_title"),
+		Message:     h.t(r.Context(), "bonds.notice_cpi_deleted_msg", "ym", yearMonth),
+		Dismissible: true,
+	}
 	h.finishCRUDOrOverview(w, r, isCRUD, true, asOf, asOfRaw, crudQueryVals(r.URL.Query()), notice, nil)
 }

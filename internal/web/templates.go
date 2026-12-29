@@ -37,7 +37,7 @@ func (t *Translator) buildNavItems(lang string) []NavItem {
 		{Key: "dashboard", Label: t.Translate(lang, "nav.dashboard"), Href: "/"},
 		{Key: "investments", Label: t.Translate(lang, "nav.investments"), Href: "/investments"},
 		{Key: "bonds", Label: t.Translate(lang, "nav.bonds"), Href: "/bonds"},
-		{Key: "transactions", Label: t.Translate(lang, "nav.transactions"), Href: "/import"},
+		{Key: "transactions", Label: t.Translate(lang, "nav.transactions"), Href: "/transactions"},
 		{Key: "settings", Label: t.Translate(lang, "nav.settings"), Href: "/settings"},
 	}
 }

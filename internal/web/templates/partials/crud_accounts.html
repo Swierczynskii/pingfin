@@ -98,7 +98,9 @@
       </div>
     </div>
 
-    <form class="crud-filters{{if gt .pagination.ActiveFilterCount 0}} crud-filters--active{{end}}" method="get" action="/accounts" hx-get="/accounts" hx-target="#crud-workspace" hx-swap="outerHTML" hx-push-url="true">
+    <form class="crud-filters{{if gt .pagination.ActiveFilterCount 0}} crud-filters--active{{end}}" method="get" action="/accounts" hx-get="/accounts" hx-target="#crud-workspace" hx-swap="outerHTML" hx-push-url="true" data-crud-filter-form>
+      {{with index .filter_values "sort"}}<input type="hidden" name="sort" value="{{.}}">{{end}}
+      {{with index .filter_values "dir"}}<input type="hidden" name="dir" value="{{.}}">{{end}}
       <div class="crud-filters-row">
         <div class="form-field crud-filter-search">
           <label class="form-label" for="acc-search">{{t "crud.filter_search"}}</label>
@@ -106,14 +108,29 @@
         </div>
         <div class="form-field">
           <label class="form-label" for="acc-type-f">{{t "crud.field_account_type"}}</label>
-          <select id="acc-type-f" name="account_type" class="form-select">
+          <select id="acc-type-f" name="account_type" class="form-select" data-auto-submit>
             <option value="">{{t "crud.pagination.all"}}</option>
             {{range .account_types}}<option value="{{.}}"{{if eq (index $.filter_values "account_type") .}} selected{{end}}>{{.}}</option>{{end}}
           </select>
         </div>
+        <div class="form-field">
+          <label class="form-label" for="acc-wrapper-f">{{t "common.tax_wrapper"}}</label>
+          <select id="acc-wrapper-f" name="tax_wrapper" class="form-select" data-auto-submit>
+            <option value="">{{t "crud.pagination.all"}}</option>
+            {{range .tax_wrappers}}<option value="{{.}}"{{if eq (index $.filter_values "tax_wrapper") .}} selected{{end}}>{{.}}</option>{{end}}
+          </select>
+        </div>
+        <div class="form-field">
+          <label class="form-label" for="acc-active-f">{{t "common.status"}}</label>
+          <select id="acc-active-f" name="active" class="form-select" data-auto-submit>
+            <option value="">{{t "crud.pagination.all"}}</option>
+            <option value="active"{{if eq (index .filter_values "active") "active"}} selected{{end}}>{{t "common.active"}}</option>
+            <option value="archived"{{if eq (index .filter_values "active") "archived"}} selected{{end}}>{{t "common.archived"}}</option>
+          </select>
+        </div>
         <div class="form-field crud-filter-per-page">
           <label class="form-label" for="acc-per-page">{{t "crud.pagination.per_page"}}</label>
-          <select id="acc-per-page" name="per_page" class="form-select">
+          <select id="acc-per-page" name="per_page" class="form-select" data-auto-submit>
             <option value="10"{{if eq .pagination.PerPage 10}} selected{{end}}>10</option>
             <option value="25"{{if eq .pagination.PerPage 25}} selected{{end}}>25</option>
             <option value="50"{{if eq .pagination.PerPage 50}} selected{{end}}>50</option>
@@ -130,12 +147,12 @@
     {{if .accounts}}
     <div class="table-wrap"><table class="data-table">
       <thead><tr>
-        <th scope="col">{{t "crud.field_name"}}</th>
-        <th scope="col">{{t "crud.field_broker"}}</th>
-        <th scope="col">{{t "common.type"}}</th>
-        <th scope="col">{{t "common.tax_wrapper"}}</th>
-        <th scope="col">{{t "common.currency"}}</th>
-        <th scope="col">{{t "common.status"}}</th>
+        <th scope="col" aria-sort="{{.sort_cols.name.AriaSort}}"><a class="sort-btn" href="{{.sort_cols.name.URL}}" hx-get="{{.sort_cols.name.URL}}" hx-target="#crud-workspace" hx-swap="outerHTML" hx-push-url="true"><span class="sort-label">{{t "crud.field_name"}}</span><span class="sort-arrow" aria-hidden="true"></span></a></th>
+        <th scope="col" aria-sort="{{.sort_cols.broker.AriaSort}}"><a class="sort-btn" href="{{.sort_cols.broker.URL}}" hx-get="{{.sort_cols.broker.URL}}" hx-target="#crud-workspace" hx-swap="outerHTML" hx-push-url="true"><span class="sort-label">{{t "crud.field_broker"}}</span><span class="sort-arrow" aria-hidden="true"></span></a></th>
+        <th scope="col" aria-sort="{{.sort_cols.type.AriaSort}}"><a class="sort-btn" href="{{.sort_cols.type.URL}}" hx-get="{{.sort_cols.type.URL}}" hx-target="#crud-workspace" hx-swap="outerHTML" hx-push-url="true"><span class="sort-label">{{t "common.type"}}</span><span class="sort-arrow" aria-hidden="true"></span></a></th>
+        <th scope="col" aria-sort="{{.sort_cols.wrapper.AriaSort}}"><a class="sort-btn" href="{{.sort_cols.wrapper.URL}}" hx-get="{{.sort_cols.wrapper.URL}}" hx-target="#crud-workspace" hx-swap="outerHTML" hx-push-url="true"><span class="sort-label">{{t "common.tax_wrapper"}}</span><span class="sort-arrow" aria-hidden="true"></span></a></th>
+        <th scope="col" aria-sort="{{.sort_cols.currency.AriaSort}}"><a class="sort-btn" href="{{.sort_cols.currency.URL}}" hx-get="{{.sort_cols.currency.URL}}" hx-target="#crud-workspace" hx-swap="outerHTML" hx-push-url="true"><span class="sort-label">{{t "common.currency"}}</span><span class="sort-arrow" aria-hidden="true"></span></a></th>
+        <th scope="col" aria-sort="{{.sort_cols.status.AriaSort}}"><a class="sort-btn" href="{{.sort_cols.status.URL}}" hx-get="{{.sort_cols.status.URL}}" hx-target="#crud-workspace" hx-swap="outerHTML" hx-push-url="true"><span class="sort-label">{{t "common.status"}}</span><span class="sort-arrow" aria-hidden="true"></span></a></th>
         <th scope="col">{{t "common.notes"}}</th>
         <th scope="col" class="num">{{t "common.actions"}}</th>
       </tr></thead>

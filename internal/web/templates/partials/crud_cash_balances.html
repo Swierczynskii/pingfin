@@ -69,11 +69,17 @@
       </div>
     </div>
 
-    <form class="crud-filters{{if gt .pagination.ActiveFilterCount 0}} crud-filters--active{{end}}" method="get" action="/cash-balances" hx-get="/cash-balances" hx-target="#crud-workspace" hx-swap="outerHTML" hx-push-url="true">
+    <form class="crud-filters{{if gt .pagination.ActiveFilterCount 0}} crud-filters--active{{end}}" method="get" action="/cash-balances" hx-get="/cash-balances" hx-target="#crud-workspace" hx-swap="outerHTML" hx-push-url="true" data-crud-filter-form>
+      {{with index .filter_values "sort"}}<input type="hidden" name="sort" value="{{.}}">{{end}}
+      {{with index .filter_values "dir"}}<input type="hidden" name="dir" value="{{.}}">{{end}}
       <div class="crud-filters-row">
+        <div class="form-field crud-filter-search">
+          <label class="form-label" for="cb-search">{{t "crud.filter_search"}}</label>
+          <input id="cb-search" name="search" type="search" class="form-input" value="{{index .filter_values "search"}}" placeholder="{{t "crud.pagination.search_placeholder"}}">
+        </div>
         <div class="form-field">
           <label class="form-label" for="cb-acc-f">{{t "common.account"}}</label>
-          <select id="cb-acc-f" name="account_id" class="form-select">
+          <select id="cb-acc-f" name="account_id" class="form-select" data-auto-submit>
             <option value="">{{t "crud.pagination.all"}}</option>
             {{range .accounts}}<option value="{{.ID}}"{{if eq (index $.filter_values "account_id") (printf "%d" .ID)}} selected{{end}}>{{.Name}}</option>{{end}}
           </select>
@@ -92,7 +98,7 @@
         </div>
         <div class="form-field crud-filter-per-page">
           <label class="form-label" for="cb-per-page">{{t "crud.pagination.per_page"}}</label>
-          <select id="cb-per-page" name="per_page" class="form-select">
+          <select id="cb-per-page" name="per_page" class="form-select" data-auto-submit>
             <option value="10"{{if eq .pagination.PerPage 10}} selected{{end}}>10</option>
             <option value="25"{{if eq .pagination.PerPage 25}} selected{{end}}>25</option>
             <option value="50"{{if eq .pagination.PerPage 50}} selected{{end}}>50</option>
@@ -109,10 +115,10 @@
     {{if .cash_balances}}
     <div class="table-wrap"><table class="data-table">
       <thead><tr>
-        <th scope="col">{{t "crud.col_as_of"}}</th>
-        <th scope="col">{{t "common.account"}}</th>
-        <th scope="col">{{t "common.currency"}}</th>
-        <th scope="col" class="num">{{t "crud.field_balance"}}</th>
+        <th scope="col" aria-sort="{{.sort_cols.date.AriaSort}}"><a class="sort-btn" href="{{.sort_cols.date.URL}}" hx-get="{{.sort_cols.date.URL}}" hx-target="#crud-workspace" hx-swap="outerHTML" hx-push-url="true"><span class="sort-label">{{t "crud.col_as_of"}}</span><span class="sort-arrow" aria-hidden="true"></span></a></th>
+        <th scope="col" aria-sort="{{.sort_cols.account.AriaSort}}"><a class="sort-btn" href="{{.sort_cols.account.URL}}" hx-get="{{.sort_cols.account.URL}}" hx-target="#crud-workspace" hx-swap="outerHTML" hx-push-url="true"><span class="sort-label">{{t "common.account"}}</span><span class="sort-arrow" aria-hidden="true"></span></a></th>
+        <th scope="col" aria-sort="{{.sort_cols.currency.AriaSort}}"><a class="sort-btn" href="{{.sort_cols.currency.URL}}" hx-get="{{.sort_cols.currency.URL}}" hx-target="#crud-workspace" hx-swap="outerHTML" hx-push-url="true"><span class="sort-label">{{t "common.currency"}}</span><span class="sort-arrow" aria-hidden="true"></span></a></th>
+        <th scope="col" class="num" aria-sort="{{.sort_cols.balance.AriaSort}}"><a class="sort-btn" href="{{.sort_cols.balance.URL}}" hx-get="{{.sort_cols.balance.URL}}" hx-target="#crud-workspace" hx-swap="outerHTML" hx-push-url="true"><span class="sort-label">{{t "crud.field_balance"}}</span><span class="sort-arrow" aria-hidden="true"></span></a></th>
         <th scope="col">{{t "common.notes"}}</th>
         <th scope="col" class="num">{{t "common.actions"}}</th>
       </tr></thead>
@@ -122,7 +128,7 @@
           <td class="mono">{{.AsOfDate}}</td>
           <td>{{if .AccountName}}{{.AccountName}}{{else}}{{.AccountID}}{{end}}</td>
           <td class="mono">{{.Currency}}</td>
-          <td class="num"><strong>{{.BalanceFmt}}</strong></td>
+          <td class="num privacy-mask"><strong>{{.BalanceFmt}}</strong></td>
           <td class="text-muted table-notes" title="{{.Notes}}">{{if .Notes}}{{.Notes}}{{else}}<span class="text-subtle">&mdash;</span>{{end}}</td>
           <td class="num"><span class="table-actions">
             <button type="button" class="btn btn-sm{{if eq $.edit_id .ID}} btn-edit-active{{end}}" hx-get="/cash-balances/{{.ID}}/edit?{{$.pagination.QueryString}}" hx-target="#crud-workspace" hx-swap="outerHTML">{{t "common.edit"}}</button>

@@ -41,11 +41,22 @@ SELECT
     cb.created_at, cb.updated_at
 FROM cash_balances cb
 JOIN accounts a ON a.id = cb.account_id
+JOIN (SELECT CAST(sqlc.arg(sort_key) AS TEXT) AS sk) _sort ON 1 = 1
 WHERE (sqlc.narg(account_id) IS NULL OR cb.account_id = sqlc.narg(account_id))
   AND (sqlc.narg(currency) IS NULL OR cb.currency = sqlc.narg(currency))
+  AND (sqlc.narg(search_term) IS NULL OR instr(lower(a.name), lower(sqlc.narg(search_term))) > 0 OR instr(lower(cb.notes), lower(sqlc.narg(search_term))) > 0 OR instr(lower(cb.currency), lower(sqlc.narg(search_term))) > 0)
   AND (sqlc.narg(date_from) IS NULL OR cb.as_of_date >= sqlc.narg(date_from))
   AND (sqlc.narg(date_to) IS NULL OR cb.as_of_date <= sqlc.narg(date_to))
-ORDER BY cb.as_of_date DESC, a.name COLLATE NOCASE ASC, cb.currency ASC, cb.id DESC
+ORDER BY
+  CASE WHEN _sort.sk = 'date_asc' THEN cb.as_of_date END ASC,
+  CASE WHEN _sort.sk = 'date_desc' THEN cb.as_of_date END DESC,
+  CASE WHEN _sort.sk = 'account_asc' THEN a.name END COLLATE NOCASE ASC,
+  CASE WHEN _sort.sk = 'account_desc' THEN a.name END COLLATE NOCASE DESC,
+  CASE WHEN _sort.sk = 'currency_asc' THEN cb.currency END ASC,
+  CASE WHEN _sort.sk = 'currency_desc' THEN cb.currency END DESC,
+  CASE WHEN _sort.sk = 'balance_asc' THEN cb.balance_minor END ASC,
+  CASE WHEN _sort.sk = 'balance_desc' THEN cb.balance_minor END DESC,
+  cb.as_of_date DESC, a.name COLLATE NOCASE ASC, cb.currency ASC, cb.id DESC
 LIMIT sqlc.arg(limit) OFFSET sqlc.arg(offset);
 
 -- name: CountCashBalancesPage :one
@@ -53,5 +64,6 @@ SELECT COUNT(*) FROM cash_balances cb
 JOIN accounts a ON a.id = cb.account_id
 WHERE (sqlc.narg(account_id) IS NULL OR cb.account_id = sqlc.narg(account_id))
   AND (sqlc.narg(currency) IS NULL OR cb.currency = sqlc.narg(currency))
+  AND (sqlc.narg(search_term) IS NULL OR instr(lower(a.name), lower(sqlc.narg(search_term))) > 0 OR instr(lower(cb.notes), lower(sqlc.narg(search_term))) > 0 OR instr(lower(cb.currency), lower(sqlc.narg(search_term))) > 0)
   AND (sqlc.narg(date_from) IS NULL OR cb.as_of_date >= sqlc.narg(date_from))
   AND (sqlc.narg(date_to) IS NULL OR cb.as_of_date <= sqlc.narg(date_to));

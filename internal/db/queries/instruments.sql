@@ -41,10 +41,21 @@ SELECT 1 FROM instruments WHERE id = ?;
 -- name: ListInstrumentsPage :many
 SELECT id, isin, exchange_mic, ticker, name, asset_class, currency,
        yfinance_symbol, preferred_provider, created_at, updated_at
-FROM instruments
+FROM instruments, (SELECT CAST(sqlc.arg(sort_key) AS TEXT) AS sk) _sort
 WHERE (sqlc.narg(search_term) IS NULL OR instr(lower(ticker), lower(sqlc.narg(search_term))) > 0 OR instr(lower(name), lower(sqlc.narg(search_term))) > 0 OR instr(lower(exchange_mic), lower(sqlc.narg(search_term))) > 0 OR instr(lower(isin), lower(sqlc.narg(search_term))) > 0)
   AND (sqlc.narg(asset_class) IS NULL OR asset_class = sqlc.narg(asset_class))
-ORDER BY ticker COLLATE NOCASE ASC, exchange_mic ASC, id ASC
+ORDER BY
+  CASE WHEN _sort.sk = 'ticker_asc' THEN ticker END COLLATE NOCASE ASC,
+  CASE WHEN _sort.sk = 'ticker_desc' THEN ticker END COLLATE NOCASE DESC,
+  CASE WHEN _sort.sk = 'mic_asc' THEN exchange_mic END ASC,
+  CASE WHEN _sort.sk = 'mic_desc' THEN exchange_mic END DESC,
+  CASE WHEN _sort.sk = 'name_asc' THEN name END COLLATE NOCASE ASC,
+  CASE WHEN _sort.sk = 'name_desc' THEN name END COLLATE NOCASE DESC,
+  CASE WHEN _sort.sk = 'class_asc' THEN asset_class END ASC,
+  CASE WHEN _sort.sk = 'class_desc' THEN asset_class END DESC,
+  CASE WHEN _sort.sk = 'currency_asc' THEN currency END ASC,
+  CASE WHEN _sort.sk = 'currency_desc' THEN currency END DESC,
+  ticker COLLATE NOCASE ASC, exchange_mic ASC, id ASC
 LIMIT sqlc.arg(limit) OFFSET sqlc.arg(offset);
 
 -- name: CountInstrumentsPage :one

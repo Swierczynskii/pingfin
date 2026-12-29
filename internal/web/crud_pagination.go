@@ -87,6 +87,75 @@ func crudEncodeParams(filters map[string]string, pageParam string, page int64, p
 	return q.Encode()
 }
 
+type crudSortColumn struct {
+	URL      string
+	AriaSort string
+}
+
+func crudIsSortParam(k string) bool {
+	switch k {
+	case "sort", "dir", "redemption_sort", "redemption_dir", "as_of", "cpi":
+		return true
+	default:
+		return false
+	}
+}
+
+func crudNormalizeSort(vals map[string]string, sortParam, dirParam string, allowed []string) (string, string, string) {
+	col := strings.ToLower(strings.TrimSpace(vals[sortParam]))
+	if col == "" {
+		return "", "", ""
+	}
+	valid := false
+	for _, a := range allowed {
+		if a == col {
+			valid = true
+			break
+		}
+	}
+	if !valid {
+		return "", "", ""
+	}
+	dir := strings.ToLower(strings.TrimSpace(vals[dirParam]))
+	if dir != "asc" && dir != "desc" {
+		dir = "asc"
+	}
+	return col, dir, col + "_" + dir
+}
+
+func crudBuildSortColumns(basePath, pageParam, perPageParam, sortParam, dirParam string, filters map[string]string, perPage int64, activeSort, activeDir string, allowed []string) map[string]crudSortColumn {
+	out := make(map[string]crudSortColumn, len(allowed))
+	for _, col := range allowed {
+		aria := "none"
+		nextDir := "asc"
+		if activeSort == col {
+			if activeDir == "asc" {
+				aria = "ascending"
+				nextDir = "desc"
+			} else {
+				aria = "descending"
+				nextDir = "asc"
+			}
+		}
+		params := make(map[string]string, len(filters)+2)
+		for k, v := range filters {
+			if k == pageParam || k == perPageParam || k == sortParam || k == dirParam {
+				continue
+			}
+			if strings.TrimSpace(v) != "" {
+				params[k] = v
+			}
+		}
+		params[sortParam] = col
+		params[dirParam] = nextDir
+		out[col] = crudSortColumn{
+			URL:      basePath + "?" + crudEncodeParams(params, pageParam, 1, perPageParam, perPage),
+			AriaSort: aria,
+		}
+	}
+	return out
+}
+
 func crudBuildPagination(basePath, pageParam, perPageParam string, filters map[string]string, page, perPage, total int64) crudPaginationView {
 	if pageParam == "" {
 		pageParam = "page"
@@ -115,10 +184,16 @@ func crudBuildPagination(basePath, pageParam, perPageParam string, filters map[s
 	}
 	hidden[pageParam] = strconv.FormatInt(page, 10)
 	hidden[perPageParam] = strconv.FormatInt(perPage, 10)
+	activeCount := 0
+	for k := range clean {
+		if !crudIsSortParam(k) {
+			activeCount++
+		}
+	}
 	v := crudPaginationView{
 		BasePath: basePath, Page: page, PerPage: perPage, Total: total,
 		TotalPages: totalPages, PageParam: pageParam, PerPageParam: perPageParam,
-		ActiveFilterCount: len(clean), Filters: clean, Hidden: hidden,
+		ActiveFilterCount: activeCount, Filters: clean, Hidden: hidden,
 	}
 	if total > 0 {
 		v.From = (page-1)*perPage + 1

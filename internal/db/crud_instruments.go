@@ -84,6 +84,7 @@ type Instrument struct {
 type InstrumentPageFilter struct {
 	Search     string
 	AssetClass string
+	SortKey    string
 }
 
 func rowToInstrument(r sqlcdb.Instrument) Instrument {
@@ -110,6 +111,7 @@ func ListInstruments(ctx context.Context, q *sqlcdb.Queries) ([]Instrument, erro
 func ListInstrumentsPage(ctx context.Context, q *sqlcdb.Queries, f InstrumentPageFilter, pp PageParams) ([]Instrument, int64, int64, error) {
 	searchTerm := sqlutil.OptStrArg(f.Search)
 	assetClass := sqlutil.OptStrArg(strings.ToUpper(f.AssetClass))
+	sortKey := strings.ToLower(strings.TrimSpace(f.SortKey))
 	return paginatePage(
 		pp,
 		func() (int64, error) {
@@ -122,6 +124,7 @@ func ListInstrumentsPage(ctx context.Context, q *sqlcdb.Queries, f InstrumentPag
 			return q.ListInstrumentsPage(ctx, sqlcdb.ListInstrumentsPageParams{
 				SearchTerm: searchTerm,
 				AssetClass: assetClass,
+				SortKey:    sortKey,
 				Limit:      limit,
 				Offset:     offset,
 			})

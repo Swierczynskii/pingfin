@@ -24,6 +24,7 @@ type crudSpec struct {
 	section    string
 	title      string
 	singular   string
+	entityKey  string
 	page       string
 	fields     []string
 	loadData   func(ctx context.Context, vals map[string]string) (map[string]any, error)
@@ -150,21 +151,25 @@ func (h *crudHandlers) baseContext(spec *crudSpec, sectionData map[string]any, f
 	return data
 }
 
-func (h *crudHandlers) loadRead(spec *crudSpec, vals map[string]string) (map[string]any, *Banner) {
+func (h *crudHandlers) t(ctx context.Context, key string, args ...any) string {
+	return h.s.Translator().Translate(LangFromContext(ctx), key, args...)
+}
+
+func (h *crudHandlers) loadRead(ctx context.Context, spec *crudSpec, vals map[string]string) (map[string]any, *Banner) {
 	if h.mgr == nil || h.mgr.Path() == "" {
 		if _, err := os.Stat(h.s.Config().DBPath); err != nil {
 			return h.baseContext(spec, h.emptyData(spec.section), nil, nil, 0,
-				&Banner{Level: "warning", Title: "Database not initialized", Message: "Apply the PingFin schema to create ledger tables.", Dismissible: false}), nil
+				&Banner{Level: "warning", Title: h.t(ctx, "crud.notice_db_uninit_title"), Message: h.t(ctx, "crud.notice_db_uninit_msg"), Dismissible: false}), nil
 		}
 	}
 	if _, err := os.Stat(h.mgr.Path()); err != nil && h.mgr.Path() != "" {
 		return h.baseContext(spec, h.emptyData(spec.section), nil, nil, 0,
-			&Banner{Level: "warning", Title: "Database not initialized", Message: "Apply the PingFin schema to create ledger tables.", Dismissible: false}), nil
+			&Banner{Level: "warning", Title: h.t(ctx, "crud.notice_db_uninit_title"), Message: h.t(ctx, "crud.notice_db_uninit_msg"), Dismissible: false}), nil
 	}
-	data, err := spec.loadData(context.Background(), vals)
+	data, err := spec.loadData(ctx, vals)
 	if err != nil {
 		return h.baseContext(spec, h.emptyData(spec.section), nil, nil, 0,
-			&Banner{Level: "warning", Title: "Database schema missing", Message: "Apply the PingFin schema before recording ledger entries.", Dismissible: false}), nil
+			&Banner{Level: "warning", Title: h.t(ctx, "crud.notice_schema_missing_title"), Message: h.t(ctx, "crud.notice_schema_missing_msg"), Dismissible: false}), nil
 	}
 	return h.baseContext(spec, data, nil, nil, 0, nil), nil
 }
@@ -180,7 +185,7 @@ func (h *crudHandlers) loadDataOrEmpty(spec *crudSpec, vals map[string]string) m
 func (h *crudHandlers) handleList(spec *crudSpec) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		vals := crudQueryVals(r.URL.Query())
-		ctx, _ := h.loadRead(spec, vals)
+		ctx, _ := h.loadRead(r.Context(), spec, vals)
 		switch strings.ToLower(strings.TrimSpace(vals["new"])) {
 		case "1", "true", "yes":
 			ctx["open_form"] = true
@@ -227,7 +232,13 @@ func (h *crudHandlers) handleCreate(spec *crudSpec) http.HandlerFunc {
 			h.renderCrud(w, r, spec.page, data, http.StatusUnprocessableEntity)
 			return
 		}
-		notice := &Banner{Level: "success", Title: fmt.Sprintf("%s saved", spec.singular), Message: fmt.Sprintf("Created %s successfully.", strings.ToLower(spec.singular)), Dismissible: true}
+		entity := h.t(r.Context(), spec.entityKey)
+		notice := &Banner{
+			Level:       "success",
+			Title:       h.t(r.Context(), "crud.notice_saved_title", "entity", entity),
+			Message:     h.t(r.Context(), "crud.notice_saved_msg", "entity", strings.ToLower(entity)),
+			Dismissible: true,
+		}
 		data := h.baseContext(spec, h.loadDataOrEmpty(spec, crudValsFromForm(form)), nil, nil, 0, notice)
 		h.renderCrud(w, r, spec.page, data, http.StatusOK)
 	}
@@ -262,7 +273,13 @@ func (h *crudHandlers) handleUpdate(spec *crudSpec) http.HandlerFunc {
 			h.renderCrud(w, r, spec.page, data, http.StatusUnprocessableEntity)
 			return
 		}
-		notice := &Banner{Level: "success", Title: fmt.Sprintf("%s updated", spec.singular), Message: fmt.Sprintf("Saved changes to %s #%d.", strings.ToLower(spec.singular), id), Dismissible: true}
+		entity := h.t(r.Context(), spec.entityKey)
+		notice := &Banner{
+			Level:       "success",
+			Title:       h.t(r.Context(), "crud.notice_updated_title", "entity", entity),
+			Message:     h.t(r.Context(), "crud.notice_updated_msg", "entity", strings.ToLower(entity), "id", id),
+			Dismissible: true,
+		}
 		data := h.baseContext(spec, h.loadDataOrEmpty(spec, crudValsFromForm(form)), nil, nil, 0, notice)
 		h.renderCrud(w, r, spec.page, data, http.StatusOK)
 	}
@@ -316,7 +333,13 @@ func (h *crudHandlers) handleDelete(spec *crudSpec) http.HandlerFunc {
 			writeJSONDetail(w, http.StatusInternalServerError, crudStripErr(err))
 			return
 		}
-		notice := &Banner{Level: "info", Title: fmt.Sprintf("%s deleted", spec.singular), Message: fmt.Sprintf("Removed %s #%d.", strings.ToLower(spec.singular), id), Dismissible: true}
+		entity := h.t(r.Context(), spec.entityKey)
+		notice := &Banner{
+			Level:       "info",
+			Title:       h.t(r.Context(), "crud.notice_deleted_title", "entity", entity),
+			Message:     h.t(r.Context(), "crud.notice_deleted_msg", "entity", strings.ToLower(entity), "id", id),
+			Dismissible: true,
+		}
 		data := h.baseContext(spec, h.loadDataOrEmpty(spec, crudQueryVals(r.URL.Query())), nil, nil, 0, notice)
 		h.renderCrud(w, r, spec.page, data, http.StatusOK)
 	}
@@ -329,7 +352,7 @@ func (h *crudHandlers) handleBondsCRUD(w http.ResponseWriter, r *http.Request) {
 	}
 	openCPI := parseCheckbox(r.URL.Query().Get("cpi"), true)
 	bh := &bondsHandlers{s: h.s, mgr: h.mgr}
-	data := bh.crudContext(r.Context(), r, asOf, nil, nil, nil, nil, nil, false, false, openCPI)
+	data := bh.crudContext(r.Context(), r, asOf, bondsCRUDOpts{openCPI: openCPI})
 	data["use_htmx_tabs"] = true
 	if _, ok := data["notice"]; !ok {
 		data["notice"] = nil

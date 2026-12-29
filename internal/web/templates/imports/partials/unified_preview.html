@@ -98,7 +98,7 @@
         <input type="hidden" name="account_id" value="{{.selected_account_id}}">
         <input type="hidden" name="tax_wrapper" value="{{.tax_wrapper}}">
         <label class="form-label" for="unified-profile-override">{{t "import.unified_profile_select_label"}}</label>
-        <select id="unified-profile-override" name="profile_id">
+        <select id="unified-profile-override" name="profile_id" class="form-select">
           <option value="">{{t "import.unified_profile_auto"}}</option>
           <option value="generic_csv"{{if eq "generic_csv" .selected_profile_id}} selected{{end}}>{{t "import.generic_csv"}}</option>
           {{range .profiles}}<option value="{{.ID}}"{{if eq .ID $.selected_profile_id}} selected{{end}}>{{.DisplayName}}</option>{{end}}
@@ -213,9 +213,9 @@
           {{else}}<span class="text-subtle">&mdash;</span>{{end}}
         </td>
         <td class="num">{{if .HasQuantity}}{{.QuantityFmt}}{{else}}&mdash;{{end}}</td>
-        <td class="num">{{if .HasUnitPrice}}{{.UnitPriceFmt}}{{else}}&mdash;{{end}}</td>
-        <td class="num">{{if .HasCharges}}{{.ChargesFmt}}{{else}}&mdash;{{end}}</td>
-        <td class="num {{if .NetPositive}}delta-gain{{else if .NetNegative}}delta-loss{{end}}"><strong>{{.NetFmt}}</strong></td>
+        <td class="num privacy-mask">{{if .HasUnitPrice}}{{.UnitPriceFmt}}{{else}}&mdash;{{end}}</td>
+        <td class="num privacy-mask">{{if .HasCharges}}{{.ChargesFmt}}{{else}}&mdash;{{end}}</td>
+        <td class="num privacy-mask {{if .NetPositive}}delta-gain{{else if .NetNegative}}delta-loss{{end}}"><strong>{{.NetFmt}}</strong></td>
         <td class="mono">{{.Currency}}</td>
         <td>
           {{if eq .Status "duplicate"}}<span class="status-pill status-pill-muted">{{t "import.badge_duplicate"}}</span>
@@ -248,8 +248,8 @@
   <div class="import-profile-list">
     {{range .custom_profiles}}
     <span class="badge">{{.DisplayName}} <span class="mono">{{.SourceSlug}}</span></span>
-    <form method="post" action="/import/profiles/{{.ID}}/delete" hx-post="/import/profiles/{{.ID}}/delete" hx-target="#unified-preset-region" hx-swap="outerHTML">
-      <button type="submit" class="btn">{{t "import.generic_delete_preset"}}</button>
+    <form method="post" action="/import/profiles/{{.ID}}/delete" hx-post="/import/profiles/{{.ID}}/delete" hx-target="#unified-preset-region" hx-swap="outerHTML" hx-confirm="{{t "import.confirm_delete_preset" "name" .DisplayName}}">
+      <button type="submit" class="btn btn-sm btn-danger-quiet">{{t "import.generic_delete_preset"}}</button>
     </form>
     {{end}}
   </div>

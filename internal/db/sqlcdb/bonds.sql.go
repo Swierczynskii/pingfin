@@ -50,6 +50,25 @@ func (q *Queries) CountBondRedemptionsPage(ctx context.Context) (int64, error) {
 	return count, err
 }
 
+const countBondRedemptionsPageFiltered = `-- name: CountBondRedemptionsPageFiltered :one
+SELECT COUNT(*) FROM bond_redemptions r
+JOIN bond_purchases bp ON bp.id = r.lot_id
+WHERE (?1 IS NULL OR instr(lower(bp.emission_code), lower(?1)) > 0 OR instr(lower(r.notes), lower(?1)) > 0)
+  AND (?2 IS NULL OR r.redemption_type = ?2)
+`
+
+type CountBondRedemptionsPageFilteredParams struct {
+	SearchTerm     interface{}
+	RedemptionType interface{}
+}
+
+func (q *Queries) CountBondRedemptionsPageFiltered(ctx context.Context, arg CountBondRedemptionsPageFilteredParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countBondRedemptionsPageFiltered, arg.SearchTerm, arg.RedemptionType)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const createBondPurchase = `-- name: CreateBondPurchase :one
 INSERT INTO bond_purchases (
     account_id, emission_code, series_type, purchase_date, quantity,
@@ -419,6 +438,89 @@ func (q *Queries) ListBondPurchasesPage(ctx context.Context, arg ListBondPurchas
 	return items, nil
 }
 
+const listBondPurchasesPageSorted = `-- name: ListBondPurchasesPageSorted :many
+SELECT id, account_id, emission_code, series_type, purchase_date, quantity,
+       purchase_price_minor, tax_wrapper, first_period_rate_bps, margin_bps,
+       early_redemption_fee_minor, notes, created_at, updated_at
+FROM bond_purchases bp
+JOIN (SELECT CAST(?1 AS TEXT) AS sk) _sort ON 1 = 1
+WHERE (?2 IS NULL OR bp.series_type = ?2)
+  AND (?3 IS NULL OR bp.tax_wrapper = ?3)
+  AND (?4 IS NULL OR instr(lower(bp.emission_code), lower(?4)) > 0)
+  AND (?5 IS NULL
+       OR (?5 = 'redeemed' AND COALESCE((SELECT SUM(r.quantity) FROM bond_redemptions r WHERE r.lot_id = bp.id), 0) >= bp.quantity)
+       OR (?5 = 'active' AND COALESCE((SELECT SUM(r.quantity) FROM bond_redemptions r WHERE r.lot_id = bp.id), 0) < bp.quantity))
+ORDER BY
+  CASE WHEN _sort.sk = 'emission_asc' THEN bp.emission_code END COLLATE NOCASE ASC,
+  CASE WHEN _sort.sk = 'emission_desc' THEN bp.emission_code END COLLATE NOCASE DESC,
+  CASE WHEN _sort.sk = 'series_asc' THEN bp.series_type END ASC,
+  CASE WHEN _sort.sk = 'series_desc' THEN bp.series_type END DESC,
+  CASE WHEN _sort.sk = 'wrapper_asc' THEN bp.tax_wrapper END ASC,
+  CASE WHEN _sort.sk = 'wrapper_desc' THEN bp.tax_wrapper END DESC,
+  CASE WHEN _sort.sk = 'date_asc' THEN bp.purchase_date END ASC,
+  CASE WHEN _sort.sk = 'date_desc' THEN bp.purchase_date END DESC,
+  CASE WHEN _sort.sk = 'qty_asc' THEN bp.quantity END ASC,
+  CASE WHEN _sort.sk = 'qty_desc' THEN bp.quantity END DESC,
+  bp.purchase_date DESC, bp.id DESC
+LIMIT ?7 OFFSET ?6
+`
+
+type ListBondPurchasesPageSortedParams struct {
+	SortKey    string
+	SeriesType interface{}
+	TaxWrapper interface{}
+	SearchTerm interface{}
+	Status     interface{}
+	Offset     int64
+	Limit      int64
+}
+
+func (q *Queries) ListBondPurchasesPageSorted(ctx context.Context, arg ListBondPurchasesPageSortedParams) ([]BondPurchase, error) {
+	rows, err := q.db.QueryContext(ctx, listBondPurchasesPageSorted,
+		arg.SortKey,
+		arg.SeriesType,
+		arg.TaxWrapper,
+		arg.SearchTerm,
+		arg.Status,
+		arg.Offset,
+		arg.Limit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []BondPurchase
+	for rows.Next() {
+		var i BondPurchase
+		if err := rows.Scan(
+			&i.ID,
+			&i.AccountID,
+			&i.EmissionCode,
+			&i.SeriesType,
+			&i.PurchaseDate,
+			&i.Quantity,
+			&i.PurchasePriceMinor,
+			&i.TaxWrapper,
+			&i.FirstPeriodRateBps,
+			&i.MarginBps,
+			&i.EarlyRedemptionFeeMinor,
+			&i.Notes,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listBondRedemptions = `-- name: ListBondRedemptions :many
 SELECT id, lot_id, redemption_date, redemption_type, quantity, payout_net_minor,
        notes, created_at, updated_at
@@ -538,6 +640,93 @@ func (q *Queries) ListBondRedemptionsPage(ctx context.Context, arg ListBondRedem
 	var items []ListBondRedemptionsPageRow
 	for rows.Next() {
 		var i ListBondRedemptionsPageRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.LotID,
+			&i.EmissionCode,
+			&i.SeriesType,
+			&i.RedemptionDate,
+			&i.RedemptionType,
+			&i.Quantity,
+			&i.PayoutNetMinor,
+			&i.Notes,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listBondRedemptionsPageFiltered = `-- name: ListBondRedemptionsPageFiltered :many
+SELECT r.id, r.lot_id, bp.emission_code AS emission_code, bp.series_type AS series_type,
+       r.redemption_date, r.redemption_type, r.quantity, r.payout_net_minor,
+       r.notes, r.created_at, r.updated_at
+FROM bond_redemptions r
+JOIN bond_purchases bp ON bp.id = r.lot_id
+JOIN (SELECT CAST(?1 AS TEXT) AS sk) _sort ON 1 = 1
+WHERE (?2 IS NULL OR instr(lower(bp.emission_code), lower(?2)) > 0 OR instr(lower(r.notes), lower(?2)) > 0)
+  AND (?3 IS NULL OR r.redemption_type = ?3)
+ORDER BY
+  CASE WHEN _sort.sk = 'emission_asc' THEN bp.emission_code END COLLATE NOCASE ASC,
+  CASE WHEN _sort.sk = 'emission_desc' THEN bp.emission_code END COLLATE NOCASE DESC,
+  CASE WHEN _sort.sk = 'date_asc' THEN r.redemption_date END ASC,
+  CASE WHEN _sort.sk = 'date_desc' THEN r.redemption_date END DESC,
+  CASE WHEN _sort.sk = 'type_asc' THEN r.redemption_type END ASC,
+  CASE WHEN _sort.sk = 'type_desc' THEN r.redemption_type END DESC,
+  CASE WHEN _sort.sk = 'qty_asc' THEN r.quantity END ASC,
+  CASE WHEN _sort.sk = 'qty_desc' THEN r.quantity END DESC,
+  CASE WHEN _sort.sk = 'payout_asc' THEN COALESCE(r.payout_net_minor, 0) END ASC,
+  CASE WHEN _sort.sk = 'payout_desc' THEN COALESCE(r.payout_net_minor, 0) END DESC,
+  r.redemption_date DESC, r.id DESC
+LIMIT ?5 OFFSET ?4
+`
+
+type ListBondRedemptionsPageFilteredParams struct {
+	SortKey        string
+	SearchTerm     interface{}
+	RedemptionType interface{}
+	Offset         int64
+	Limit          int64
+}
+
+type ListBondRedemptionsPageFilteredRow struct {
+	ID             int64
+	LotID          int64
+	EmissionCode   string
+	SeriesType     string
+	RedemptionDate string
+	RedemptionType string
+	Quantity       int64
+	PayoutNetMinor sql.NullInt64
+	Notes          string
+	CreatedAt      string
+	UpdatedAt      string
+}
+
+func (q *Queries) ListBondRedemptionsPageFiltered(ctx context.Context, arg ListBondRedemptionsPageFilteredParams) ([]ListBondRedemptionsPageFilteredRow, error) {
+	rows, err := q.db.QueryContext(ctx, listBondRedemptionsPageFiltered,
+		arg.SortKey,
+		arg.SearchTerm,
+		arg.RedemptionType,
+		arg.Offset,
+		arg.Limit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListBondRedemptionsPageFilteredRow
+	for rows.Next() {
+		var i ListBondRedemptionsPageFilteredRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.LotID,
