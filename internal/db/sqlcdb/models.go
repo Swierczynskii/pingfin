@@ -30,6 +30,7 @@ type AppSetting struct {
 
 type BenchmarkPrice struct {
 	BenchmarkKey string
+	Symbol       string
 	PriceDate    string
 	CloseMicros  int64
 	Currency     string

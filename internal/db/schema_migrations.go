@@ -292,6 +292,26 @@ func migrateTransactionsSourceCheck(ctx context.Context, handle *sql.DB, schemaT
 	return append(stmts, existingObjects...), nil
 }
 
+func migrateBenchmarkPricesSymbolColumn(ctx context.Context, handle *sql.DB) ([]string, error) {
+	cols, err := tableColumns(ctx, handle, "benchmark_prices")
+	if err != nil {
+		return nil, err
+	}
+	if len(cols) == 0 {
+		return nil, nil
+	}
+	for _, c := range cols {
+		if c == "symbol" {
+			return nil, nil
+		}
+	}
+	stmt := "ALTER TABLE benchmark_prices ADD COLUMN symbol TEXT NOT NULL DEFAULT ''"
+	if _, err := handle.ExecContext(ctx, stmt); err != nil {
+		return nil, fmt.Errorf("migrate benchmark_prices symbol column: %w", err)
+	}
+	return []string{stmt}, nil
+}
+
 func tableColumns(ctx context.Context, q interface {
 	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
 }, table string) ([]string, error) {

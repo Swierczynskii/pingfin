@@ -56,7 +56,18 @@ func lastBenchmarkPriceDate(ctx context.Context, db *sql.DB, benchmarkKey string
 	return maxDate.String, true, nil
 }
 
-func syncSingleBenchmark(ctx context.Context, db *sql.DB, def benchmarks.Definition, chain []MarketDataSource, providers map[MarketDataSource]MarketProvider, startDate, endDate string, yfinanceAvailable bool, opts MarketSyncOptions) BenchmarkSyncOutcome {
+func benchmarkHasMismatchedSymbol(ctx context.Context, db *sql.DB, benchmarkKey, currentSymbol string) (bool, error) {
+	var mismatched int
+	if err := db.QueryRowContext(ctx,
+		"SELECT COUNT(*) FROM benchmark_prices WHERE benchmark_key = ? AND symbol <> ?",
+		benchmarkKey, currentSymbol,
+	).Scan(&mismatched); err != nil {
+		return false, err
+	}
+	return mismatched > 0, nil
+}
+
+func syncSingleBenchmark(ctx context.Context, db *sql.DB, def benchmarks.Definition, chain []MarketDataSource, providers map[MarketDataSource]MarketProvider, startDate, endDate string, replaceExisting, yfinanceAvailable bool, opts MarketSyncOptions) BenchmarkSyncOutcome {
 	outcome := BenchmarkSyncOutcome{
 		BenchmarkKey: def.Key,
 		Ticker:       def.Ticker,
@@ -95,7 +106,8 @@ func syncSingleBenchmark(ctx context.Context, db *sql.DB, def benchmarks.Definit
 		return outcome
 	}
 	fetchedAt := formatFetchedAt(opts.now())
-	written, err := persistBenchmarkPrices(ctx, db, def.Key, chosenResult.Prices, fetchedAt)
+	symbol := ResolveYFinanceSymbol(instrument)
+	written, err := persistBenchmarkPrices(ctx, db, def.Key, symbol, chosenResult.Prices, fetchedAt, replaceExisting)
 	if err != nil {
 		outcome.Status = "failed"
 		msg := err.Error()
@@ -120,17 +132,25 @@ func syncBenchmarkIndices(ctx context.Context, db *sql.DB, settings pdb.MarketDa
 		if err := throttle.wait(ctx); err != nil {
 			return summary, err
 		}
-		startDate := ""
-		last, has, err := lastBenchmarkPriceDate(ctx, db, def.Key)
+		instrument := benchmarkMarketInstrument(def)
+		symbol := ResolveYFinanceSymbol(instrument)
+		replaceExisting, err := benchmarkHasMismatchedSymbol(ctx, db, def.Key, symbol)
 		if err != nil {
 			return summary, err
 		}
-		if has {
-			if t, parseErr := parseDate(last); parseErr == nil {
-				startDate = formatDate(t.AddDate(0, 0, 1))
+		startDate := ""
+		if !replaceExisting {
+			last, has, err := lastBenchmarkPriceDate(ctx, db, def.Key)
+			if err != nil {
+				return summary, err
+			}
+			if has {
+				if t, parseErr := parseDate(last); parseErr == nil {
+					startDate = formatDate(t.AddDate(0, 0, 1))
+				}
 			}
 		}
-		chain := ResolveProviderChain(benchmarkMarketInstrument(def), settings, yfinanceAvailable)
+		chain := ResolveProviderChain(instrument, settings, yfinanceAvailable)
 		if opts.ActiveRun != nil {
 			label := "BENCHMARK"
 			if len(chain) > 0 {
@@ -151,7 +171,7 @@ func syncBenchmarkIndices(ctx context.Context, db *sql.DB, settings pdb.MarketDa
 					}
 				}
 			}()
-			return syncSingleBenchmark(ctx, db, def, chain, providers, startDate, endDate, yfinanceAvailable, opts)
+			return syncSingleBenchmark(ctx, db, def, chain, providers, startDate, endDate, replaceExisting, yfinanceAvailable, opts)
 		}()
 		summary.outcomes = append(summary.outcomes, outcome)
 		switch outcome.Status {

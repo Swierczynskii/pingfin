@@ -310,14 +310,14 @@ func TestSyncMarketDataFetchesBenchmarksWithoutInstruments(t *testing.T) {
 		t.Fatalf("benchmark outcomes = %d want %d", len(summary.BenchmarkOutcomes), len(defs))
 	}
 	var closeMicros int64
-	var currency, source string
+	var symbol, currency, source string
 	if err := mgr.DB().QueryRowContext(context.Background(),
-		"SELECT close_micros, currency, source FROM benchmark_prices WHERE benchmark_key = 'wig20' AND price_date = '2026-12-03'",
-	).Scan(&closeMicros, &currency, &source); err != nil {
+		"SELECT close_micros, symbol, currency, source FROM benchmark_prices WHERE benchmark_key = 'wig20' AND price_date = '2026-12-03'",
+	).Scan(&closeMicros, &symbol, &currency, &source); err != nil {
 		t.Fatalf("read benchmark price: %v", err)
 	}
-	if closeMicros != 100_000_000 || currency != "PLN" || source != "YFINANCE" {
-		t.Fatalf("benchmark row = %d %s %s", closeMicros, currency, source)
+	if closeMicros != 100_000_000 || symbol != "ETFBW20TR.WA" || currency != "PLN" || source != "YFINANCE" {
+		t.Fatalf("benchmark row = %d %s %s %s", closeMicros, symbol, currency, source)
 	}
 	second := &fakeYFFetcher{responses: responses}
 	summary2, err := SyncMarketData(context.Background(), mgr.DB(), mgr.Queries(), MarketSyncOptions{
@@ -338,6 +338,99 @@ func TestSyncMarketDataFetchesBenchmarksWithoutInstruments(t *testing.T) {
 	}
 	if !foundCursor {
 		t.Fatalf("benchmark incremental cursor missing: %v", second.calls)
+	}
+}
+
+func TestSyncBenchmarkResetsHistoryOnProviderSymbolChange(t *testing.T) {
+	cases := []struct {
+		name      string
+		oldSymbol string
+	}{
+		{name: "legacy empty symbol", oldSymbol: ""},
+		{name: "previous provider symbol", oldSymbol: "MWIG40.WA"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			mgr, _ := newTestManager(t)
+			ctx := context.Background()
+			if _, err := db.SaveMarketDataSettings(ctx, mgr.Queries(), db.MarketDataSettingsUpdate{
+				MarketDataProvider: db.ProviderYfinance,
+				ReportingCurrency:  db.CurrencyPLN,
+				EnabledBenchmarks:  []string{"mwig40"},
+			}); err != nil {
+				t.Fatal(err)
+			}
+			exec(t, mgr, `
+				INSERT INTO benchmark_prices (benchmark_key, symbol, price_date, close_micros, currency, source)
+				VALUES ('mwig40', ?, '2024-01-02', 11114790000, 'PLN', 'YFINANCE'),
+				       ('mwig40', ?, '2024-12-31', 185500000, 'PLN', 'YFINANCE')`, tc.oldSymbol, tc.oldSymbol)
+
+			var calls [][3]string
+			fetcher := YFinanceFetcherFunc(func(_ context.Context, symbol, start, end string) (RawYFinanceHistory, error) {
+				calls = append(calls, [3]string{symbol, start, end})
+				if symbol != "ETFBM40TR.WA" {
+					return RawYFinanceHistory{}, nil
+				}
+				return RawYFinanceHistory{
+					Currency: "PLN",
+					Prices: []RawPriceRow{
+						{Date: "2024-01-02", Close: 150.0},
+						{Date: "2024-12-31", Close: 185.5},
+						{Date: "2025-06-30", Close: 200.0},
+					},
+				}, nil
+			})
+			summary, err := SyncMarketData(ctx, mgr.DB(), mgr.Queries(), MarketSyncOptions{
+				AsOfDate: "2026-12-04", YFinanceFetcher: fetcher, Log: func(string, ...any) {},
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if summary.BenchmarksSynced != 1 || summary.BenchmarkPricesWritten != 3 || summary.RowsWritten != 3 {
+				t.Fatalf("summary = %+v", summary)
+			}
+			if len(calls) != 1 || calls[0] != [3]string{"ETFBM40TR.WA", "", "2026-12-04"} {
+				t.Fatalf("full backfill calls = %v", calls)
+			}
+			var count int
+			if err := mgr.DB().QueryRowContext(ctx,
+				"SELECT COUNT(*) FROM benchmark_prices WHERE benchmark_key = 'mwig40' AND symbol = 'ETFBM40TR.WA'").Scan(&count); err != nil {
+				t.Fatal(err)
+			}
+			if count != 3 {
+				t.Fatalf("mwig40 rows with new symbol = %d want 3", count)
+			}
+			var oldCount int
+			if err := mgr.DB().QueryRowContext(ctx,
+				"SELECT COUNT(*) FROM benchmark_prices WHERE benchmark_key = 'mwig40' AND close_micros = 11114790000").Scan(&oldCount); err != nil {
+				t.Fatal(err)
+			}
+			if oldCount != 0 {
+				t.Fatalf("stale mwig40 rows remaining = %d want 0", oldCount)
+			}
+			var firstClose int64
+			if err := mgr.DB().QueryRowContext(ctx,
+				"SELECT close_micros FROM benchmark_prices WHERE benchmark_key = 'mwig40' AND price_date = '2024-01-02'").Scan(&firstClose); err != nil {
+				t.Fatal(err)
+			}
+			if firstClose != 150_000_000 {
+				t.Fatalf("backfilled 2024-01-02 close = %d want 150000000", firstClose)
+			}
+
+			calls = nil
+			summary2, err := SyncMarketData(ctx, mgr.DB(), mgr.Queries(), MarketSyncOptions{
+				AsOfDate: "2026-12-04", YFinanceFetcher: fetcher, Log: func(string, ...any) {},
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if summary2.BenchmarksUpToDate != 1 || summary2.BenchmarkPricesWritten != 0 {
+				t.Fatalf("summary2 = %+v", summary2)
+			}
+			if len(calls) != 1 || calls[0] != [3]string{"ETFBM40TR.WA", "2025-07-01", "2026-12-04"} {
+				t.Fatalf("incremental calls after reset = %v", calls)
+			}
+		})
 	}
 }
 

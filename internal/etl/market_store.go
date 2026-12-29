@@ -129,8 +129,17 @@ func upsertSplits(ctx context.Context, db marketDB, instrumentID int64, splits [
 	return int64(len(splits)), nil
 }
 
-func persistBenchmarkPrices(ctx context.Context, db *sql.DB, benchmarkKey string, prices []PriceBar, fetchedAt string) (int64, error) {
-	if len(prices) == 0 {
+func persistBenchmarkPrices(ctx context.Context, db *sql.DB, benchmarkKey, symbol string, prices []PriceBar, fetchedAt string, replaceExisting bool) (int64, error) {
+	valid := make([]PriceBar, 0, len(prices))
+	for _, bar := range prices {
+		ccy := strings.ToUpper(strings.TrimSpace(bar.Currency))
+		if bar.CloseMicros <= 0 || len(ccy) != 3 {
+			continue
+		}
+		bar.Currency = ccy
+		valid = append(valid, bar)
+	}
+	if len(valid) == 0 {
 		return 0, nil
 	}
 	tx, err := db.BeginTx(ctx, nil)
@@ -138,11 +147,18 @@ func persistBenchmarkPrices(ctx context.Context, db *sql.DB, benchmarkKey string
 		return 0, err
 	}
 	defer func() { _ = tx.Rollback() }()
+	if replaceExisting {
+		if _, err := tx.ExecContext(ctx, "DELETE FROM benchmark_prices WHERE benchmark_key = ?", benchmarkKey); err != nil {
+			return 0, err
+		}
+	}
+	cleanSymbol := strings.TrimSpace(symbol)
 	stmt, err := tx.PrepareContext(ctx, `
 		INSERT INTO benchmark_prices (
-			benchmark_key, price_date, close_micros, currency, source, fetched_at
-		) VALUES (?, ?, ?, ?, ?, ?)
+			benchmark_key, symbol, price_date, close_micros, currency, source, fetched_at
+		) VALUES (?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (benchmark_key, price_date) DO UPDATE SET
+			symbol = excluded.symbol,
 			close_micros = excluded.close_micros,
 			currency = excluded.currency,
 			source = excluded.source,
@@ -152,12 +168,8 @@ func persistBenchmarkPrices(ctx context.Context, db *sql.DB, benchmarkKey string
 	}
 	defer func() { _ = stmt.Close() }()
 	var written int64
-	for _, bar := range prices {
-		ccy := strings.ToUpper(strings.TrimSpace(bar.Currency))
-		if bar.CloseMicros <= 0 || len(ccy) != 3 {
-			continue
-		}
-		if _, err := stmt.ExecContext(ctx, benchmarkKey, bar.PriceDate, bar.CloseMicros, ccy, string(bar.Source), fetchedAt); err != nil {
+	for _, bar := range valid {
+		if _, err := stmt.ExecContext(ctx, benchmarkKey, cleanSymbol, bar.PriceDate, bar.CloseMicros, bar.Currency, string(bar.Source), fetchedAt); err != nil {
 			return 0, err
 		}
 		written++

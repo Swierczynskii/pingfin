@@ -179,6 +179,65 @@ func TestInvestmentsPerformanceBenchmarkJSON(t *testing.T) {
 	}
 }
 
+func TestInvestmentsPerformanceMwig40BenchmarkAcrossRangesAndCurrencies(t *testing.T) {
+	ids, mgr := invSeedServer(t)
+	ctx := context.Background()
+	if _, err := mgr.DB().ExecContext(ctx, `
+		INSERT INTO benchmark_prices (benchmark_key, symbol, price_date, close_micros, currency, source)
+		VALUES ('mwig40', 'ETFBM40TR.WA', '2025-01-02', 180000000, 'PLN', 'YFINANCE'),
+		       ('mwig40', 'ETFBM40TR.WA', '2025-01-15', 185500000, 'PLN', 'YFINANCE'),
+		       ('mwig40', 'ETFBM40TR.WA', '2025-06-30', 194775000, 'PLN', 'YFINANCE'),
+		       ('mwig40', 'ETFBM40TR.WA', '2025-12-31', 204050000, 'PLN', 'YFINANCE')`); err != nil {
+		t.Fatalf("seed mwig40 benchmark prices: %v", err)
+	}
+	if _, err := mgr.DB().ExecContext(ctx, `
+		INSERT OR REPLACE INTO fx_rates (rate_date, currency, rate_e6, table_no, source)
+		VALUES ('2025-12-31', 'USD', 5000000, '002/A/NBP', 'NBP')`); err != nil {
+		t.Fatalf("update USD fx rate: %v", err)
+	}
+
+	fetch := func(currency, asOf string) invPerfBenchmarkPayload {
+		t.Helper()
+		rec := doRequest(ids.handler, http.MethodGet,
+			"/investments/performance.json?currency="+currency+"&as_of="+asOf+"&benchmark=mwig40", nil, nil)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("currency=%s as_of=%s status=%d body=%s", currency, asOf, rec.Code, rec.Body.String())
+		}
+		var payload invPerfBenchmarkPayload
+		if err := json.Unmarshal(rec.Body.Bytes(), &payload); err != nil {
+			t.Fatalf("decode currency=%s as_of=%s: %v", currency, asOf, err)
+		}
+		if payload.Benchmark != "mwig40" || len(payload.BenchmarkSeries) != len(payload.Series) || len(payload.Series) == 0 {
+			t.Fatalf("currency=%s as_of=%s benchmark=%q benchLen=%d seriesLen=%d",
+				currency, asOf, payload.Benchmark, len(payload.BenchmarkSeries), len(payload.Series))
+		}
+		if len(payload.Benchmarks) != 1 || payload.Benchmarks[0].Key != "mwig40" ||
+			payload.Benchmarks[0].Label != "mWIG40 (Warsaw)" || payload.Benchmarks[0].Ticker != "MWIG40" {
+			t.Fatalf("currency=%s as_of=%s benchmarks=%+v", currency, asOf, payload.Benchmarks)
+		}
+		if math.Abs(payload.BenchmarkSeries[0].Value) > 0.01 {
+			t.Fatalf("currency=%s as_of=%s start value=%v want 0", currency, asOf, payload.BenchmarkSeries[0].Value)
+		}
+		return payload
+	}
+
+	fullPLN := fetch("PLN", "2025-12-31")
+	if got := fullPLN.BenchmarkSeries[len(fullPLN.BenchmarkSeries)-1].Value; math.Abs(got-10) > 0.01 {
+		t.Errorf("full PLN mWIG40 return = %v want 10", got)
+	}
+	fullUSD := fetch("USD", "2025-12-31")
+	if got := fullUSD.BenchmarkSeries[len(fullUSD.BenchmarkSeries)-1].Value; math.Abs(got-(-12)) > 0.01 {
+		t.Errorf("full USD mWIG40 return = %v want -12", got)
+	}
+	midPLN := fetch("PLN", "2025-06-30")
+	if got := midPLN.BenchmarkSeries[len(midPLN.BenchmarkSeries)-1].Value; math.Abs(got-5) > 0.01 {
+		t.Errorf("mid PLN mWIG40 return = %v want 5", got)
+	}
+	if last := midPLN.BenchmarkSeries[len(midPLN.BenchmarkSeries)-1].Time; last != "2025-06-30" {
+		t.Errorf("mid PLN last time = %q want 2025-06-30", last)
+	}
+}
+
 func TestInvestmentsPageRendersBenchmarkSelector(t *testing.T) {
 	ids, mgr := invSeedServer(t)
 

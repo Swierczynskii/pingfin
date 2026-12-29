@@ -251,14 +251,14 @@ func seedStatements() []statement {
 		stepMicros := int64(18_000_000 + i*1_250_000)
 		for j, d := range dates {
 			benchmarkRows = append(benchmarkRows, []any{
-				def.Key, d, baseMicros + int64(j)*stepMicros, def.Currency, "YFINANCE", d + "T20:00:00Z",
+				def.Key, def.YFinanceSymbol, d, baseMicros + int64(j)*stepMicros, def.Currency, "YFINANCE", d + "T20:00:00Z",
 			})
 		}
 	}
 	stmts = append(stmts, statement{
 		name: "benchmark_prices",
-		sql: `INSERT INTO benchmark_prices (benchmark_key, price_date, close_micros, currency, source, fetched_at) VALUES ` +
-			placeholders(len(benchmarkRows), 6),
+		sql: `INSERT INTO benchmark_prices (benchmark_key, symbol, price_date, close_micros, currency, source, fetched_at) VALUES ` +
+			placeholders(len(benchmarkRows), 7),
 		args: flatten(benchmarkRows),
 	})
 

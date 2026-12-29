@@ -189,6 +189,7 @@ CREATE INDEX idx_market_prices_inst_date_close ON market_prices (instrument_id, 
 
 CREATE TABLE benchmark_prices (
     benchmark_key TEXT NOT NULL CHECK (length(trim(benchmark_key)) > 0),
+    symbol TEXT NOT NULL DEFAULT '',
     price_date TEXT NOT NULL CHECK (length(price_date) = 10),
     close_micros INTEGER NOT NULL CHECK (close_micros > 0),
     currency TEXT NOT NULL CHECK (length(currency) = 3 AND currency = upper(currency)),

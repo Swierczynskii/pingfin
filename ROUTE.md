@@ -39,7 +39,7 @@ Package-local shared files to reuse within their domains:
   - `schema.sql` — declarative SQLite STRICT schema (embedded via `//go:embed`), including `benchmark_prices` for curated index histories
   - `schema.go` — `ApplySchema`, `ApplySchemaWithOptions`, `SchemaUserVersion`
   - `schema_sql.go` — SQL statement splitter and idempotent DDL helpers
-  - `schema_migrations.go` — targeted migrations (`etl_runs` CPI check, `transactions.source` v6 slug check with scoped FK checks and safe FK/handle restoration) and `BackupVacuumInto` (defaults beside the SQLite DB file)
+  - `schema_migrations.go` — targeted migrations (`etl_runs` CPI check, `transactions.source` v6 slug check with scoped FK checks and safe FK/handle restoration, `benchmark_prices.symbol` column) and `BackupVacuumInto` (defaults beside the SQLite DB file)
 - Connection pool & lifecycle:
   - `manager.go` — `DBManager` (separate writer/reader WAL pools, `OpenInitialized`, `WithReadQueries`, `WithWriteTx`, write generation counter `NotifyWrite`)
 - Generated `sqlc` layer (configured in `sqlc.yaml`, verified by `sqlc diff`):

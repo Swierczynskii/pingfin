@@ -617,6 +617,88 @@ func TestTransactionsSourceMigrationPreservesDataAndIndexes(t *testing.T) {
 	}
 }
 
+func TestBenchmarkPricesSymbolMigrationAddsColumnAndPreservesRows(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "legacy-bench.db")
+	mgr, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = mgr.Close() }()
+	ctx := context.Background()
+	handle := mgr.DB()
+	legacy := strings.Replace(EmbeddedSchema(), "\n    symbol TEXT NOT NULL DEFAULT '',", "", 1)
+	if legacy == EmbeddedSchema() {
+		t.Fatal("legacy schema replacement failed")
+	}
+	if _, err := ApplySchemaWithOptions(ctx, handle, legacy, ApplySchemaOptions{Backup: false}); err != nil {
+		t.Fatalf("create legacy schema: %v", err)
+	}
+	ddl, err := tableDDL(ctx, handle, "benchmark_prices")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if BenchmarkPricesHasSymbolColumn(ddl) {
+		t.Fatalf("legacy benchmark_prices unexpectedly has symbol column: %q", ddl)
+	}
+	if _, err := handle.ExecContext(ctx,
+		"INSERT INTO benchmark_prices (benchmark_key, price_date, close_micros, currency, source) VALUES ('mwig40', '2024-01-02', 11114790000, 'PLN', 'YFINANCE')"); err != nil {
+		t.Fatalf("seed legacy row: %v", err)
+	}
+	if _, err := handle.ExecContext(ctx, "PRAGMA user_version = 7"); err != nil {
+		t.Fatal(err)
+	}
+
+	report, err := ApplySchemaWithOptions(ctx, handle, EmbeddedSchema(), ApplySchemaOptions{Backup: false})
+	if err != nil {
+		t.Fatalf("ApplySchema: %v", err)
+	}
+	if !report.Applied {
+		t.Error("expected report.Applied=true after benchmark symbol migration")
+	}
+	ddl, err = tableDDL(ctx, handle, "benchmark_prices")
+	if err != nil || !BenchmarkPricesHasSymbolColumn(ddl) {
+		t.Fatalf("post-migration DDL lacks symbol column: %q err=%v", ddl, err)
+	}
+	var symbol string
+	if err := handle.QueryRowContext(ctx,
+		"SELECT symbol FROM benchmark_prices WHERE benchmark_key = 'mwig40' AND price_date = '2024-01-02'").Scan(&symbol); err != nil {
+		t.Fatalf("preserved row: %v", err)
+	}
+	if symbol != "" {
+		t.Errorf("migrated legacy symbol = %q, want empty", symbol)
+	}
+	if v := userVersionOf(t, handle); v != SchemaUserVersion {
+		t.Errorf("user_version = %d, want %d", v, SchemaUserVersion)
+	}
+	report, err = ApplySchema(ctx, handle)
+	if err != nil {
+		t.Fatalf("second apply after migration: %v", err)
+	}
+	if report.Applied || len(report.Statements) != 0 {
+		t.Errorf("second apply: Applied=%v statements=%d, want false/0", report.Applied, len(report.Statements))
+	}
+}
+
+func TestBenchmarkPricesHasSymbolColumnVariants(t *testing.T) {
+	full := `CREATE TABLE benchmark_prices (benchmark_key TEXT, symbol TEXT NOT NULL DEFAULT '', price_date TEXT) STRICT`
+	if !BenchmarkPricesHasSymbolColumn(full) {
+		t.Error("plain symbol column should match")
+	}
+	quoted := `CREATE TABLE benchmark_prices ("benchmark_key" TEXT, "symbol" TEXT NOT NULL DEFAULT '') STRICT`
+	if !BenchmarkPricesHasSymbolColumn(quoted) {
+		t.Error("quoted symbol column should match")
+	}
+	if BenchmarkPricesHasSymbolColumn(`CREATE TABLE benchmark_prices (benchmark_key TEXT, price_date TEXT) STRICT`) {
+		t.Error("schema without symbol column must not match")
+	}
+	if BenchmarkPricesHasSymbolColumn(`CREATE TABLE benchmark_prices (benchmark_key TEXT, symbol_name TEXT) STRICT`) {
+		t.Error("similar column name must not match")
+	}
+	if BenchmarkPricesHasSymbolColumn("") {
+		t.Error("empty DDL must not match")
+	}
+}
+
 func TestTransactionsHasFlexibleSourceCheckVariants(t *testing.T) {
 	full := `CHECK (length(trim(source)) > 0 AND source = upper(source) AND source GLOB '[A-Z0-9]*' AND source NOT GLOB '*[^A-Z0-9_]*')`
 	if !TransactionsHasFlexibleSourceCheck(full) {
