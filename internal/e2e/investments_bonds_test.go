@@ -267,16 +267,6 @@ func TestBondsCRUDFlows(t *testing.T) {
 		t.Errorf("redemption quantity = %d, want 4", got)
 	}
 
-	e.mustPostForm("/bonds/cpi", url.Values{
-		"year_month": {"2024-07"},
-		"yoy_pct":    {"4.50"},
-		"notes":      {"e2e cpi"},
-		"as_of":      {asOf},
-	})
-	if got := e.scalar("SELECT yoy_bps FROM cpi_monthly WHERE year_month = '2024-07'"); got != 450 {
-		t.Errorf("2024-07 CPI = %d bps, want 450", got)
-	}
-
 	bad := url.Values{
 		"emission_code":     {"BADLOT"},
 		"series_type":       {"XYZ"},
@@ -297,9 +287,5 @@ func TestBondsCRUDFlows(t *testing.T) {
 	e.mustPostForm("/bonds/purchases/"+id(lotID)+"/delete", nil)
 	if n := e.scalar("SELECT COUNT(*) FROM bond_purchases WHERE id = ?", lotID); n != 0 {
 		t.Errorf("bond lot still present after delete")
-	}
-	e.mustPostForm("/bonds/cpi/2024-07/delete", nil)
-	if n := e.scalar("SELECT COUNT(*) FROM cpi_monthly WHERE year_month = '2024-07'"); n != 0 {
-		t.Errorf("CPI override still present after delete")
 	}
 }

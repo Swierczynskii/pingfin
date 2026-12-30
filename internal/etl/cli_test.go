@@ -236,7 +236,10 @@ func TestCLIFlagParsing(t *testing.T) {
 func TestCLIEtlAutoInitOnFreshDB(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "fresh.db")
-	fetcher := FetcherFunc(func(_ context.Context, _ string) ([]byte, error) {
+	fetcher := FetcherFunc(func(_ context.Context, u string) ([]byte, error) {
+		if strings.Contains(u, "stopy_procentowe_archiwum.xml") {
+			return nil, nil
+		}
 		return makeNBPPayload("USD", [][3]string{{"2025-03-03", "042/A/NBP/2025", "3.9876"}}), nil
 	})
 	code, stdout, stderr := runCLI(t, []string{

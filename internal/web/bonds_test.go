@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"encoding/json"
 	"math"
 	"net/http"
@@ -14,6 +15,7 @@ import (
 
 	bondsPkg "pingfin/internal/bonds"
 	"pingfin/internal/db"
+	"pingfin/internal/db/sqlcdb"
 )
 
 type bondsTestEnv struct {
@@ -125,16 +127,18 @@ func TestBondsOverviewEmptyAndHTMXPartial(t *testing.T) {
 	rec := env.get("/bonds?as_of=2026-04-15", nil)
 	assertStatus(t, rec, http.StatusOK, "overview empty")
 	assertContains(t, rec, "Polish Treasury Bonds", "No bond lots recorded yet", "<!DOCTYPE html>",
-		`id="bonds-portfolio-chart"`, `data-series-url="/bonds/portfolio-series.json?as_of=2026-04-15"`, `id="bonds-cpi-chart"`, "/static/js/charts.js",
+		`id="bonds-portfolio-chart"`, `data-series-url="/bonds/portfolio-series.json?as_of=2026-04-15"`, `id="bonds-macro-chart"`, "/static/js/charts.js",
 		`data-chart-hover`, "/static/js/bonds-overview.js",
+		`class="chart-control-group" role="group" aria-label="Macro indicator"`,
+		`data-macro-mode="CPI"`, `data-macro-mode="NBP"`,
 		`class="chart-control-group" role="group" aria-label="Inflation chart range"`,
-		`data-cpi-range="1M"`, `data-cpi-range="3M"`, `data-cpi-range="1Y"`,
-		`data-cpi-range="SINCE_FIRST_BOND"`, `data-cpi-range="ALL"`, "Since first bond")
+		`data-macro-range="1Y"`, `data-macro-range="3Y"`, `data-macro-range="5Y"`,
+		`data-macro-range="SINCE_FIRST_BOND"`, `data-macro-range="ALL"`, "Since first bond")
 	bondsJS, err := os.ReadFile(filepath.Join("static", "js", "bonds-overview.js"))
 	if err != nil {
 		t.Fatalf("read bonds-overview.js: %v", err)
 	}
-	for _, want := range []string{"filterCpiSeriesByRange", "SINCE_FIRST_BOND"} {
+	for _, want := range []string{"filterCpiSeriesByRange", "filterNbpSeriesByRange", "WithSteps", "SINCE_FIRST_BOND"} {
 		if !strings.Contains(string(bondsJS), want) {
 			t.Errorf("bonds-overview.js missing %q", want)
 		}
@@ -251,11 +255,10 @@ func TestBondsEDOMissingCPIAndCPICRUD(t *testing.T) {
 	assertStatus(t, res, http.StatusOK, "create EDO")
 	assertContains(t, res, "CPI missing", "2025-01")
 
-	for ym, pct := range map[string]string{"2025-01": "4.90", "2026-01": "3.40", "2027-01": "2.80"} {
-		cpiRes := env.post(t, "/bonds/cpi", url.Values{
-			"as_of": {"2027-09-15"}, "year_month": {ym}, "yoy_pct": {pct},
-		}, bondsHTMXHeaders)
-		assertStatus(t, cpiRes, http.StatusOK, "save CPI "+ym)
+	for ym, bps := range map[string]int64{"2025-01": 490, "2026-01": 340, "2027-01": 280} {
+		if err := bondsPkg.UpsertCPIMonthly(context.Background(), env.mgr.Queries(), ym, bps, ""); err != nil {
+			t.Fatalf("seed CPI %s: %v", ym, err)
+		}
 	}
 
 	overview := env.get("/bonds?as_of=2027-09-15", nil)
@@ -263,21 +266,12 @@ func TestBondsEDOMissingCPIAndCPICRUD(t *testing.T) {
 	assertContains(t, overview, "9 376,35 PLN", "9 859,20 PLN")
 	assertNotContains(t, overview, "CPI missing")
 
-	bad := env.post(t, "/bonds/cpi", url.Values{
-		"as_of": {"2027-09-15"}, "year_month": {"2027-13"}, "yoy_pct": {"2.80"},
-	}, bondsHTMXHeaders)
-	assertStatus(t, bad, http.StatusUnprocessableEntity, "bad CPI month")
-	assertContains(t, bad, "Month must be in YYYY-MM format (e.g. 2025-01).")
-
-	delRes := env.del("/bonds/cpi/2027-01?as_of=2027-09-15", bondsHTMXHeaders)
-	assertStatus(t, delRes, http.StatusOK, "delete CPI")
-	assertContains(t, delRes, "CPI missing", "2027-01")
-
-	delPost := env.post(t, "/bonds/cpi/2026-01/delete?as_of=2027-09-15", url.Values{}, bondsHTMXHeaders)
-	assertStatus(t, delPost, http.StatusOK, "delete CPI via POST")
-	missing := env.del("/bonds/cpi/2026-01?as_of=2027-09-15", bondsHTMXHeaders)
-	assertStatus(t, missing, http.StatusNotFound, "delete missing CPI")
-	assertContains(t, missing, "CPI entry not found")
+	if _, err := bondsPkg.DeleteCPIMonthly(context.Background(), env.mgr.Queries(), "2027-01"); err != nil {
+		t.Fatalf("delete CPI: %v", err)
+	}
+	afterDel := env.get("/bonds?as_of=2027-09-15", nil)
+	assertStatus(t, afterDel, http.StatusOK, "overview after delete CPI")
+	assertContains(t, afterDel, "CPI missing", "2027-01")
 }
 
 func TestBondsRedemptionsAndDeleteCycles(t *testing.T) {
@@ -376,21 +370,6 @@ func TestBondsCRUDHTMXEndToEnd(t *testing.T) {
 	assertContains(t, createRes, `id="crud-workspace"`, "EDO0334", "Bond lot added", "CPI missing")
 	assertNotContains(t, createRes, "<!DOCTYPE html>")
 
-	cpiRes := env.post(t, "/bonds/cpi", url.Values{
-		"as_of": {"2027-09-15"}, "view": {"crud"}, "year_month": {"2025-01"}, "yoy_pct": {"4.90"}, "notes": {"GUS"},
-	}, bondsCRUDHTMXHeaders)
-	assertStatus(t, cpiRes, http.StatusOK, "crud save CPI")
-	assertContains(t, cpiRes, `id="crud-workspace"`, "CPI saved", "4,90%")
-	cpiStart := strings.Index(cpiRes.Body.String(), `id="bond-cpi-panel"`)
-	if cpiStart < 0 || !strings.Contains(cpiRes.Body.String()[cpiStart:cpiStart+160], "open") {
-		t.Fatalf("CPI panel not open after save")
-	}
-
-	delCPI := env.del("/bonds/cpi/2025-01?as_of=2027-09-15&view=crud", bondsCRUDHTMXHeaders)
-	assertStatus(t, delCPI, http.StatusOK, "crud delete CPI")
-	assertContains(t, delCPI, "CPI deleted")
-	assertNotContains(t, delCPI, "4,90%")
-
 	redRes := env.post(t, "/bonds/redemptions", url.Values{
 		"as_of": {"2027-09-15"}, "view": {"crud"}, "lot_id": {"1"}, "redemption_date": {"2025-01-10"},
 		"redemption_type": {"EARLY"}, "quantity": {"10"}, "payout_net": {"1025.00"}, "notes": {"Partial exit from CRUD"},
@@ -450,14 +429,6 @@ func TestBondsNonHTMXRedirects(t *testing.T) {
 	assertStatus(t, rec, http.StatusSeeOther, "detail redemption redirect")
 	if loc := rec.Header().Get("Location"); loc != "/bonds/1?as_of=2026-04-15" {
 		t.Fatalf("detail redemption Location = %q", loc)
-	}
-
-	rec = env.post(t, "/bonds/cpi", url.Values{
-		"as_of": {"2026-04-15"}, "year_month": {"2025-01"}, "yoy_pct": {"4.90"},
-	}, bondsHeaders(nil))
-	assertStatus(t, rec, http.StatusSeeOther, "cpi redirect")
-	if loc := rec.Header().Get("Location"); loc != "/bonds?as_of=2026-04-15" {
-		t.Fatalf("cpi Location = %q", loc)
 	}
 
 	rec = env.post(t, "/bonds/purchases/2/delete?as_of=2026-04-15", url.Values{}, bondsHeaders(nil))
@@ -526,11 +497,17 @@ func TestBondsPortfolioSeriesJSON(t *testing.T) {
 		rec := env.post(t, "/bonds/purchases", payload, bondsCRUDHTMXHeaders)
 		assertStatus(t, rec, http.StatusOK, "seed portfolio lot")
 	}
-	for ym, pct := range map[string]string{"2025-01": "4.90", "2025-02": "4.70"} {
-		rec := env.post(t, "/bonds/cpi", url.Values{
-			"as_of": {"2026-04-15"}, "view": {"crud"}, "year_month": {ym}, "yoy_pct": {pct},
-		}, bondsCRUDHTMXHeaders)
-		assertStatus(t, rec, http.StatusOK, "seed CPI "+ym)
+	for ym, bps := range map[string]int64{"2025-01": 490, "2025-02": 470} {
+		if err := bondsPkg.UpsertCPIMonthly(context.Background(), env.mgr.Queries(), ym, bps, "GUS"); err != nil {
+			t.Fatalf("seed CPI %s: %v", ym, err)
+		}
+	}
+	for eff, bps := range map[string]int64{"2024-01-01": 575, "2025-05-08": 525} {
+		if _, err := env.mgr.Queries().UpsertNBPReferenceRate(context.Background(), sqlcdb.UpsertNBPReferenceRateParams{
+			EffectiveDate: eff, RateBps: bps, Source: "NBP", FetchedAt: "2025-05-08T00:00:00Z",
+		}); err != nil {
+			t.Fatalf("seed NBP %s: %v", eff, err)
+		}
 	}
 
 	overview := env.get("/bonds?as_of=2026-04-15", nil)
@@ -542,7 +519,7 @@ func TestBondsPortfolioSeriesJSON(t *testing.T) {
 		"Holdings by Series",
 		"/transactions/bonds?series=TOS&amp;as_of=2026-04-15",
 		"/transactions/bonds?series=OTS&amp;as_of=2026-04-15",
-		"2025-02 (4,70%)",
+		"2025-02 (4,70%)", "2025-05-08 (5,25%)",
 		"/static/js/table-tools.js", "data-sortable", "data-table-search",
 		`data-sort-key="series"`, `data-sort-key="weight"`, `class="sort-btn"`,
 		`data-search-text="TOS TOS (3Y fixed)"`, `placeholder="Search this table"`)
@@ -598,6 +575,10 @@ func TestBondsPortfolioSeriesJSON(t *testing.T) {
 			YearMonth string  `json:"year_month"`
 			Value     float64 `json:"value"`
 		} `json:"cpi_series"`
+		NBPRateSeries []struct {
+			Time  string  `json:"time"`
+			Value float64 `json:"value"`
+		} `json:"nbp_rate_series"`
 	}
 	if err := json.Unmarshal(rec.Body.Bytes(), &payload); err != nil {
 		t.Fatalf("portfolio json: %v body %s", err, rec.Body.String())
@@ -626,6 +607,19 @@ func TestBondsPortfolioSeriesJSON(t *testing.T) {
 		got := payload.CPISeries[i]
 		if got.Time != want.time || got.YearMonth != want.ym || math.Abs(got.Value-want.value) > 1e-9 {
 			t.Errorf("cpi_series[%d] = %+v, want %+v", i, got, want)
+		}
+	}
+	wantNBP := []struct {
+		time  string
+		value float64
+	}{{"2024-01-01", 5.75}, {"2025-05-08", 5.25}}
+	if len(payload.NBPRateSeries) != len(wantNBP) {
+		t.Fatalf("nbp_rate_series = %+v", payload.NBPRateSeries)
+	}
+	for i, want := range wantNBP {
+		got := payload.NBPRateSeries[i]
+		if got.Time != want.time || math.Abs(got.Value-want.value) > 1e-9 {
+			t.Errorf("nbp_rate_series[%d] = %+v, want %+v", i, got, want)
 		}
 	}
 }

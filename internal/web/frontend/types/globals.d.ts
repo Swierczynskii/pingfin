@@ -32,6 +32,7 @@ declare global {
     color?: string;
     lineWidth?: number;
     lineStyle?: number;
+    lineType?: number;
   }
 
   interface LwcAreaSeriesOptions extends LwcSeriesBaseOptions {
@@ -134,6 +135,11 @@ declare global {
     LineSeries: unknown;
     AreaSeries: unknown;
     LineStyle: LwcLineStyleEnum;
+    LineType?: {
+      readonly Simple: number;
+      readonly WithSteps: number;
+      readonly Curved: number;
+    };
   }
 
   const LightweightCharts: LightweightChartsGlobal;

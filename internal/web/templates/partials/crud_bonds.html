@@ -10,10 +10,6 @@
         <span>{{t "bonds.nav_redemptions"}}</span>
         <span class="badge">{{.redemption_pagination.Total}}</span>
       </a>
-      <a class="bonds-subnav-link" href="#cpi-overrides" data-open-panel="bond-cpi-panel">
-        <span>{{t "bonds.nav_cpi"}}</span>
-        <span class="badge{{if .missing_cpi_months}} badge-warning{{end}}">{{.cpi_pagination.Total}}</span>
-      </a>
     </div>
     <span class="bonds-asof-pill">
       <span>{{t "common.as_of"}}</span>
@@ -74,7 +70,7 @@
           hx-swap="outerHTML"
         >
           <input type="hidden" name="as_of" value="{{.as_of}}">
-          {{range $k, $v := .pagination.Hidden}}<input type="hidden" name="f_{{$k}}" value="{{$v}}">{{end}}{{range $k, $v := .cpi_pagination.Hidden}}<input type="hidden" name="f_{{$k}}" value="{{$v}}">{{end}}{{range $k, $v := .redemption_pagination.Hidden}}<input type="hidden" name="f_{{$k}}" value="{{$v}}">{{end}}
+          {{range $k, $v := .pagination.Hidden}}<input type="hidden" name="f_{{$k}}" value="{{$v}}">{{end}}{{range $k, $v := .redemption_pagination.Hidden}}<input type="hidden" name="f_{{$k}}" value="{{$v}}">{{end}}
           <input type="hidden" name="view" value="crud">
 
           <div class="form-group">
@@ -398,7 +394,7 @@
           hx-swap="outerHTML"
         >
           <input type="hidden" name="as_of" value="{{.as_of}}">
-          {{range $k, $v := .pagination.Hidden}}<input type="hidden" name="f_{{$k}}" value="{{$v}}">{{end}}{{range $k, $v := .cpi_pagination.Hidden}}<input type="hidden" name="f_{{$k}}" value="{{$v}}">{{end}}{{range $k, $v := .redemption_pagination.Hidden}}<input type="hidden" name="f_{{$k}}" value="{{$v}}">{{end}}
+          {{range $k, $v := .pagination.Hidden}}<input type="hidden" name="f_{{$k}}" value="{{$v}}">{{end}}{{range $k, $v := .redemption_pagination.Hidden}}<input type="hidden" name="f_{{$k}}" value="{{$v}}">{{end}}
           <input type="hidden" name="view" value="crud">
           <div class="form-grid">
             <div class="form-field">
@@ -559,150 +555,6 @@
       <p>{{t "bonds.empty_redemptions"}}</p>
     </div>
     {{end}}
-  </div>
-
-  <div id="cpi-overrides">
-    <details
-      id="bond-cpi-panel"
-      class="crud-panel crud-collapsible"
-      {{if .open_cpi_panel}}open{{end}}
-    >
-      <summary class="crud-collapsible-summary">
-        <span class="crud-collapsible-heading">
-          <span class="crud-collapsible-plus" aria-hidden="true">+</span>
-          <span class="crud-panel-title">{{t "bonds.cpi_overrides_title"}}</span>
-          <span class="badge">{{if eq .cpi_pagination.Total 1}}{{t "bonds.cpi_count_singular" "count" .cpi_pagination.Total}}{{else}}{{t "bonds.cpi_count_plural" "count" .cpi_pagination.Total}}{{end}}</span>
-          {{if .missing_cpi_months}}<span class="badge badge-warning">{{len .missing_cpi_months}}</span>{{end}}
-        </span>
-        <span class="section-note">{{t "bonds.cpi_note"}}</span>
-      </summary>
-
-      <div class="crud-collapsible-body">
-        <form
-          method="post"
-          action="/bonds/cpi"
-          hx-post="/bonds/cpi"
-          hx-target="#crud-workspace"
-          hx-swap="outerHTML"
-        >
-          <input type="hidden" name="as_of" value="{{.as_of}}">
-          {{range $k, $v := .pagination.Hidden}}<input type="hidden" name="f_{{$k}}" value="{{$v}}">{{end}}{{range $k, $v := .cpi_pagination.Hidden}}<input type="hidden" name="f_{{$k}}" value="{{$v}}">{{end}}{{range $k, $v := .redemption_pagination.Hidden}}<input type="hidden" name="f_{{$k}}" value="{{$v}}">{{end}}
-          <input type="hidden" name="view" value="crud">
-          <div class="form-grid">
-            <div class="form-field">
-              <label class="form-label" for="crud-cpi-month">{{t "bonds.field_month"}}</label>
-              <input
-                id="crud-cpi-month"
-                name="year_month"
-                class="form-input form-input-mono"
-                value="{{.cpi_form_values.Get "year_month"}}"
-                placeholder="2025-01"
-                pattern="\d{4}-\d{2}"
-                required
-              >
-            </div>
-            <div class="form-field">
-              <label class="form-label" for="crud-cpi-yoy">{{t "bonds.field_cpi_yoy"}}</label>
-              <input
-                id="crud-cpi-yoy"
-                name="yoy_pct"
-                class="form-input form-input-mono"
-                value="{{.cpi_form_values.Get "yoy_pct"}}"
-                placeholder="4.90"
-                required
-              >
-            </div>
-            <div class="form-field">
-              <label class="form-label" for="crud-cpi-notes">{{t "common.notes"}}</label>
-              <input
-                id="crud-cpi-notes"
-                name="notes"
-                class="form-input"
-                value="{{.cpi_form_values.Get "notes"}}"
-                placeholder="{{t "bonds.cpi_notes_placeholder"}}"
-              >
-            </div>
-          </div>
-          <div class="form-actions">
-            <button type="submit" class="btn btn-primary">{{t "bonds.btn_save_cpi"}}</button>
-          </div>
-        </form>
-
-        <hr class="crud-divider">
-
-        <form class="crud-filters{{if gt .cpi_pagination.ActiveFilterCount 0}} crud-filters--active{{end}}" method="get" action="/transactions/bonds" hx-get="/transactions/bonds" hx-target="#crud-workspace" hx-swap="outerHTML" hx-push-url="true" data-crud-filter-form>
-          <input type="hidden" name="as_of" value="{{.as_of}}">
-          <input type="hidden" name="cpi" value="1">
-          <div class="crud-filters-row">
-            <div class="form-field crud-filter-search">
-              <label class="form-label" for="cpi-search-f">{{t "bonds.field_month"}}</label>
-              <input id="cpi-search-f" name="cpi_search" type="search" class="form-input form-input-mono" value="{{index .filter_values "cpi_search"}}" placeholder="2025-">
-            </div>
-            <div class="form-field crud-filter-per-page">
-              <label class="form-label" for="cpi-per-page">{{t "crud.pagination.per_page"}}</label>
-              <select id="cpi-per-page" name="cpi_per_page" class="form-select" data-auto-submit>
-                <option value="10"{{if eq .cpi_pagination.PerPage 10}} selected{{end}}>10</option>
-                <option value="25"{{if eq .cpi_pagination.PerPage 25}} selected{{end}}>25</option>
-                <option value="50"{{if eq .cpi_pagination.PerPage 50}} selected{{end}}>50</option>
-                <option value="100"{{if eq .cpi_pagination.PerPage 100}} selected{{end}}>100</option>
-              </select>
-            </div>
-            <div class="crud-filters-actions">
-              <button type="submit" class="btn btn-primary">{{t "crud.pagination.filter_submit"}}</button>
-              <a class="btn" href="/transactions/bonds?as_of={{.as_of}}&amp;cpi=1" hx-get="/transactions/bonds?as_of={{.as_of}}&amp;cpi=1" hx-target="#crud-workspace" hx-swap="outerHTML" hx-push-url="true">{{t "crud.pagination.clear_filters"}}</a>
-            </div>
-          </div>
-        </form>
-
-        {{if .cpi_records}}
-        <div class="table-wrap">
-          <table class="data-table">
-            <thead>
-              <tr>
-                <th scope="col">{{t "bonds.col_month"}}</th>
-                <th scope="col" class="num">{{t "bonds.col_yoy_cpi"}}</th>
-                <th scope="col">{{t "common.notes"}}</th>
-                <th scope="col" class="num">{{t "common.actions"}}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {{range .cpi_records}}
-              <tr>
-                <td class="mono"><strong>{{.YearMonth}}</strong></td>
-                <td class="num"><strong>{{.YoyFmt}}</strong></td>
-                <td class="text-muted table-notes" title="{{.Notes}}">{{if .Notes}}{{.Notes}}{{else}}<span class="text-subtle">&mdash;</span>{{end}}</td>
-                <td class="num">
-                  <form
-                    class="inline-form"
-                    method="post"
-                    action="/bonds/cpi/{{.YearMonth}}/delete?as_of={{$.as_of}}&amp;view=crud&amp;{{$.cpi_pagination.QueryString}}"
-                    hx-delete="/bonds/cpi/{{.YearMonth}}?as_of={{$.as_of}}&amp;view=crud&amp;{{$.cpi_pagination.QueryString}}"
-                    hx-target="#crud-workspace"
-                    hx-swap="outerHTML"
-                    hx-confirm="{{t "bonds.confirm_delete_cpi" "ym" .YearMonth}}"
-                  >
-                    <button type="submit" class="btn btn-sm btn-danger-quiet">{{t "common.delete"}}</button>
-                  </form>
-                </td>
-              </tr>
-              {{end}}
-            </tbody>
-          </table>
-        </div>
-        {{template "crud_pagination" .cpi_pagination}}
-        {{else}}
-        {{template "crud_pagination" .cpi_pagination}}
-        <div class="empty-state">
-          {{if gt .cpi_pagination.ActiveFilterCount 0}}
-            <div class="empty-state-title">{{t "crud.empty_filtered_title"}}</div>
-            <p>{{t "crud.empty_filtered_body"}}</p>
-          {{else}}
-            <p>{{t "bonds.empty_cpi"}}</p>
-          {{end}}
-        </div>
-        {{end}}
-      </div>
-    </details>
   </div>
 </section>
 {{end}}

@@ -2,6 +2,8 @@ package web
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"fmt"
 	"sort"
 	"strings"
@@ -12,6 +14,7 @@ import (
 	bondsPkg "pingfin/internal/bonds"
 	"pingfin/internal/db/sqlcdb"
 	"pingfin/internal/money"
+	"pingfin/internal/sqlutil"
 	"pingfin/internal/timeutil"
 )
 
@@ -66,6 +69,12 @@ type bondsCPIView struct {
 	YoyBps    int64
 	YoyFmt    string
 	Notes     string
+}
+
+type bondsNBPRateView struct {
+	EffectiveDate string
+	RateBps       int64
+	RateFmt       string
 }
 
 type bondsPeriodRowView struct {
@@ -273,6 +282,16 @@ func (h *bondsHandlers) overviewContext(ctx context.Context, asOf time.Time, err
 		rec := collected.cpiRecords[0]
 		latestCPI = &bondsCPIView{YearMonth: rec.YearMonth, YoyBps: rec.YoyBps, YoyFmt: bondsFormatBps(rec.YoyBps), Notes: rec.Notes}
 	}
+	var latestNBPRate *bondsNBPRateView
+	if row, nerr := h.readQueries().LatestNBPReferenceRateAsOf(ctx, asOfStr); nerr == nil {
+		latestNBPRate = &bondsNBPRateView{
+			EffectiveDate: row.EffectiveDate,
+			RateBps:       row.RateBps,
+			RateFmt:       bondsFormatBps(row.RateBps),
+		}
+	} else if !errors.Is(nerr, sql.ErrNoRows) && !sqlutil.IsNoSuchTable(nerr) {
+		return nil, nerr
+	}
 	data := map[string]any{
 		"Title":                  "PingFin | Treasury Bonds",
 		"ActiveNav":              "bonds",
@@ -282,6 +301,7 @@ func (h *bondsHandlers) overviewContext(ctx context.Context, asOf time.Time, err
 		"total_weight_fmt":       bondsFormatWeightPct(collected.totalNetMinor, collected.totalNetMinor),
 		"cpi_records":            bondsCPIViews(collected.cpiRecords),
 		"latest_cpi":             latestCPI,
+		"latest_nbp_rate":        latestNBPRate,
 		"total_cost_fmt":         bondsFormatPln(collected.totalCostMinor),
 		"total_gross_fmt":        bondsFormatPln(collected.totalGrossMinor),
 		"total_net_fmt":          bondsFormatPln(collected.totalNetMinor),

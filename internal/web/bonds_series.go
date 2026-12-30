@@ -8,6 +8,7 @@ import (
 
 	bondsPkg "pingfin/internal/bonds"
 	"pingfin/internal/money"
+	"pingfin/internal/sqlutil"
 	"pingfin/internal/timeutil"
 )
 
@@ -47,11 +48,17 @@ type bondsCPISeriesPoint struct {
 	Value     float64 `json:"value"`
 }
 
+type bondsNBPRateSeriesPoint struct {
+	Time  string  `json:"time"`
+	Value float64 `json:"value"`
+}
+
 type bondsPortfolioSeriesResponse struct {
 	AsOf          string                      `json:"as_of"`
 	FirstBondDate string                      `json:"first_bond_date"`
 	Series        []bondsPortfolioSeriesPoint `json:"series"`
 	CPISeries     []bondsCPISeriesPoint       `json:"cpi_series"`
+	NBPRateSeries []bondsNBPRateSeriesPoint   `json:"nbp_rate_series"`
 }
 
 type bondsPointValue struct {
@@ -125,9 +132,22 @@ func (h *bondsHandlers) handlePortfolioSeries(w http.ResponseWriter, r *http.Req
 			})
 		}
 	}
+	nbpRates, err := h.readQueries().ListNBPReferenceRatesAsc(ctx)
+	if err != nil && !sqlutil.IsNoSuchTable(err) {
+		writeJSONDetail(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	nbpRateSeries := make([]bondsNBPRateSeriesPoint, 0, len(nbpRates))
+	for _, rec := range nbpRates {
+		if rec.EffectiveDate <= asOfStr {
+			nbpRateSeries = append(nbpRateSeries, bondsNBPRateSeriesPoint{
+				Time: rec.EffectiveDate, Value: bondsScaled100ToFloat(rec.RateBps),
+			})
+		}
+	}
 	resp := bondsPortfolioSeriesResponse{
 		AsOf: asOfStr, FirstBondDate: bondsEarliestBondDate(lots, asOf),
-		Series: series, CPISeries: cpiSeries,
+		Series: series, CPISeries: cpiSeries, NBPRateSeries: nbpRateSeries,
 	}
 	if cacheKey != "" {
 		if encoded, err := json.Marshal(resp); err == nil {

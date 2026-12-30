@@ -203,6 +203,13 @@ type MarketSplit struct {
 	FetchedAt    string
 }
 
+type NbpReferenceRate struct {
+	EffectiveDate string
+	RateBps       int64
+	Source        string
+	FetchedAt     string
+}
+
 type Transaction struct {
 	ID               int64
 	AccountID        int64

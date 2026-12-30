@@ -76,6 +76,11 @@ var nbpCurrencyPathRe = regexp.MustCompile(`/a/([A-Z]{3})/(\d{4}-\d{2}-\d{2})/(\
 func newNBPStub(t *testing.T) *httptest.Server {
 	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/dane/stopy/stopy_procentowe_archiwum.xml" {
+			w.Header().Set("Content-Type", "application/xml")
+			_, _ = fmt.Fprint(w, `<?xml version="1.0" encoding="utf-8"?><stopy_procentowe_archiwum><pozycje obowiazuje_od="2024-07-01"><pozycja id="ref" oprocentowanie="5,75" /></pozycje></stopy_procentowe_archiwum>`)
+			return
+		}
 		m := nbpCurrencyPathRe.FindStringSubmatch(r.URL.Path)
 		if m == nil {
 			http.NotFound(w, r)

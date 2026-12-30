@@ -17,8 +17,7 @@
       {{range .missing_cpi_months}}
         <span class="badge badge-warning">{{.}}</span>
       {{end}}
-      &mdash; <a href="/transactions/bonds?as_of={{$.as_of}}&amp;cpi=1">{{t "bonds.manage_purchases_cpi_link"}}</a>.
-      {{t "bonds.cpi_missing_overview_suffix"}}
+      &mdash; {{t "bonds.cpi_missing_overview_suffix"}}
     </div>
   </div>
 </div>
@@ -110,40 +109,57 @@
   </div>
 </section>
 
-<section class="section" aria-label="{{t "bonds.cpi_chart_aria"}}">
+<section class="section" aria-label="{{t "bonds.macro_chart_aria"}}">
   <div class="section-header">
-    <h2 class="section-title">{{t "bonds.cpi_chart_title"}}</h2>
+    <h2 class="section-title">{{t "bonds.macro_chart_title"}}</h2>
     <div class="chart-controls-row">
-      <span class="section-note tabular-nums">
+      <div class="control-cluster">
+        <div class="chart-control-group" role="group" aria-label="{{t "bonds.macro_switch_aria"}}">
+          <button type="button" class="chart-mode-btn is-active" data-macro-mode="CPI" aria-pressed="true">{{t "bonds.macro_tab_cpi"}}</button>
+          <button type="button" class="chart-mode-btn" data-macro-mode="NBP" aria-pressed="false">{{t "bonds.macro_tab_nbp"}}</button>
+        </div>
+      </div>
+      <span class="section-note tabular-nums" data-macro-note="CPI">
         {{if .latest_cpi}}
           {{t "bonds.cpi_chart_latest" "ym" .latest_cpi.YearMonth "rate" .latest_cpi.YoyFmt}}
         {{else}}
           {{t "bonds.cpi_chart_note"}}
         {{end}}
       </span>
+      <span class="section-note tabular-nums" data-macro-note="NBP" hidden>
+        {{if .latest_nbp_rate}}
+          {{t "bonds.nbp_chart_latest" "date" .latest_nbp_rate.EffectiveDate "rate" .latest_nbp_rate.RateFmt}}
+        {{else}}
+          {{t "bonds.nbp_chart_note"}}
+        {{end}}
+      </span>
       <div class="control-cluster">
         <span class="control-cluster-label">{{t "dashboard.chart_range_label"}}</span>
         <div class="chart-control-group" role="group" aria-label="{{t "bonds.cpi_range_aria"}}">
-          <button type="button" class="chart-mode-btn" data-cpi-range="1M" aria-pressed="false">1M</button>
-          <button type="button" class="chart-mode-btn" data-cpi-range="3M" aria-pressed="false">3M</button>
-          <button type="button" class="chart-mode-btn" data-cpi-range="1Y" aria-pressed="false">1Y</button>
-          <button type="button" class="chart-mode-btn" data-cpi-range="SINCE_FIRST_BOND" aria-pressed="false">{{t "bonds.cpi_range_since_first_bond"}}</button>
-          <button type="button" class="chart-mode-btn is-active" data-cpi-range="ALL" aria-pressed="true">{{t "bonds.cpi_range_all"}}</button>
+          <button type="button" class="chart-mode-btn" data-macro-range="1Y" aria-pressed="false">1Y</button>
+          <button type="button" class="chart-mode-btn" data-macro-range="3Y" aria-pressed="false">3Y</button>
+          <button type="button" class="chart-mode-btn" data-macro-range="5Y" aria-pressed="false">5Y</button>
+          <button type="button" class="chart-mode-btn" data-macro-range="SINCE_FIRST_BOND" aria-pressed="false">{{t "bonds.cpi_range_since_first_bond"}}</button>
+          <button type="button" class="chart-mode-btn is-active" data-macro-range="ALL" aria-pressed="true">{{t "bonds.cpi_range_all"}}</button>
         </div>
       </div>
     </div>
   </div>
   <div class="chart-frame">
     <div
-      id="bonds-cpi-chart"
+      id="bonds-macro-chart"
       class="chart-container chart-container--compact"
     ></div>
     <div class="chart-hover-panel" data-chart-hover hidden></div>
   </div>
   <div class="chart-legend">
-    <span class="legend-item">
+    <span class="legend-item" data-macro-legend="CPI">
       <span class="legend-swatch" style="background-color: var(--color-series-ochre);"></span>
       {{t "bonds.cpi_chart_series"}}
+    </span>
+    <span class="legend-item" data-macro-legend="NBP" hidden>
+      <span class="legend-swatch" style="background-color: var(--color-series-indigo);"></span>
+      {{t "bonds.nbp_chart_series"}}
     </span>
   </div>
 </section>

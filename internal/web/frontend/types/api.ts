@@ -77,6 +77,7 @@ export interface BondsPortfolioSeriesPayload {
   first_bond_date?: string;
   series?: BondsPortfolioSeriesPoint[];
   cpi_series?: BondsCpiSeriesPoint[];
+  nbp_rate_series?: ValuePoint[];
 }
 
 export interface BondsLotSeriesPayload {

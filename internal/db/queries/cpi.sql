@@ -42,3 +42,7 @@ LIMIT sqlc.arg(limit) OFFSET sqlc.arg(offset);
 -- name: CountCpiMonthlyPage :one
 SELECT COUNT(*) FROM cpi_monthly
 WHERE (sqlc.narg(search_term) IS NULL OR instr("year_month", sqlc.narg(search_term)) > 0);
+
+-- name: InsertIgnoreCpiMonthly :execresult
+INSERT OR IGNORE INTO cpi_monthly ("year_month", yoy_bps, notes)
+VALUES (?, ?, ?);

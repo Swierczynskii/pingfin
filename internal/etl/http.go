@@ -113,7 +113,11 @@ func (f *HTTPFetcher) Fetch(ctx context.Context, url string) ([]byte, error) {
 		if err != nil {
 			return nil, &FetchError{Source: source, URL: url, Err: err}
 		}
-		req.Header.Set("Accept", "application/json")
+		if strings.HasSuffix(strings.ToLower(url), ".xml") {
+			req.Header.Set("Accept", "application/xml, text/xml, */*")
+		} else {
+			req.Header.Set("Accept", "application/json")
+		}
 		req.Header.Set("User-Agent", "PingFin/0.1")
 		resp, err := client.Do(req)
 		if err != nil {

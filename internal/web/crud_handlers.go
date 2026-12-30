@@ -363,10 +363,9 @@ func (h *crudHandlers) handleBondsCRUD(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	openCPI := parseCheckbox(r.URL.Query().Get("cpi"), true)
 	openPurchase := parseCheckbox(r.URL.Query().Get("new"), true)
 	bh := &bondsHandlers{s: h.s, mgr: h.mgr}
-	data := bh.crudContext(r.Context(), r, asOf, bondsCRUDOpts{openCPI: openCPI, openPurchase: openPurchase})
+	data := bh.crudContext(r.Context(), r, asOf, bondsCRUDOpts{openPurchase: openPurchase})
 	data["use_htmx_tabs"] = true
 	if _, ok := data["notice"]; !ok {
 		data["notice"] = nil

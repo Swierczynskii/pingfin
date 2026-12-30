@@ -546,10 +546,6 @@ func TestCRUD_BondsSeriesFilterAndPagination(t *testing.T) {
 	assertStatus(t, rec, http.StatusOK, "bonds status redeemed")
 	assertContains(t, rec, "Showing 0–0 of 0")
 
-	rec = env.get("/transactions/bonds?series=TOS&cpi_page=2", bondsHTMXHeaders)
-	assertStatus(t, rec, http.StatusOK, "bonds cpi page2")
-	assertContains(t, rec, "Showing 11–12 of 12")
-
 	rec = env.get("/transactions/bonds?series=EDO", bondsHTMXHeaders)
 	assertStatus(t, rec, http.StatusOK, "bonds series EDO empty")
 	assertContains(t, rec, "Showing 0–0 of 0")
@@ -619,12 +615,4 @@ func TestCRUDUXOverhaulContracts(t *testing.T) {
 	bondRes := env.post(t, "/bonds/purchases", bondForm, bondsCRUDHTMXHeaders)
 	assertStatus(t, bondRes, http.StatusOK, "bonds crud create keeps tabs")
 	assertContains(t, bondRes, `class="tab-bar"`, `class="bonds-subnav"`, "TOS1027")
-
-	cpiSearch := env.get("/transactions/bonds?cpi_search=2025", bondsHTMXHeaders)
-	assertStatus(t, cpiSearch, http.StatusOK, "bonds cpi_search opens panel")
-	cpiBody := cpiSearch.Body.String()
-	cpiIdx := strings.Index(cpiBody, `id="bond-cpi-panel"`)
-	if cpiIdx < 0 || !strings.Contains(cpiBody[cpiIdx:cpiIdx+160], "open") {
-		t.Fatalf("expected bond-cpi-panel open when cpi_search is active")
-	}
 }

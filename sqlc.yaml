@@ -14,6 +14,7 @@ sql:
       - "internal/db/queries/app_settings.sql"
       - "internal/db/queries/portfolio.sql"
       - "internal/db/queries/fx_rates.sql"
+      - "internal/db/queries/nbp_reference_rates.sql"
       - "internal/db/queries/live_quotes.sql"
       - "internal/db/queries/instrument_fundamentals.sql"
       - "internal/db/queries/benchmarks.sql"

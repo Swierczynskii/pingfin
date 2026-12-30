@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
-	"regexp"
 	"strings"
 	"time"
 
@@ -17,7 +16,6 @@ var (
 	bondsValidSeries          = map[string]bool{"EDO": true, "TOS": true, "OTS": true}
 	bondsValidWrappers        = map[string]bool{"STANDARD": true, "IKE": true, "IKZE": true, "OKI": true}
 	bondsValidRedemptionTypes = map[string]bool{"EARLY": true, "MATURITY": true}
-	bondsYearMonthRegexp      = regexp.MustCompile(`^\d{4}-(0[1-9]|1[0-2])$`)
 	bondsSeriesOrder          = []struct {
 		Series   string
 		LabelKey string
@@ -109,11 +107,9 @@ type bondsCRUDOpts struct {
 	fieldErrors      map[string][]string
 	purchaseValues   formValues
 	redemptionValues formValues
-	cpiValues        formValues
 	editLotID        int64
 	openPurchase     bool
 	openRedemption   bool
-	openCPI          bool
 }
 
 func (h *bondsHandlers) renderCRUD(w http.ResponseWriter, r *http.Request, asOf time.Time, opts bondsCRUDOpts, status int) {
@@ -148,10 +144,10 @@ func (h *bondsHandlers) renderDetailPartial(w http.ResponseWriter, r *http.Reque
 	h.s.RenderPageOrPartial(w, r, "bonds_detail", "detail_content", data, http.StatusOK)
 }
 
-func (h *bondsHandlers) finishCRUDOrOverview(w http.ResponseWriter, r *http.Request, isCRUD, openCPI bool, asOf time.Time, asOfRaw string, preserveVals map[string]string, crudNotice, overviewNotice *Banner) {
+func (h *bondsHandlers) finishCRUDOrOverview(w http.ResponseWriter, r *http.Request, isCRUD bool, asOf time.Time, asOfRaw string, preserveVals map[string]string, crudNotice, overviewNotice *Banner) {
 	if isCRUD {
 		if IsHtmxRequest(r) {
-			h.renderCRUD(w, r, asOf, bondsCRUDOpts{notice: crudNotice, openCPI: openCPI}, http.StatusOK)
+			h.renderCRUD(w, r, asOf, bondsCRUDOpts{notice: crudNotice}, http.StatusOK)
 			return
 		}
 		http.Redirect(w, r, bondsRedirectPreserved("/transactions/bonds", asOfRaw, preserveVals), http.StatusSeeOther)
@@ -218,9 +214,6 @@ func RegisterBondsRoutes(s *Server, mgr *db.DBManager) {
 	s.HandleFunc("POST /bonds/purchases/{lot_id}/redemptions", h.handleCreateRedemptionForLot)
 	s.HandleFunc("POST /bonds/redemptions/{redemption_id}/delete", h.handleDeleteRedemption)
 	s.HandleFunc("DELETE /bonds/redemptions/{redemption_id}", h.handleDeleteRedemption)
-	s.HandleFunc("POST /bonds/cpi", h.handleSaveCPI)
-	s.HandleFunc("POST /bonds/cpi/{year_month}/delete", h.handleDeleteCPI)
-	s.HandleFunc("DELETE /bonds/cpi/{year_month}", h.handleDeleteCPI)
 	s.HandleFunc("GET /bonds/portfolio-series.json", h.handlePortfolioSeries)
 	s.HandleFunc("GET /bonds/{lot_id}/series.json", h.handleLotSeries)
 	s.HandleFunc("GET /bonds/{lot_id}", h.handleDetail)

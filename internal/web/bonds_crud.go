@@ -156,17 +156,14 @@ func (h *bondsHandlers) crudContext(ctx context.Context, r *http.Request, asOf t
 	allowedRedSort := []string{"emission", "date", "type", "qty", "payout"}
 	redSortCol, redSortDir, redSortKey := crudNormalizeSort(vals, "redemption_sort", "redemption_dir", allowedRedSort)
 	page, perPage := crudPageParams(vals, "page", "per_page")
-	cpiPage, cpiPerPage := crudPageParams(vals, "cpi_page", "cpi_per_page")
 	redPage, redPerPage := crudPageParams(vals, "redemption_page", "redemption_per_page")
 	allFilters := map[string]string{
 		"as_of":  asOf.Format(timeutil.DateLayout),
 		"series": series, "wrapper": wrapper, "status": status, "search": search,
 		"sort": lotSortCol, "dir": lotSortDir,
-		"cpi_search":        vals["cpi_search"],
 		"redemption_search": redSearch, "redemption_type": redType,
 		"redemption_sort": redSortCol, "redemption_dir": redSortDir,
 		"page": vals["page"], "per_page": vals["per_page"],
-		"cpi_page": vals["cpi_page"], "cpi_per_page": vals["cpi_per_page"],
 		"redemption_page": vals["redemption_page"], "redemption_per_page": vals["redemption_per_page"],
 	}
 	displayRows := []bondRowView{}
@@ -209,15 +206,6 @@ func (h *bondsHandlers) crudContext(ctx context.Context, r *http.Request, asOf t
 			lotsTotal, lotsPage = 0, 1
 		}
 	}
-	cpiRecords := []bondsPkg.CPIMonthlyRecord{}
-	var cpiTotal int64
-	cpiEffPage := cpiPage
-	if collectErr == nil {
-		recs, total, eff, err := bondsPkg.ListCPIMonthlyPage(ctx, h.readQueries(), vals["cpi_search"], cpiPage, cpiPerPage)
-		if err == nil {
-			cpiRecords, cpiTotal, cpiEffPage = recs, total, eff
-		}
-	}
 	displayRedemptions := []bondRedemptionRowView{}
 	var redTotal int64
 	redEffPage := redPage
@@ -255,10 +243,6 @@ func (h *bondsHandlers) crudContext(ctx context.Context, r *http.Request, asOf t
 	if redemptionValues == nil {
 		redemptionValues = formValues{}
 	}
-	cpiValues := opts.cpiValues
-	if cpiValues == nil {
-		cpiValues = formValues{}
-	}
 	formErrors := opts.formErrors
 	if formErrors == nil {
 		formErrors = []string{}
@@ -267,15 +251,9 @@ func (h *bondsHandlers) crudContext(ctx context.Context, r *http.Request, asOf t
 	if fieldErrors == nil {
 		fieldErrors = map[string][]string{}
 	}
-	openCPI := opts.openCPI
-	if !openCPI && (strings.TrimSpace(vals["cpi_search"]) != "" || cpiEffPage > 1) {
-		openCPI = true
-	}
 	openPurchase := opts.openPurchase || opts.editLotID > 0
 	lotsPag := crudBuildPagination("/transactions/bonds", "page", "per_page", allFilters, lotsPage, perPage, lotsTotal)
 	lotsPag.ActiveFilterCount = crudCountActiveFilters(vals, "series", "wrapper", "status", "search")
-	cpiPag := crudBuildPagination("/transactions/bonds", "cpi_page", "cpi_per_page", allFilters, cpiEffPage, cpiPerPage, cpiTotal)
-	cpiPag.ActiveFilterCount = crudCountActiveFilters(vals, "cpi_search")
 	redPag := crudBuildPagination("/transactions/bonds", "redemption_page", "redemption_per_page", allFilters, redEffPage, redPerPage, redTotal)
 	redPag.ActiveFilterCount = crudCountActiveFilters(vals, "redemption_search", "redemption_type")
 	data := map[string]any{
@@ -287,19 +265,15 @@ func (h *bondsHandlers) crudContext(ctx context.Context, r *http.Request, asOf t
 		"rows":                   displayRows,
 		"active_rows":            activeRows,
 		"redemptions":            displayRedemptions,
-		"cpi_records":            bondsCPIViews(cpiRecords),
 		"missing_cpi_months":     collected.missingCPIMonths,
 		"form_errors":            formErrors,
 		"errors":                 fieldErrors,
 		"edit_id":                opts.editLotID,
 		"form_values":            purchaseValues,
 		"redemption_form_values": redemptionValues,
-		"cpi_form_values":        cpiValues,
 		"open_purchase_form":     openPurchase,
 		"open_redemption_form":   opts.openRedemption,
-		"open_cpi_panel":         openCPI,
 		"pagination":             lotsPag,
-		"cpi_pagination":         cpiPag,
 		"redemption_pagination":  redPag,
 		"sort_cols":              crudBuildSortColumns("/transactions/bonds", "page", "per_page", "sort", "dir", allFilters, perPage, lotSortCol, lotSortDir, allowedLotSort),
 		"redemption_sort_cols":   crudBuildSortColumns("/transactions/bonds", "redemption_page", "redemption_per_page", "redemption_sort", "redemption_dir", allFilters, redPerPage, redSortCol, redSortDir, allowedRedSort),

@@ -186,6 +186,10 @@ func runETLCommand(a etlArgs, opts CLIOptions) int {
 	for _, source := range jobTypeSources[jobType] {
 		switch source {
 		case "NBP":
+			if _, berr := SeedNBPBaseline(ctx, q); berr != nil {
+				_, _ = fmt.Fprintf(opts.Stderr, "pingfin etl %s: %v\n", a.command, berr)
+				return 1
+			}
 			_ = active.UpdateProgress(ctx, sqlutil.StrPtr("nbp_fx"), &totalRows)
 			base := totalRows
 			currencies := a.currencies
@@ -217,7 +221,28 @@ func runETLCommand(a etlArgs, opts CLIOptions) int {
 			if len(nbpSummary.Errors) > 0 {
 				sourceErrors = append(sourceErrors, fmt.Sprintf("nbp_fx (%s)", formatErrMap(nbpSummary.Errors)))
 			}
+			refSummary, rerr := SyncNBPReferenceRates(ctx, q, NBPReferenceSyncOptions{
+				Fetcher: opts.NBPFetcher,
+				BaseURL: opts.NBPBaseURL,
+				Now:     now,
+			})
+			if rerr != nil {
+				_, _ = fmt.Fprintf(opts.Stderr, "pingfin etl %s: %v\n", a.command, rerr)
+				return 1
+			}
+			if refSummary.RowsWritten > 0 || refSummary.Error != "" {
+				totalRows += refSummary.RowsWritten
+				summary["nbp_ref"] = refSummary
+				_ = active.UpdateProgress(ctx, sqlutil.StrPtr("nbp_ref"), &totalRows)
+			}
+			if refSummary.Error != "" {
+				sourceErrors = append(sourceErrors, fmt.Sprintf("nbp_ref (%s)", refSummary.Error))
+			}
 		case "CPI":
+			if _, berr := SeedCPIBaseline(ctx, q); berr != nil {
+				_, _ = fmt.Fprintf(opts.Stderr, "pingfin etl %s: %v\n", a.command, berr)
+				return 1
+			}
 			_ = active.UpdateProgress(ctx, sqlutil.StrPtr("gus_cpi"), &totalRows)
 			base := totalRows
 			cpiSummary, serr := SyncGUSCPI(ctx, q, CPISyncOptions{

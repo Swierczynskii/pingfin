@@ -80,8 +80,8 @@ func TestUIConsistencyStaticAndTemplateContracts(t *testing.T) {
 	if strings.Contains(string(dashTmpl), `href="/bonds/cpi"`) {
 		t.Error("dashboard_content.html must not link to nonexistent /bonds/cpi")
 	}
-	if !strings.Contains(string(dashTmpl), `href="/transactions/bonds?cpi=1"`) {
-		t.Error("dashboard_content.html should link missing CPI badge to /transactions/bonds?cpi=1")
+	if !strings.Contains(string(dashTmpl), `href="/bonds"`) {
+		t.Error("dashboard_content.html should link missing CPI badge to /bonds")
 	}
 
 	bondDetailTmpl, err := os.ReadFile("templates/bonds/partials/detail_content.html")
@@ -172,7 +172,7 @@ func TestUIConsistencyPagesHeadersPrivacyAndHierarchy(t *testing.T) {
 	assertContains(t, posRec, `class="hero-metric"`, `class="summary-strip"`)
 
 	bondOverviewRec := doRequest(h, http.MethodGet, "/bonds", nil, nil)
-	assertContains(t, bondOverviewRec, `data-bonds-range="1M"`, `data-cpi-range="1M"`, `aria-pressed="true"`)
+	assertContains(t, bondOverviewRec, `data-bonds-range="1M"`, `data-macro-range="1Y"`, `aria-pressed="true"`)
 
 	bondDetailRec := doRequest(h, http.MethodGet, "/bonds/1", nil, nil)
 	assertContains(t, bondDetailRec, `class="hero-metric"`, `class="summary-strip"`, `data-bond-detail-range="1M"`)

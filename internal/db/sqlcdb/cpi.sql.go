@@ -30,6 +30,21 @@ func (q *Queries) DeleteCpiMonthly(ctx context.Context, yearMonth string) (sql.R
 	return q.db.ExecContext(ctx, deleteCpiMonthly, yearMonth)
 }
 
+const insertIgnoreCpiMonthly = `-- name: InsertIgnoreCpiMonthly :execresult
+INSERT OR IGNORE INTO cpi_monthly ("year_month", yoy_bps, notes)
+VALUES (?, ?, ?)
+`
+
+type InsertIgnoreCpiMonthlyParams struct {
+	YearMonth string
+	YoyBps    int64
+	Notes     string
+}
+
+func (q *Queries) InsertIgnoreCpiMonthly(ctx context.Context, arg InsertIgnoreCpiMonthlyParams) (sql.Result, error) {
+	return q.db.ExecContext(ctx, insertIgnoreCpiMonthly, arg.YearMonth, arg.YoyBps, arg.Notes)
+}
+
 const listCpiMonthlyAsc = `-- name: ListCpiMonthlyAsc :many
 SELECT "year_month", yoy_bps, notes, created_at, updated_at
 FROM cpi_monthly

@@ -8,6 +8,7 @@ import (
 	"os"
 
 	"pingfin/internal/db"
+	"pingfin/internal/etl"
 	"pingfin/internal/testdb"
 )
 
@@ -111,6 +112,13 @@ func seedDevExtras(ctx context.Context, path string) error {
 	}
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("dbseed: commit crypto seed: %w", err)
+	}
+	q := mgr.Queries()
+	if _, err := etl.SeedCPIBaseline(ctx, q); err != nil {
+		return fmt.Errorf("dbseed: seed cpi baseline: %w", err)
+	}
+	if _, err := etl.SeedNBPBaseline(ctx, q); err != nil {
+		return fmt.Errorf("dbseed: seed nbp baseline: %w", err)
 	}
 	if _, err := mgr.DB().ExecContext(ctx, "PRAGMA wal_checkpoint(TRUNCATE)"); err != nil {
 		return fmt.Errorf("dbseed: checkpoint %s: %w", path, err)

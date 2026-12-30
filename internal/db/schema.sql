@@ -170,6 +170,13 @@ CREATE TABLE fx_rates (
 
 CREATE INDEX idx_fx_rates_currency_date_rate ON fx_rates (currency, rate_date, rate_e6);
 
+CREATE TABLE nbp_reference_rates (
+    effective_date TEXT PRIMARY KEY CHECK (length(effective_date) = 10),
+    rate_bps INTEGER NOT NULL CHECK (rate_bps >= 0),
+    source TEXT NOT NULL DEFAULT 'NBP',
+    fetched_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
+) STRICT;
+
 CREATE TABLE market_prices (
     instrument_id INTEGER NOT NULL REFERENCES instruments(id) ON DELETE CASCADE,
     price_date TEXT NOT NULL CHECK (length(price_date) = 10),

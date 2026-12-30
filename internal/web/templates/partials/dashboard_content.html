@@ -99,7 +99,7 @@
   </span>
   {{ end }}
   {{ if $f.HasMissingCPI }}
-  <a href="/transactions/bonds?cpi=1" class="freshness-badge freshness-badge-warning" style="text-decoration: none;">
+  <a href="/bonds" class="freshness-badge freshness-badge-warning" style="text-decoration: none;">
     {{ t "dashboard.missing_cpi" }} <strong>{{ if eq $f.MissingCPICount 1 }}{{ t "dashboard.edo_lot_singular" "count" $f.MissingCPICount }}{{ else }}{{ t "dashboard.edo_lot_plural" "count" $f.MissingCPICount }}{{ end }}</strong>
   </a>
   {{ end }}

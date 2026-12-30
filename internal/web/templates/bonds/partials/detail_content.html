@@ -17,7 +17,7 @@
       {{range .valuation.MissingCPIPeriods}}
         <span class="badge badge-warning">{{t "bonds.detail_period_badge" "period_no" .PeriodNo "ym" .RequiredYearMonth}}</span>
       {{end}}
-      &mdash; <a href="/transactions/bonds?as_of={{$.as_of}}&amp;cpi=1">{{t "bonds.detail_add_cpi_link"}}</a>.
+      &mdash; <a href="/bonds?as_of={{$.as_of}}">{{t "bonds.detail_add_cpi_link"}}</a>.
     </div>
   </div>
 </div>

@@ -41,7 +41,7 @@ func (h *bondsHandlers) handleCreatePurchase(w http.ResponseWriter, r *http.Requ
 		Message:     h.t(r.Context(), "bonds.notice_lot_added_msg", "qty", payload.Quantity, "code", payload.EmissionCode),
 		Dismissible: true,
 	}
-	h.finishCRUDOrOverview(w, r, isCRUD, false, asOf, asOfRaw, crudValsFromForm(form), notice, notice)
+	h.finishCRUDOrOverview(w, r, isCRUD, asOf, asOfRaw, crudValsFromForm(form), notice, notice)
 }
 
 func (h *bondsHandlers) handleEditPurchaseForm(w http.ResponseWriter, r *http.Request) {
@@ -133,7 +133,7 @@ func (h *bondsHandlers) handleEditPurchase(w http.ResponseWriter, r *http.Reques
 			Message:     h.t(r.Context(), "bonds.notice_lot_updated_msg", "code", payload.EmissionCode, "id", lotID),
 			Dismissible: true,
 		}
-		h.finishCRUDOrOverview(w, r, true, false, asOf, asOfRaw, crudValsFromForm(form), notice, nil)
+		h.finishCRUDOrOverview(w, r, true, asOf, asOfRaw, crudValsFromForm(form), notice, nil)
 		return
 	}
 	http.Redirect(w, r, bondsRedirectURL(fmt.Sprintf("/bonds/%d", lotID), asOfRaw), http.StatusSeeOther)
@@ -166,7 +166,7 @@ func (h *bondsHandlers) handleDeletePurchase(w http.ResponseWriter, r *http.Requ
 		Message:     h.t(r.Context(), "bonds.notice_lot_deleted_msg", "id", lotID),
 		Dismissible: true,
 	}
-	h.finishCRUDOrOverview(w, r, isCRUD, false, asOf, asOfRaw, crudQueryVals(r.URL.Query()), notice, nil)
+	h.finishCRUDOrOverview(w, r, isCRUD, asOf, asOfRaw, crudQueryVals(r.URL.Query()), notice, nil)
 }
 
 func (h *bondsHandlers) handleCreateRedemptionCRUD(w http.ResponseWriter, r *http.Request) {
@@ -313,71 +313,4 @@ func (h *bondsHandlers) handleDeleteRedemption(w http.ResponseWriter, r *http.Re
 		return
 	}
 	http.Redirect(w, r, bondsRedirectURL(fmt.Sprintf("/bonds/%d", lotID), asOfRaw), http.StatusSeeOther)
-}
-
-func (h *bondsHandlers) handleSaveCPI(w http.ResponseWriter, r *http.Request) {
-	form := parseURLForm(r)
-	asOfRaw := bondsAsOfRaw(r, form)
-	asOf, ok := parseAsOfOr400(w, asOfRaw)
-	if !ok {
-		return
-	}
-	isCRUD := bondsIsCRUDView(r, form)
-	yearMonth := strings.TrimSpace(form.Get("year_month"))
-	yoyBps, parseErr := bondsParseScaled100(form.Get("yoy_pct"), "CPI y/y (%)")
-	var err error
-	if !bondsYearMonthRegexp.MatchString(yearMonth) {
-		err = bondsValidationErrorf("Month must be in YYYY-MM format (e.g. 2025-01).")
-	} else if parseErr != nil {
-		err = parseErr
-	}
-	if err != nil {
-		if isCRUD {
-			h.renderCRUD(w, r, asOf, bondsCRUDOpts{
-				formErrors: []string{err.Error()},
-				cpiValues:  form,
-				openCPI:    true,
-			}, http.StatusUnprocessableEntity)
-			return
-		}
-		h.renderOverview(w, r, asOf, err.Error(), nil, http.StatusUnprocessableEntity)
-		return
-	}
-	if err := bondsPkg.UpsertCPIMonthly(r.Context(), h.queries(), yearMonth, yoyBps, strings.TrimSpace(form.Get("notes"))); err != nil {
-		writeJSONDetail(w, http.StatusInternalServerError, err.Error())
-		return
-	}
-	notice := &Banner{
-		Level:       "success",
-		Title:       h.t(r.Context(), "bonds.notice_cpi_saved_title"),
-		Message:     h.t(r.Context(), "bonds.notice_cpi_saved_msg", "ym", yearMonth),
-		Dismissible: true,
-	}
-	h.finishCRUDOrOverview(w, r, isCRUD, true, asOf, asOfRaw, crudValsFromForm(form), notice, nil)
-}
-
-func (h *bondsHandlers) handleDeleteCPI(w http.ResponseWriter, r *http.Request) {
-	yearMonth := strings.TrimSpace(r.PathValue("year_month"))
-	asOfRaw := r.URL.Query().Get("as_of")
-	asOf, ok := parseAsOfOr400(w, asOfRaw)
-	if !ok {
-		return
-	}
-	isCRUD := bondsIsCRUDView(r, nil)
-	deleted, err := bondsPkg.DeleteCPIMonthly(r.Context(), h.queries(), yearMonth)
-	if err != nil {
-		writeJSONDetail(w, http.StatusInternalServerError, err.Error())
-		return
-	}
-	if !deleted {
-		writeJSONDetail(w, http.StatusNotFound, "CPI entry not found")
-		return
-	}
-	notice := &Banner{
-		Level:       "info",
-		Title:       h.t(r.Context(), "bonds.notice_cpi_deleted_title"),
-		Message:     h.t(r.Context(), "bonds.notice_cpi_deleted_msg", "ym", yearMonth),
-		Dismissible: true,
-	}
-	h.finishCRUDOrOverview(w, r, isCRUD, true, asOf, asOfRaw, crudQueryVals(r.URL.Query()), notice, nil)
 }
