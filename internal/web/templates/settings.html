@@ -1,3 +1,7 @@
+{{define "head_extra"}}
+<link rel="stylesheet" href="/static/css/settings.css?v={{ .AppVersion }}">
+{{end}}
+
 {{define "content"}}
 <header class="page-header">
   <div>
@@ -6,6 +10,9 @@
   </div>
 </header>
 {{template "settings_tabs" .}}
-{{template "settings_form" .}}
-{{template "settings_benchmarks" .}}
+<div class="settings-stack">
+  {{template "settings_form" .}}
+  {{template "settings_benchmarks" .}}
+  {{template "settings_provider" .}}
+</div>
 {{end}}

@@ -572,13 +572,13 @@ func TestSettingsBenchmarksQuickAddPresetDeletePricesAndCap(t *testing.T) {
 		`<input type="hidden" name="symbol" value="ETFBW20TR.WA">`,
 		`<input type="hidden" name="symbol" value="^GSPC">`,
 		`<input type="hidden" name="symbol" value="^N225">`,
-		`<div class="form-checkbox-row benchmark-settings-item">`,
+		`<div class="benchmark-settings-item">`,
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("GET /settings missing %q", want)
 		}
 	}
-	if strings.Contains(body, `<label class="form-checkbox-row benchmark-settings-item">`) {
+	if strings.Contains(body, `<label class="benchmark-settings-item">`) || strings.Contains(body, `<label class="form-checkbox-row benchmark-settings-item">`) {
 		t.Errorf("GET /settings must not wrap delete form in <label>")
 	}
 
