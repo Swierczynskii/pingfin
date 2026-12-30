@@ -31,7 +31,7 @@
         inflationBtn.title = inflationBtn.dataset.cpiDisabledTitle || I18N.cpiPillarsDisabled || "";
       }
       if (cpiNote) {
-        cpiNote.style.display = "none";
+        cpiNote.hidden = true;
       }
     } else {
       if (savedShowInflation !== null) {
@@ -179,7 +179,7 @@
     activeChart = chart;
     const cpiNote = document.getElementById("dashboard-cpi-note");
     if (cpiNote) {
-      cpiNote.style.display = "none";
+      cpiNote.hidden = true;
     }
     const currency = payload.currency || "";
     const renderedSeries = [];
@@ -285,7 +285,7 @@
             format: (val) => PingFinCharts.formatCurrencyValue(val, currency)
           });
         } else if (cpiNote) {
-          cpiNote.style.display = "block";
+          cpiNote.hidden = false;
         }
       }
     }

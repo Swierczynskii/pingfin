@@ -48,11 +48,18 @@
     modePanels.forEach((panel) => {
       panel.hidden = panel.dataset.allocationModePanel !== target;
     });
-    const viewGroup = document.querySelector("[data-allocation-view-group]");
-    if (viewGroup) {
-      viewGroup.hidden = target !== "assets";
-    }
-    if (target === "assets") {
+    const isAssets = target === "assets";
+    const viewButtons = document.querySelectorAll("[data-allocation-view]");
+    viewButtons.forEach((btn) => {
+      btn.disabled = !isAssets;
+      btn.setAttribute("aria-disabled", isAssets ? "false" : "true");
+      if (isAssets) {
+        btn.removeAttribute("title");
+      } else {
+        btn.title = btn.dataset.viewDisabledTitle || "";
+      }
+    });
+    if (isAssets) {
       applyAllocationView(activeAllocationView);
     }
     try {
@@ -63,6 +70,8 @@
     const tabButtons = document.querySelectorAll("[data-allocation-view]");
     tabButtons.forEach((btn) => {
       btn.onclick = function() {
+        if (btn.disabled || activeAllocationMode !== "assets")
+          return;
         applyAllocationView(btn.dataset.allocationView || "treemap");
       };
     });

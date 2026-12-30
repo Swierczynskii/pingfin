@@ -397,6 +397,7 @@
   "dashboard.allocation_pillars_title": "Asset Class Pillars",
   "dashboard.allocation_title": "Portfolio Allocation",
   "dashboard.allocation_view_aria": "Allocation chart view",
+  "dashboard.allocation_view_disabled": "View switch is only available in Assets mode",
   "dashboard.allocation_view_label": "View:",
   "dashboard.allocation_wrapper_title": "Tax Wrapper",
   "dashboard.awaiting_entries": "Awaiting initial ledger entries",

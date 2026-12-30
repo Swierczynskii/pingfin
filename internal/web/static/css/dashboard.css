@@ -100,10 +100,12 @@
 }
 
 .allocation-panel[hidden],
-.allocation-mode-panel[hidden],
-.allocation-view-group[hidden],
-.allocation-view-cluster[hidden] {
+.allocation-mode-panel[hidden] {
   display: none;
+}
+
+.allocation-panel {
+  min-height: 22rem;
 }
 
 .allocation-breakdown-title {
@@ -262,6 +264,7 @@
   grid-template-columns: minmax(14rem, 17.5rem) minmax(0, 1fr);
   align-items: center;
   gap: var(--space-6);
+  min-height: 22rem;
   max-width: 56rem;
   padding: var(--space-5) var(--space-6);
   border: 1px solid var(--color-border-subtle);
@@ -551,4 +554,14 @@
 
 .rebalance-cash-form .rebalance-actions {
   margin-top: 0;
+}
+
+.chart-cpi-note {
+  margin-top: var(--space-2);
+  min-height: 1.4em;
+}
+
+.chart-cpi-note[hidden] {
+  display: block;
+  visibility: hidden;
 }

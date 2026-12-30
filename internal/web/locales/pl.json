@@ -397,6 +397,7 @@
   "dashboard.allocation_pillars_title": "Filary klas aktywów",
   "dashboard.allocation_title": "Alokacja portfela",
   "dashboard.allocation_view_aria": "Widok wykresu alokacji",
+  "dashboard.allocation_view_disabled": "Przełączanie widoku jest dostępne tylko w trybie Aktywa",
   "dashboard.allocation_view_label": "Widok:",
   "dashboard.allocation_wrapper_title": "Opakowanie podatkowe",
   "dashboard.awaiting_entries": "Oczekiwanie na pierwsze wpisy w księdze",

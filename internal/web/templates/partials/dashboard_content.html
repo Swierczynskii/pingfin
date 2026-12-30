@@ -165,6 +165,7 @@
             aria-selected="true"
             aria-controls="allocation-panel-treemap"
             data-allocation-view="treemap"
+            data-view-disabled-title="{{ t "dashboard.allocation_view_disabled" }}"
           >{{ t "dashboard.view_treemap" }}</button>
           <button
             type="button"
@@ -174,6 +175,7 @@
             aria-selected="false"
             aria-controls="allocation-panel-donut"
             data-allocation-view="donut"
+            data-view-disabled-title="{{ t "dashboard.allocation_view_disabled" }}"
           >{{ t "dashboard.view_donut" }}</button>
         </div>
       </div>
@@ -432,7 +434,7 @@
     ></div>
     <div class="chart-hover-panel" data-chart-hover hidden></div>
   </div>
-  <p id="dashboard-cpi-note" class="section-note" style="display: none; margin-top: var(--space-2);">
+  <p id="dashboard-cpi-note" class="section-note chart-cpi-note" hidden>
     {{ t "dashboard.cpi_missing_note" }}
   </p>
   <div class="chart-legend">

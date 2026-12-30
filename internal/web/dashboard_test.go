@@ -383,6 +383,7 @@ func TestDashboardAllocationBreakdownModes(t *testing.T) {
 			`data-allocation-mode="currency"`, `data-allocation-mode="wrapper"`,
 			`data-allocation-mode-panel="assets"`, `data-allocation-mode-panel="pillars"`,
 			`data-allocation-mode-panel="currency"`, `data-allocation-mode-panel="wrapper"`,
+			`data-view-disabled-title`,
 			"Assets", "Pillars", "Currency Exposure", "Tax Wrapper",
 			"Group by:", "View:", "Range:", "Series:", "Currency:",
 			"PLN", "USD", "STANDARD", "IKE",
@@ -396,7 +397,7 @@ func TestDashboardAllocationBreakdownModes(t *testing.T) {
 	}
 	allocJS, err := os.ReadFile(filepath.Join("static", "js", "dashboard-allocation.js"))
 	dashMust(t, err, "read dashboard-allocation.js")
-	for _, want := range []string{"pingfin.allocationMode", "applyAllocationMode"} {
+	for _, want := range []string{"pingfin.allocationMode", "applyAllocationMode", "aria-disabled", "viewDisabledTitle"} {
 		if !strings.Contains(string(allocJS), want) {
 			t.Errorf("dashboard-allocation.js missing %q", want)
 		}
@@ -422,9 +423,14 @@ func TestDashboardAllocationBreakdownModes(t *testing.T) {
 	}
 	css, err := os.ReadFile(filepath.Join("static", "css", "dashboard.css"))
 	dashMust(t, err, "read dashboard.css")
-	for _, want := range []string{".allocation-mode-panel[hidden]", ".allocation-view-group[hidden]", ".allocation-view-cluster[hidden]", ".allocation-breakdown-title"} {
+	for _, want := range []string{".allocation-mode-panel[hidden]", ".allocation-panel[hidden]", ".allocation-breakdown-title"} {
 		if !strings.Contains(string(css), want) {
 			t.Errorf("dashboard.css missing %q", want)
+		}
+	}
+	for _, forbid := range []string{".allocation-view-group[hidden]", ".allocation-view-cluster[hidden]"} {
+		if strings.Contains(string(css), forbid) {
+			t.Errorf("dashboard.css should not hide %q", forbid)
 		}
 	}
 }
@@ -572,7 +578,7 @@ func TestDashboardCPIToggleDisabledInPillarsMode(t *testing.T) {
 		"if (savedShowInflation === null)",
 		"showInflation = savedShowInflation;",
 		"savedShowInflation = null;",
-		`cpiNote.style.display = "none";`,
+		`cpiNote.hidden = true;`,
 	} {
 		if !strings.Contains(string(dashboardJS), want) {
 			t.Errorf("pin-32lx JS missing %q", want)
