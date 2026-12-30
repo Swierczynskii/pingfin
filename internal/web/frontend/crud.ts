@@ -140,27 +140,6 @@ document.body.addEventListener("click", function (evt) {
     }
     return;
   }
-  const prefillBtn = target ? target.closest("[data-prefill-cpi]") : null;
-  if (prefillBtn) {
-    const ym = prefillBtn.getAttribute("data-prefill-cpi");
-    const panel = document.getElementById("bond-cpi-panel") as HTMLDetailsElement | null;
-    if (panel) {
-      panel.open = true;
-    }
-    const monthInput = document.getElementById("crud-cpi-month") as HTMLInputElement | null;
-    const yoyInput = document.getElementById("crud-cpi-yoy") as HTMLInputElement | null;
-    if (monthInput && ym) {
-      monthInput.value = ym;
-    }
-    const section = document.getElementById("cpi-overrides");
-    if (section && section.scrollIntoView) {
-      section.scrollIntoView({ behavior: "smooth", block: "start" });
-    }
-    if (yoyInput) {
-      yoyInput.focus();
-    }
-    return;
-  }
   const openLink = target ? target.closest("[data-open-panel]") : null;
   if (openLink) {
     const panelId = openLink.getAttribute("data-open-panel");

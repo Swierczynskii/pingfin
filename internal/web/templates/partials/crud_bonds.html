@@ -25,10 +25,9 @@
         <div class="banner-message">
           {{t "bonds.cpi_missing_prefix"}}
           {{range .missing_cpi_months}}
-            <button type="button" class="badge badge-warning badge-btn" data-prefill-cpi="{{.}}">{{.}}</button>
+            <span class="badge badge-warning">{{.}}</span>
           {{end}}
-          {{t "bonds.cpi_missing_suffix"}}
-          <span class="text-subtle">{{t "bonds.cpi_missing_click_hint"}}</span>
+          &mdash; {{t "bonds.cpi_missing_overview_suffix"}}
         </div>
       </div>
     </div>

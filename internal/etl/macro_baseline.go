@@ -13,10 +13,10 @@ import (
 	"pingfin/internal/db/sqlcdb"
 )
 
-//go:embed data/cpi_baseline_1998_2025.csv
+//go:embed baselines/cpi_baseline_1998_2025.csv
 var cpiBaselineCSV []byte
 
-//go:embed data/nbp_ref_baseline_1998_2025.csv
+//go:embed baselines/nbp_ref_baseline_1998_2025.csv
 var nbpRefBaselineCSV []byte
 
 func SeedCPIBaseline(ctx context.Context, q *sqlcdb.Queries) (int64, error) {

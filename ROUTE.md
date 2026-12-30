@@ -72,7 +72,7 @@ Package-local shared files to reuse within their domains:
 ### ETL (`internal/etl/`)
 - Coordination & CLI: `coordinator.go` (`etl_runs` lifecycle, stale-lock recovery, `EtlLock` via `filelock`), `cli.go` & `cli_flags.go` (`RunCLI`/`RunETLArgs`)
 - HTTP & shared primitives: `http.go` (`HTTPFetcher`), `retry.go`, `market_models.go`, `market_hours.go`
-- Macro & FX: `nbp_client.go`, `nbp_sync.go` (NBP Table A FX), `nbp_ref.go` (NBP reference rate archive XML), `cpi_client.go`, `cpi_sync.go` (GUS DBW monthly YoY CPI), `macro_baseline.go` & `data/` (`cpi_baseline_1998_2025.csv`, `nbp_ref_baseline_1998_2025.csv` embedded 1998–2025 baselines)
+- Macro & FX: `nbp_client.go`, `nbp_sync.go` (NBP Table A FX), `nbp_ref.go` (NBP reference rate archive XML), `cpi_client.go`, `cpi_sync.go` (GUS DBW monthly YoY CPI), `macro_baseline.go` & `baselines/` (`cpi_baseline_1998_2025.csv`, `nbp_ref_baseline_1998_2025.csv` embedded 1998–2025 baselines)
 - Market prices & fundamentals: `market_sync.go`, `market_store.go`, `instrument_activity.go` (split-adjusted active holdings & closed holding window detection), `benchmark_sync.go` (curated index histories into `benchmark_prices`), `yfinance_provider.go` & `yfinance_subprocess.go` (embeds `yfinance_fetch.py`; converts per-gram instruments and skips fundamentals for non-`UNIT` quantity units), `fundamentals.go`
 - Live quotes: `live_quotes.go` (`QuoteLock`), `live_quotes_loop.go` (background poller), `live_quotes_sync.go` & `live_quotes_parse.go` (per-gram quote conversion combined with pence scaling)
 
