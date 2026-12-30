@@ -1,0 +1,102 @@
+{{define "crud_overview_section"}}
+<div class="operations-toolbar">
+  <div class="operations-actions" role="group" aria-label="{{t "operations.actions_aria"}}">
+    <a class="btn btn-primary btn-sm" href="/import">{{t "operations.action_import"}}</a>
+    <a class="btn btn-sm" href="/transactions?new=1" hx-get="/transactions?new=1" hx-target="#crud-workspace" hx-swap="outerHTML" hx-push-url="true">{{t "operations.action_add_tx"}}</a>
+    <a class="btn btn-sm" href="/transactions/bonds?new=1" hx-get="/transactions/bonds?new=1" hx-target="#crud-workspace" hx-swap="outerHTML" hx-push-url="true">{{t "operations.action_add_bond"}}</a>
+  </div>
+  <form class="operations-as-of" method="get" action="/operations" hx-get="/operations" hx-target="#crud-workspace" hx-swap="outerHTML" hx-push-url="true">
+    <label for="operations-as-of-input">{{t "operations.as_of_label"}}</label>
+    <input id="operations-as-of-input" type="date" name="as_of" value="{{.as_of}}">
+    <button type="submit" class="btn btn-sm">{{t "operations.as_of_apply"}}</button>
+  </form>
+</div>
+
+<section class="summary-strip" aria-label="{{t "operations.summary_aria"}}">
+  <a class="summary-item summary-item-link" href="/accounts" hx-get="/accounts" hx-target="#crud-workspace" hx-swap="outerHTML" hx-push-url="true">
+    <span class="summary-label">{{t "operations.stat_accounts"}}</span>
+    <span class="summary-value">{{.summary.AccountsCount}}</span>
+  </a>
+  <a class="summary-item summary-item-link" href="/instruments" hx-get="/instruments" hx-target="#crud-workspace" hx-swap="outerHTML" hx-push-url="true">
+    <span class="summary-label">{{t "operations.stat_instruments"}}</span>
+    <span class="summary-value">{{.summary.InstrumentsCount}}</span>
+  </a>
+  <a class="summary-item summary-item-link" href="/transactions" hx-get="/transactions" hx-target="#crud-workspace" hx-swap="outerHTML" hx-push-url="true">
+    <span class="summary-label">{{t "operations.stat_transactions"}}</span>
+    <span class="summary-value">{{.summary.TransactionsCount}}</span>
+  </a>
+  <a class="summary-item summary-item-link" href="/transactions/bonds" hx-get="/transactions/bonds" hx-target="#crud-workspace" hx-swap="outerHTML" hx-push-url="true">
+    <span class="summary-label">{{t "operations.stat_bond_lots"}}</span>
+    <span class="summary-value">{{.summary.BondLotsCount}}</span>
+  </a>
+</section>
+
+{{if .Limits}}
+  {{if .Limits.HasContributions}}
+  <section class="limit-tracker" aria-label="{{t "investments.limits_aria"}}">
+    <div class="section-header">
+      <h2 class="section-title">{{t "investments.limits_title" "year" .Limits.Year}}</h2>
+      <span class="section-note">{{t "investments.limits_note"}}</span>
+    </div>
+    <div class="limit-grid">
+      {{range .Limits.ContributionRows}}
+      <div class="limit-card{{if .IsOver}} limit-card--over{{end}}">
+        <div class="limit-card-head">
+          <span class="limit-card-label">{{.Label}}{{if .SubLabel}} <span class="text-subtle">{{.SubLabel}}</span>{{end}}</span>
+          <span class="limit-card-pct mono">{{.PercentStr}}</span>
+        </div>
+        <div class="limit-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{.PercentNow}}" aria-label="{{.Label}}">
+          <div class="limit-bar-fill" style="{{.BarStyle}}"></div>
+        </div>
+        <div class="limit-card-meta mono">
+          <span class="privacy-mask">{{.ContributedStr}} / {{.LimitStr}}</span>
+          <span class="privacy-mask">{{t "investments.limits_remaining"}} {{.RemainingStr}}</span>
+        </div>
+        {{if .IsOver}}<div class="limit-card-warning">{{t "investments.limits_over"}}</div>{{end}}
+      </div>
+      {{end}}
+    </div>
+  </section>
+  {{end}}
+
+  {{if .Limits.HasOKI}}
+  <section class="limit-tracker" aria-label="{{t "operations.oki_aria"}}">
+    <div class="section-header">
+      <h2 class="section-title">{{t "operations.oki_title"}}</h2>
+      <span class="section-note">{{t "operations.oki_note" "as_of" .as_of}}</span>
+    </div>
+    <div class="limit-grid">
+      {{range .Limits.OKIRows}}
+      <div class="limit-card{{if .IsOver}} limit-card--over{{end}}">
+        <div class="limit-card-head">
+          <span class="limit-card-label">{{.Label}}</span>
+          <span class="limit-card-pct mono">{{.PercentStr}}</span>
+        </div>
+        <div class="limit-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{.PercentNow}}" aria-label="{{.Label}}">
+          <div class="limit-bar-fill" style="{{.BarStyle}}"></div>
+        </div>
+        <div class="limit-card-meta mono">
+          <span class="privacy-mask">{{.ValueStr}} / {{.LimitStr}}</span>
+          <span class="privacy-mask">{{t "investments.limits_remaining"}} {{.RemainingStr}}</span>
+        </div>
+        <div class="limit-card-meta">
+          <span class="privacy-mask">{{.BreakdownStr}}</span>
+        </div>
+        {{if .IsOver}}<div class="limit-card-warning">{{t "operations.oki_over"}}</div>{{end}}
+      </div>
+      {{end}}
+    </div>
+  </section>
+  {{end}}
+{{else}}
+<section class="limit-tracker" aria-label="{{t "operations.limits_empty_title"}}">
+  <div class="empty-state">
+    <div class="empty-state-title">{{t "operations.limits_empty_title"}}</div>
+    <p>{{t "operations.limits_empty_body"}}</p>
+    <div class="empty-actions">
+      <a class="btn btn-primary btn-sm" href="/accounts?new=1" hx-get="/accounts?new=1" hx-target="#crud-workspace" hx-swap="outerHTML" hx-push-url="true">{{t "operations.limits_empty_cta"}}</a>
+    </div>
+  </div>
+</section>
+{{end}}
+{{end}}

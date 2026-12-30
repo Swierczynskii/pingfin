@@ -119,7 +119,7 @@ func TestCRUDAccountsCycleAndPartials(t *testing.T) {
 
 	full := env.get("/accounts", nil)
 	assertStatus(t, full, http.StatusOK, "GET /accounts full")
-	assertContains(t, full, "<!DOCTYPE html>", `id="crud-workspace"`, "Ledger")
+	assertContains(t, full, "<!DOCTYPE html>", `id="crud-workspace"`, "Operations")
 	partial := env.get("/accounts", map[string]string{"HX-Request": "true"})
 	assertStatus(t, partial, http.StatusOK, "GET /accounts htmx")
 	assertNotContains(t, partial, "<!DOCTYPE html>")

@@ -177,16 +177,6 @@ func invHandleOverview(s *Server, mgr *db.DBManager, w http.ResponseWriter, r *h
 	}
 	report := entry.report
 	settings := loadSettingsSafeCtx(r, mgr)
-	limits, err := portfolio.ComputeContributionLimits(r.Context(), mgr.ReadQueries(), portfolio.LimitOptions{
-		AsOfDate:        &f.asOf,
-		IKZEMode:        settings.IKZELimitMode,
-		IKECustomLimit:  invParseCustomLimit(settings.IKECustomLimit),
-		IKZECustomLimit: invParseCustomLimit(settings.IKZECustomLimit),
-	})
-	if err != nil {
-		writeJSONDetail(w, http.StatusInternalServerError, err.Error())
-		return
-	}
 	filterQS := invBuildQueryString(f.currency, f.accountID, f.taxWrapper, f.groupBy, f.asOfRaw)
 	lang := LangFromContext(r.Context())
 	benchmarkOptions := invLocalizedBenchmarkOptions(s, mgr, r)
@@ -197,7 +187,6 @@ func invHandleOverview(s *Server, mgr *db.DBManager, w http.ResponseWriter, r *h
 		"ActiveNav":           "investments",
 		"Report":              reportView,
 		"MonthlyReturns":      invMonthlyReturnsViewFrom(entry.series),
-		"Limits":              invLimitsViewFrom(limits, s.Translator(), lang),
 		"BenchmarkOptions":    benchmarkOptions,
 		"AsOfRaw":             strings.TrimSpace(f.asOfRaw),
 		"PerformanceURL":      invPerformanceURL(f.currency, f.accountID, f.taxWrapper, f.asOfRaw),

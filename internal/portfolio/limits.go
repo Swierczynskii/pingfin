@@ -13,6 +13,11 @@ import (
 	"pingfin/internal/timeutil"
 )
 
+const (
+	okiTotalThresholdMinor     int64 = 10_000_000
+	okiCashBondsThresholdMinor int64 = 2_500_000
+)
+
 type IKZELimitMode string
 
 const (
@@ -58,17 +63,35 @@ type ContributionLimitStatus struct {
 	OverLimit   bool
 }
 
+type OKILimitStatus struct {
+	TotalThreshold     decimal.Decimal
+	TotalValue         decimal.Decimal
+	TotalRemaining     decimal.Decimal
+	TotalPercentUsed   decimal.Decimal
+	TotalOver          bool
+	CashBondsThreshold decimal.Decimal
+	CashBondsValue     decimal.Decimal
+	CashBondsRemaining decimal.Decimal
+	CashBondsPercent   decimal.Decimal
+	CashBondsOver      bool
+	PositionsValue     decimal.Decimal
+	CashValue          decimal.Decimal
+	BondsValue         decimal.Decimal
+}
+
 type ContributionLimits struct {
 	Year     int
 	HasIKE   bool
 	HasIKZE  bool
+	HasOKI   bool
 	IKE      ContributionLimitStatus
 	IKZE     ContributionLimitStatus
+	OKI      OKILimitStatus
 	IKZEMode IKZELimitMode
 }
 
 func (c ContributionLimits) Visible() bool {
-	return c.HasIKE || c.HasIKZE
+	return c.HasIKE || c.HasIKZE || c.HasOKI
 }
 
 func normalizeIKZELimitMode(raw string) IKZELimitMode {
@@ -169,17 +192,121 @@ func depositContributionsByWrapper(ctx context.Context, q *sqlcdb.Queries, asOf,
 	return ike, ikze, nil
 }
 
-func bondContributionsByWrapper(ctx context.Context, q *sqlcdb.Queries, asOf, yearStart time.Time, accounts map[int64]sqlcdb.Account) (decimal.Decimal, decimal.Decimal, bool, bool, error) {
+func buildOKIThresholdValues(threshold, value decimal.Decimal) (decimal.Decimal, decimal.Decimal, bool) {
+	value = quantizeMoney(value)
+	remaining := quantizeMoney(threshold.Sub(value))
+	pct := decZero
+	over := false
+	if threshold.GreaterThan(decZero) {
+		pct = quantizePct(value.Div(threshold).Mul(decHundred))
+		over = value.GreaterThan(threshold)
+	}
+	return remaining, pct, over
+}
+
+func emptyOKILimitStatus() OKILimitStatus {
+	totalThreshold := limitPLN(okiTotalThresholdMinor)
+	cashBondsThreshold := limitPLN(okiCashBondsThresholdMinor)
+	return OKILimitStatus{
+		TotalThreshold:     totalThreshold,
+		TotalValue:         quantizeMoney(decZero),
+		TotalRemaining:     totalThreshold,
+		TotalPercentUsed:   quantizePct(decZero),
+		CashBondsThreshold: cashBondsThreshold,
+		CashBondsValue:     quantizeMoney(decZero),
+		CashBondsRemaining: cashBondsThreshold,
+		CashBondsPercent:   quantizePct(decZero),
+		PositionsValue:     quantizeMoney(decZero),
+		CashValue:          quantizeMoney(decZero),
+		BondsValue:         quantizeMoney(decZero),
+	}
+}
+
+func computeOKILimitStatus(ctx context.Context, q *sqlcdb.Queries, asOf time.Time, accounts map[int64]sqlcdb.Account) (OKILimitStatus, error) {
+	totalThreshold := limitPLN(okiTotalThresholdMinor)
+	cashBondsThreshold := limitPLN(okiCashBondsThresholdMinor)
+	rd, err := loadReportData(ctx, q, asOf, time.Now(), nil, "OKI")
+	if err != nil {
+		return OKILimitStatus{}, err
+	}
+	includePerf := false
+	report, _, err := computeReportFromData(ctx, q, rd, ReportOptions{
+		ReportingCurrency:  string(CurrencyPLN),
+		TaxWrapper:         "OKI",
+		AsOfDate:           &asOf,
+		IncludePerformance: &includePerf,
+	})
+	if err != nil {
+		return OKILimitStatus{}, err
+	}
+	positionsVal := quantizeMoney(report.Summary.TotalValue)
+	nwData, err := loadNetWorthDataShared(ctx, q, asOf, CurrencyPLN, rd)
+	if err != nil {
+		return OKILimitStatus{}, err
+	}
+	cashVal := decZero
+	for _, bucket := range nwData.latestCashBuckets() {
+		acc, ok := accounts[bucket.accountID]
+		if !ok || !strings.EqualFold(strings.TrimSpace(acc.TaxWrapper), "OKI") {
+			continue
+		}
+		converted := quantizeMoney(nwData.fx.convert(bucket.balance, bucket.currency, "PLN", asOf, nil))
+		cashVal = cashVal.Add(converted)
+	}
+	cashVal = quantizeMoney(cashVal)
+	bondsVal := decZero
+	for i, lot := range nwData.bondLots {
+		if !strings.EqualFold(strings.TrimSpace(string(lot.TaxWrapper)), "OKI") {
+			continue
+		}
+		if dateOnly(lot.PurchaseDate).After(asOf) {
+			continue
+		}
+		valuation := nwData.bondEvaluators[i].Valuate(asOf)
+		if valuation.RemainingQuantity <= 0 {
+			continue
+		}
+		lotPln := money.MinorToDecimal(valuation.EarlyRedemptionNetValueMinor)
+		bondsVal = bondsVal.Add(lotPln)
+	}
+	bondsVal = quantizeMoney(bondsVal)
+	cashBondsVal := quantizeMoney(cashVal.Add(bondsVal))
+	totalVal := quantizeMoney(positionsVal.Add(cashBondsVal))
+	totalRem, totalPct, totalOver := buildOKIThresholdValues(totalThreshold, totalVal)
+	cbRem, cbPct, cbOver := buildOKIThresholdValues(cashBondsThreshold, cashBondsVal)
+	return OKILimitStatus{
+		TotalThreshold:     totalThreshold,
+		TotalValue:         totalVal,
+		TotalRemaining:     totalRem,
+		TotalPercentUsed:   totalPct,
+		TotalOver:          totalOver,
+		CashBondsThreshold: cashBondsThreshold,
+		CashBondsValue:     cashBondsVal,
+		CashBondsRemaining: cbRem,
+		CashBondsPercent:   cbPct,
+		CashBondsOver:      cbOver,
+		PositionsValue:     positionsVal,
+		CashValue:          cashVal,
+		BondsValue:         bondsVal,
+	}, nil
+}
+
+func bondContributionsByWrapper(ctx context.Context, q *sqlcdb.Queries, asOf, yearStart time.Time, accounts map[int64]sqlcdb.Account) (decimal.Decimal, decimal.Decimal, bool, bool, bool, error) {
 	ike := decZero
 	ikze := decZero
 	hasIKE := false
 	hasIKZE := false
+	hasOKI := false
 	rows, err := q.ListBondPurchases(ctx)
 	if err != nil {
-		return decZero, decZero, false, false, fmt.Errorf("list bond purchases: %w", err)
+		return decZero, decZero, false, false, false, fmt.Errorf("list bond purchases: %w", err)
 	}
 	for _, row := range rows {
 		wrapper := strings.ToUpper(strings.TrimSpace(row.TaxWrapper))
+		if wrapper == "OKI" {
+			hasOKI = true
+			continue
+		}
 		if !isLimitWrapper(wrapper) {
 			continue
 		}
@@ -190,7 +317,7 @@ func bondContributionsByWrapper(ctx context.Context, q *sqlcdb.Queries, asOf, ye
 		}
 		purchaseDate, err := parseDate(row.PurchaseDate)
 		if err != nil {
-			return decZero, decZero, false, false, err
+			return decZero, decZero, false, false, false, err
 		}
 		if purchaseDate.Before(yearStart) || purchaseDate.After(asOf) {
 			continue
@@ -208,7 +335,7 @@ func bondContributionsByWrapper(ctx context.Context, q *sqlcdb.Queries, asOf, ye
 			ikze = ikze.Add(value)
 		}
 	}
-	return ike, ikze, hasIKE, hasIKZE, nil
+	return ike, ikze, hasIKE, hasIKZE, hasOKI, nil
 }
 
 func ComputeContributionLimits(ctx context.Context, q *sqlcdb.Queries, opts LimitOptions) (*ContributionLimits, error) {
@@ -216,7 +343,7 @@ func ComputeContributionLimits(ctx context.Context, q *sqlcdb.Queries, opts Limi
 	year := asOf.Year()
 	yearStart := timeutil.Date(year, time.January, 1)
 	mode := normalizeIKZELimitMode(opts.IKZEMode)
-	result := &ContributionLimits{Year: year, IKZEMode: mode}
+	result := &ContributionLimits{Year: year, IKZEMode: mode, OKI: emptyOKILimitStatus()}
 	if q == nil {
 		ikeLimit, ikzeLimit := resolveContributionLimits(year, mode, opts.IKECustomLimit, opts.IKZECustomLimit)
 		result.IKE = buildContributionLimitStatus("IKE", year, ikeLimit, decZero)
@@ -235,6 +362,8 @@ func ComputeContributionLimits(ctx context.Context, q *sqlcdb.Queries, opts Limi
 			result.HasIKE = true
 		case "IKZE":
 			result.HasIKZE = true
+		case "OKI":
+			result.HasOKI = true
 		}
 	}
 	fx, err := loadFXConverter(ctx, q, asOf)
@@ -245,7 +374,7 @@ func ComputeContributionLimits(ctx context.Context, q *sqlcdb.Queries, opts Limi
 	if err != nil {
 		return nil, err
 	}
-	ikeBonds, ikzeBonds, bondHasIKE, bondHasIKZE, err := bondContributionsByWrapper(ctx, q, asOf, yearStart, accounts)
+	ikeBonds, ikzeBonds, bondHasIKE, bondHasIKZE, bondHasOKI, err := bondContributionsByWrapper(ctx, q, asOf, yearStart, accounts)
 	if err != nil {
 		return nil, err
 	}
@@ -255,8 +384,18 @@ func ComputeContributionLimits(ctx context.Context, q *sqlcdb.Queries, opts Limi
 	if bondHasIKZE {
 		result.HasIKZE = true
 	}
+	if bondHasOKI {
+		result.HasOKI = true
+	}
 	ikeLimit, ikzeLimit := resolveContributionLimits(year, mode, opts.IKECustomLimit, opts.IKZECustomLimit)
 	result.IKE = buildContributionLimitStatus("IKE", year, ikeLimit, ikeDeposits.Add(ikeBonds))
 	result.IKZE = buildContributionLimitStatus("IKZE", year, ikzeLimit, ikzeDeposits.Add(ikzeBonds))
+	if result.HasOKI {
+		okiStatus, err := computeOKILimitStatus(ctx, q, asOf, accounts)
+		if err != nil {
+			return nil, err
+		}
+		result.OKI = okiStatus
+	}
 	return result, nil
 }

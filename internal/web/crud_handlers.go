@@ -41,6 +41,7 @@ var crudTemplateFiles = []string{
 	"templates/partials/crud_workspace.html",
 	"templates/partials/crud_pagination.html",
 	"templates/partials/crud_tabs.html",
+	"templates/partials/crud_overview.html",
 	"templates/partials/crud_accounts.html",
 	"templates/partials/crud_instruments.html",
 	"templates/partials/crud_transactions.html",
@@ -98,7 +99,7 @@ func (h *crudHandlers) baseContext(spec *crudSpec, sectionData map[string]any, f
 	openForm := editID > 0 || (out != nil && out.has())
 	data := map[string]any{
 		"Title":               spec.title,
-		"ActiveNav":           "transactions",
+		"ActiveNav":           "operations",
 		"active_section":      spec.section,
 		"use_htmx_tabs":       true,
 		"tax_wrappers":        db.TaxWrappers,
@@ -363,8 +364,9 @@ func (h *crudHandlers) handleBondsCRUD(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	openCPI := parseCheckbox(r.URL.Query().Get("cpi"), true)
+	openPurchase := parseCheckbox(r.URL.Query().Get("new"), true)
 	bh := &bondsHandlers{s: h.s, mgr: h.mgr}
-	data := bh.crudContext(r.Context(), r, asOf, bondsCRUDOpts{openCPI: openCPI})
+	data := bh.crudContext(r.Context(), r, asOf, bondsCRUDOpts{openCPI: openCPI, openPurchase: openPurchase})
 	data["use_htmx_tabs"] = true
 	if _, ok := data["notice"]; !ok {
 		data["notice"] = nil
@@ -379,6 +381,7 @@ func RegisterCRUDRoutes(s *Server, mgr *db.DBManager) {
 		name  string
 		files []string
 	}{
+		{"crud_overview", crudTemplateFiles},
 		{"crud_accounts", crudTemplateFiles},
 		{"crud_instruments", crudTemplateFiles},
 		{"crud_transactions", crudTemplateFiles},
@@ -393,6 +396,7 @@ func RegisterCRUDRoutes(s *Server, mgr *db.DBManager) {
 	}
 
 	h := &crudHandlers{s: s, mgr: mgr}
+	s.HandleFunc("GET /operations", h.handleOverview)
 	for _, spec := range crudSpecs(h) {
 		prefix := "/" + spec.section
 		s.HandleFunc("GET "+prefix, h.handleList(spec))

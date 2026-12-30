@@ -223,3 +223,66 @@ func TestContributionLimitsNilQueries(t *testing.T) {
 		t.Fatalf("nil queries result = %+v", got)
 	}
 }
+
+func TestOKIThresholdsMarketValueAndSubLimit(t *testing.T) {
+	t.Parallel()
+	mgr := newTestManager(t)
+	ctx := context.Background()
+
+	okiBroker := mustAccount(t, mgr, db.AccountInput{Name: "OKI Broker", Broker: "XTB", AccountType: "BROKERAGE", TaxWrapper: "OKI", Currency: "PLN"})
+	okiCash := mustAccount(t, mgr, db.AccountInput{Name: "OKI Cash", Broker: "mBank", AccountType: "CASH", TaxWrapper: "OKI", Currency: "PLN"})
+	inst := mustInstrument(t, mgr, db.InstrumentInput{Ticker: "OKIET", Name: "OKI ETF", AssetClass: "ETF", ExchangeMIC: "XWAR", Currency: "PLN"})
+
+	mustTx(t, mgr, db.TransactionInput{AccountID: okiBroker.ID, TxType: "DEPOSIT", TradeDate: "2024-01-10", GrossAmount: dec("60000.00"), Currency: "PLN"})
+	mustTx(t, mgr, db.TransactionInput{
+		AccountID: okiBroker.ID, InstrumentID: &inst.ID, TxType: "BUY", TradeDate: "2024-01-15",
+		Quantity: dec("100"), Price: dec("600.00"), GrossAmount: dec("60000.00"), Currency: "PLN",
+	})
+	if _, err := db.CreateManualPrice(ctx, mgr.Queries(), db.ManualPriceInput{InstrumentID: inst.ID, PriceDate: "2024-02-01", Price: dec("650.00"), Currency: "PLN"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.CreateManualPrice(ctx, mgr.Queries(), db.ManualPriceInput{InstrumentID: inst.ID, PriceDate: "2024-06-01", Price: dec("800.00"), Currency: "PLN"}); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := db.CreateCashBalance(ctx, mgr.Queries(), db.CashBalanceInput{
+		AccountID: okiCash.ID, AsOfDate: "2024-02-01", Currency: "PLN", Balance: dec("10000.00"),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := bonds.CreateBondPurchase(ctx, mgr.Queries(), bonds.BondPurchaseInput{
+		EmissionCode: "EDO0324OKI", SeriesType: bonds.SeriesEDO,
+		PurchaseDate: *asOfPtr("2024-03-01"), Quantity: 160, PurchasePriceMinor: 10_000,
+		TaxWrapper: bonds.TaxOKI, FirstPeriodRateBps: 600, MarginBps: 150, EarlyRedemptionFeeMinor: 0,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	early, err := portfolio.ComputeContributionLimits(ctx, mgr.Queries(), portfolio.LimitOptions{AsOfDate: asOfPtr("2024-02-15")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !early.Visible() || !early.HasOKI {
+		t.Fatalf("expected HasOKI on 2024-02-15: %+v", early)
+	}
+	if !early.OKI.PositionsValue.Equal(dec("65000.00")) || !early.OKI.CashValue.Equal(dec("10000.00")) || !early.OKI.BondsValue.Equal(dec("0.00")) {
+		t.Fatalf("early OKI breakdown = %+v", early.OKI)
+	}
+	if !early.OKI.TotalValue.Equal(dec("75000.00")) || early.OKI.TotalOver || early.OKI.CashBondsOver {
+		t.Fatalf("early OKI totals = %+v", early.OKI)
+	}
+
+	later, err := portfolio.ComputeContributionLimits(ctx, mgr.Queries(), portfolio.LimitOptions{AsOfDate: asOfPtr("2024-06-30")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !later.OKI.PositionsValue.Equal(dec("80000.00")) || !later.OKI.CashValue.Equal(dec("10000.00")) {
+		t.Fatalf("later OKI positions/cash = %+v", later.OKI)
+	}
+	if !later.OKI.BondsValue.GreaterThanOrEqual(dec("16000.00")) {
+		t.Fatalf("later OKI bonds = %s, want >= 16000.00", later.OKI.BondsValue)
+	}
+	if !later.OKI.TotalOver || !later.OKI.CashBondsOver {
+		t.Fatalf("expected both OKI thresholds exceeded: %+v", later.OKI)
+	}
+}

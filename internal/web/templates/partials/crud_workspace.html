@@ -18,7 +18,8 @@
     </div>
   </div>
   {{end}}
-  {{if eq .active_section "accounts"}}{{template "crud_accounts_section" .}}
+  {{if eq .active_section "overview"}}{{template "crud_overview_section" .}}
+  {{else if eq .active_section "accounts"}}{{template "crud_accounts_section" .}}
   {{else if eq .active_section "instruments"}}{{template "crud_instruments_section" .}}
   {{else if eq .active_section "transactions"}}{{template "crud_transactions_section" .}}
   {{else if eq .active_section "cash-balances"}}{{template "crud_cash_balances_section" .}}

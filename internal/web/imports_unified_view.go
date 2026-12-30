@@ -238,7 +238,7 @@ func (h *crudHandlers) unifiedContext(r *http.Request, selectedProfile string, a
 	}
 	data := map[string]any{
 		"Title":               "PingFin | Import",
-		"ActiveNav":           "transactions",
+		"ActiveNav":           "operations",
 		"active_section":      "import",
 		"use_htmx_tabs":       false,
 		"accounts":            accounts,

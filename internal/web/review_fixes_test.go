@@ -161,10 +161,11 @@ func TestReviewImportPageLocaleHTMXAndDropzone(t *testing.T) {
 		t.Fatal("import page tab bar not closed")
 	}
 	tabs := body[tabStart : tabStart+tabEnd+len(`</nav>`)]
+	overviewIdx := strings.Index(tabs, `href="/operations"`)
 	importIdx := strings.Index(tabs, `href="/import"`)
 	txIdx := strings.Index(tabs, `href="/transactions"`)
-	if importIdx < 0 || txIdx < 0 || txIdx > importIdx {
-		t.Error("Transactions tab should be first before Import in transactions tabs")
+	if overviewIdx < 0 || importIdx < 0 || txIdx < 0 || overviewIdx >= importIdx || importIdx >= txIdx {
+		t.Errorf("operations tabs must follow Overview -> Import -> Transactions order (overview=%d, import=%d, tx=%d)", overviewIdx, importIdx, txIdx)
 	}
 	sidebarStart := strings.Index(body, `<nav class="sidebar-nav">`)
 	if sidebarStart < 0 {
@@ -175,11 +176,11 @@ func TestReviewImportPageLocaleHTMXAndDropzone(t *testing.T) {
 		t.Fatal("import page sidebar navigation not closed")
 	}
 	sidebar := body[sidebarStart : sidebarStart+sidebarEnd+len(`</nav>`)]
-	if !strings.Contains(sidebar, `href="/transactions"`) {
-		t.Error("Transactions sidebar link should land on /transactions")
+	if !strings.Contains(sidebar, `href="/operations"`) {
+		t.Error("Operations sidebar link should land on /operations")
 	}
 	if strings.Contains(sidebar, `href="/import"`) {
-		t.Error("Transactions sidebar link should not point directly to /import")
+		t.Error("Operations sidebar link should not point directly to /import")
 	}
 	if strings.Contains(body, `href="/import/bossa"`) || strings.Contains(body, `href="/import/xtb"`) {
 		t.Error("legacy import tabs should be removed")

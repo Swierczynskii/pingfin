@@ -10,7 +10,7 @@ func TestInvestmentsIKEIKZELimitTracker(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
 
-	page := e.mustGet("/investments?as_of=" + asOf)
+	page := e.mustGet("/operations?as_of=" + asOf)
 	e.assertContains(page, "2024 IKE &amp; IKZE contribution limits")
 	e.assertContains(page, "limit-tracker")
 	e.assertContains(page, `class="privacy-mask">0.00 PLN / 23 472.00 PLN</span>`)
@@ -43,7 +43,7 @@ func TestInvestmentsIKEIKZELimitTracker(t *testing.T) {
 		"notes":        {"e2e ike deposit"},
 	}), "Transaction saved")
 
-	page = e.mustGet("/investments?as_of=" + asOf)
+	page = e.mustGet("/operations?as_of=" + asOf)
 	e.assertContains(page, "1 500.00 PLN / 23 472.00 PLN")
 	e.assertContains(page, "21 972.00 PLN")
 
@@ -60,7 +60,7 @@ func TestInvestmentsIKEIKZELimitTracker(t *testing.T) {
 		"notes":                {"e2e ike bond"},
 		"as_of":                {asOf},
 	})
-	page = e.mustGet("/investments?as_of=" + asOf)
+	page = e.mustGet("/operations?as_of=" + asOf)
 	e.assertContains(page, "2 500.00 PLN / 23 472.00 PLN")
 	e.assertContains(page, "20 972.00 PLN")
 
@@ -74,7 +74,7 @@ func TestInvestmentsIKEIKZELimitTracker(t *testing.T) {
 	if got := e.settingValue("ikze_limit_mode"); got != "jdg" {
 		t.Errorf("ikze_limit_mode = %q, want jdg", got)
 	}
-	page = e.mustGet("/investments?as_of=" + asOf)
+	page = e.mustGet("/operations?as_of=" + asOf)
 	e.assertContains(page, "0.00 PLN / 14 083.20 PLN")
 	e.assertContains(page, "JDG")
 
@@ -85,7 +85,7 @@ func TestInvestmentsIKEIKZELimitTracker(t *testing.T) {
 		"ike_custom_limit":   {"30000"},
 		"ikze_custom_limit":  {"16000"},
 	})
-	page = e.mustGet("/investments?as_of=2027-01-01")
+	page = e.mustGet("/operations?as_of=2027-01-01")
 	e.assertContains(page, "2027 IKE &amp; IKZE contribution limits")
 	e.assertContains(page, "30 000.00 PLN")
 	e.assertContains(page, "16 000.00 PLN")
@@ -137,7 +137,7 @@ func TestInvestmentsIKEIKZELimitsMultiCurrencyYearAndBondAccount(t *testing.T) {
 		VALUES (?, 'E2ELINK', 'EDO', '2024-04-01', 10, 10000, 'IKE', 600, 150, 0)`, accountID); err != nil {
 		t.Fatalf("insert linked bond lot: %v", err)
 	}
-	page := e.mustGet("/investments?as_of=2024-06-30")
+	page := e.mustGet("/operations?as_of=2024-06-30")
 	e.assertContains(page, "6 010.00 PLN / 23 472.00 PLN")
 
 	e.mustPostForm("/bonds/purchases", url.Values{
@@ -153,11 +153,11 @@ func TestInvestmentsIKEIKZELimitsMultiCurrencyYearAndBondAccount(t *testing.T) {
 		"notes":                {"e2e unlinked ike bond"},
 		"as_of":                {"2024-06-30"},
 	})
-	page = e.mustGet("/investments?as_of=2024-06-30")
+	page = e.mustGet("/operations?as_of=2024-06-30")
 	e.assertContains(page, "7 010.00 PLN / 23 472.00 PLN")
-	page = e.mustGet("/investments?as_of=2024-12-31")
+	page = e.mustGet("/operations?as_of=2024-12-31")
 	e.assertContains(page, "7 410.00 PLN / 23 472.00 PLN")
-	page = e.mustGet("/investments?as_of=2023-12-31")
+	page = e.mustGet("/operations?as_of=2023-12-31")
 	e.assertContains(page, "2023 IKE &amp; IKZE contribution limits")
 	e.assertContains(page, "4 000.00 PLN / 0.00 PLN")
 
@@ -177,21 +177,69 @@ func TestInvestmentsIKEIKZELimitsMultiCurrencyYearAndBondAccount(t *testing.T) {
 func TestInvestmentsIKEIKZELimitsHiddenWithoutAccountsOrBonds(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
-	e.assertContains(e.mustGet("/investments?as_of="+asOf), "limit-tracker")
+	e.assertContains(e.mustGet("/operations?as_of="+asOf), "IKE &amp; IKZE contribution limits")
 
 	for _, stmt := range []string{
-		"DELETE FROM bond_redemptions WHERE lot_id IN (SELECT id FROM bond_purchases WHERE tax_wrapper IN ('IKE', 'IKZE'))",
-		"DELETE FROM bond_period_rates WHERE lot_id IN (SELECT id FROM bond_purchases WHERE tax_wrapper IN ('IKE', 'IKZE'))",
-		"DELETE FROM bond_purchases WHERE tax_wrapper IN ('IKE', 'IKZE')",
-		"DELETE FROM transactions WHERE account_id IN (SELECT id FROM accounts WHERE tax_wrapper IN ('IKE', 'IKZE'))",
-		"DELETE FROM accounts WHERE tax_wrapper IN ('IKE', 'IKZE')",
+		"DELETE FROM bond_redemptions WHERE lot_id IN (SELECT id FROM bond_purchases WHERE tax_wrapper IN ('IKE', 'IKZE', 'OKI'))",
+		"DELETE FROM bond_period_rates WHERE lot_id IN (SELECT id FROM bond_purchases WHERE tax_wrapper IN ('IKE', 'IKZE', 'OKI'))",
+		"DELETE FROM bond_purchases WHERE tax_wrapper IN ('IKE', 'IKZE', 'OKI')",
+		"DELETE FROM cash_balances WHERE account_id IN (SELECT id FROM accounts WHERE tax_wrapper IN ('IKE', 'IKZE', 'OKI'))",
+		"DELETE FROM transactions WHERE account_id IN (SELECT id FROM accounts WHERE tax_wrapper IN ('IKE', 'IKZE', 'OKI'))",
+		"DELETE FROM accounts WHERE tax_wrapper IN ('IKE', 'IKZE', 'OKI')",
 	} {
 		if _, err := e.mgr.DB().Exec(stmt); err != nil {
 			t.Fatalf("cleanup %q: %v", stmt, err)
 		}
 	}
 
-	page := e.mustGet("/investments?as_of=" + asOf)
-	e.assertNotContains(page, "limit-tracker")
+	page := e.mustGet("/operations?as_of=" + asOf)
 	e.assertNotContains(page, "IKE &amp; IKZE contribution limits")
+	e.assertNotContains(page, "OKI tax-free asset thresholds")
+	e.assertContains(page, "No tax-advantaged accounts yet")
+}
+
+func TestOperationsOKIThresholdTracker(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+
+	e.assertContains(e.mustPostForm("/accounts", url.Values{
+		"name":         {"E2E OKI Cash"},
+		"broker":       {"mBank"},
+		"account_type": {"CASH"},
+		"tax_wrapper":  {"OKI"},
+		"currency":     {"PLN"},
+		"active":       {"true"},
+	}), "Account saved")
+	var cashAccID int64
+	if err := e.mgr.DB().QueryRow("SELECT id FROM accounts WHERE name = 'E2E OKI Cash'").Scan(&cashAccID); err != nil {
+		t.Fatalf("created OKI cash account not persisted: %v", err)
+	}
+	e.assertContains(e.mustPostForm("/cash-balances", url.Values{
+		"account_id": {id(cashAccID)},
+		"as_of_date": {asOf},
+		"currency":   {"PLN"},
+		"balance":    {"15000.00"},
+	}), "Cash balance saved")
+
+	e.mustPostForm("/bonds/purchases", url.Values{
+		"emission_code":        {"E2EOKI"},
+		"series_type":          {"EDO"},
+		"purchase_date":        {"2024-03-15"},
+		"quantity":             {"120"},
+		"purchase_price":       {"100"},
+		"tax_wrapper":          {"OKI"},
+		"first_period_rate":    {"6.00"},
+		"margin":               {"1.50"},
+		"early_redemption_fee": {"0"},
+		"notes":                {"e2e oki bond"},
+		"as_of":                {asOf},
+	})
+
+	page := e.mustGet("/operations?as_of=" + asOf)
+	e.assertContains(page, "OKI tax-free asset thresholds")
+	e.assertContains(page, "Total OKI Holdings")
+	e.assertContains(page, "OKI Cash &amp; Bonds")
+	e.assertContains(page, "100 000.00 PLN")
+	e.assertContains(page, "25 000.00 PLN")
+	e.assertContains(page, "Above tax-free threshold")
 }

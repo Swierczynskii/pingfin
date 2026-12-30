@@ -149,7 +149,7 @@ func TestUIConsistencyPagesHeadersPrivacyAndHierarchy(t *testing.T) {
 	}
 
 	h := srv.Handler()
-	for _, path := range []string{"/", "/investments", "/bonds", "/transactions", "/accounts", "/instruments", "/cash-balances", "/manual-prices", "/transactions/bonds", "/import", "/settings", "/ops"} {
+	for _, path := range []string{"/", "/investments", "/bonds", "/operations", "/transactions", "/accounts", "/instruments", "/cash-balances", "/manual-prices", "/transactions/bonds", "/import", "/settings", "/ops"} {
 		rec := doRequest(h, http.MethodGet, path, nil, nil)
 		assertStatus(t, rec, http.StatusOK, "GET "+path)
 		assertContains(t, rec, `<header class="page-header">`, `id="pingfin-confirm-dialog"`)
@@ -157,9 +157,15 @@ func TestUIConsistencyPagesHeadersPrivacyAndHierarchy(t *testing.T) {
 
 	invBody := doRequest(h, http.MethodGet, "/investments", nil, nil).Body.String()
 	heroIdx := strings.Index(invBody, `class="hero-metric"`)
-	limitsIdx := strings.Index(invBody, `class="limit-tracker"`)
-	if heroIdx < 0 || (limitsIdx >= 0 && limitsIdx < heroIdx) {
-		t.Errorf("investments Hero metric should appear before Limits tracker (hero=%d, limits=%d)", heroIdx, limitsIdx)
+	if heroIdx < 0 {
+		t.Errorf("investments missing hero-metric")
+	}
+	if strings.Contains(invBody, `class="limit-tracker"`) {
+		t.Errorf("investments should not render limit-tracker after moving limits to /operations")
+	}
+	opsBody := doRequest(h, http.MethodGet, "/operations", nil, nil).Body.String()
+	if !strings.Contains(opsBody, `class="limit-tracker"`) {
+		t.Errorf("operations should render limit-tracker")
 	}
 
 	posRec := doRequest(h, http.MethodGet, "/investments/positions/1", nil, nil)

@@ -5,9 +5,6 @@ import (
 	"html/template"
 	"time"
 
-	"github.com/shopspring/decimal"
-
-	"pingfin/internal/money"
 	"pingfin/internal/portfolio"
 	"pingfin/internal/timeutil"
 )
@@ -163,75 +160,6 @@ func invDetailViewFrom(d *portfolio.PositionDetail) invDetailView {
 			ReportingDelta: invDeltaClassDec(tx.ReportingAmount),
 			Notes:          tx.Notes,
 		})
-	}
-	return view
-}
-
-type invLimitRowView struct {
-	Wrapper        string
-	Label          string
-	SubLabel       string
-	ContributedStr string
-	LimitStr       string
-	RemainingStr   string
-	PercentStr     string
-	BarStyle       template.CSS
-	PercentNow     string
-	IsOver         bool
-}
-
-type invLimitsView struct {
-	Year int
-	Rows []invLimitRowView
-}
-
-func invLimitRowViewFrom(status portfolio.ContributionLimitStatus, mode portfolio.IKZELimitMode, tr *Translator, lang string) invLimitRowView {
-	width := decimal.Zero
-	if status.PercentUsed.GreaterThan(decimal.Zero) {
-		width = status.PercentUsed
-	}
-	if status.OverLimit || width.GreaterThan(money.Hundred) {
-		width = money.Hundred
-	}
-	widthFloat, _ := width.Float64()
-	remaining := status.Remaining
-	if remaining.IsNegative() {
-		remaining = decimal.Zero
-	}
-	row := invLimitRowView{
-		Wrapper:        status.Wrapper,
-		Label:          status.Wrapper,
-		ContributedStr: invFormatMoneyDec(status.Contributed, "PLN"),
-		LimitStr:       invFormatMoneyDec(status.Limit, "PLN"),
-		RemainingStr:   invFormatMoneyDec(remaining, "PLN"),
-		PercentStr:     invFormatPctDec(status.PercentUsed, false),
-		BarStyle:       template.CSS(fmt.Sprintf("width: %.2f%%;", widthFloat)),
-		PercentNow:     fmt.Sprintf("%d", int(widthFloat)),
-		IsOver:         status.OverLimit,
-	}
-	if status.Wrapper == "IKZE" {
-		if mode == portfolio.IKZELimitModeJDG {
-			row.SubLabel = tr.Translate(lang, "investments.limits_mode_jdg")
-		} else {
-			row.SubLabel = tr.Translate(lang, "investments.limits_mode_standard")
-		}
-	}
-	return row
-}
-
-func invLimitsViewFrom(limits *portfolio.ContributionLimits, tr *Translator, lang string) *invLimitsView {
-	if limits == nil || !limits.Visible() {
-		return nil
-	}
-	view := &invLimitsView{Year: limits.Year}
-	if limits.HasIKE {
-		view.Rows = append(view.Rows, invLimitRowViewFrom(limits.IKE, limits.IKZEMode, tr, lang))
-	}
-	if limits.HasIKZE {
-		view.Rows = append(view.Rows, invLimitRowViewFrom(limits.IKZE, limits.IKZEMode, tr, lang))
-	}
-	if len(view.Rows) == 0 {
-		return nil
 	}
 	return view
 }

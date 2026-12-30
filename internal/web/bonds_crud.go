@@ -280,7 +280,7 @@ func (h *bondsHandlers) crudContext(ctx context.Context, r *http.Request, asOf t
 	redPag.ActiveFilterCount = crudCountActiveFilters(vals, "redemption_search", "redemption_type")
 	data := map[string]any{
 		"Title":                  "PingFin | Bonds",
-		"ActiveNav":              "transactions",
+		"ActiveNav":              "operations",
 		"active_section":         "bonds",
 		"use_htmx_tabs":          true,
 		"as_of":                  asOf.Format(timeutil.DateLayout),
