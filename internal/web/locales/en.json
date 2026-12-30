@@ -450,6 +450,8 @@
   "dashboard.legend_cash": "Cash & Deposits",
   "dashboard.legend_cash_short": "Cash",
   "dashboard.legend_cost_basis": "Contributions / Cost Basis ({ccy})",
+  "dashboard.legend_heatmap_1m": "1M change:",
+  "dashboard.legend_heatmap_neutral": "0% / no 1M data",
   "dashboard.legend_investments": "Investments",
   "dashboard.legend_real_cost_basis": "Cost Basis (CPI-adjusted, {ccy})",
   "dashboard.legend_total_net_worth": "Total Net Worth ({ccy})",

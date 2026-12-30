@@ -31,6 +31,10 @@
     panels.forEach((panel) => {
       panel.hidden = panel.dataset.allocationPanel !== target;
     });
+    const legends = document.querySelectorAll("[data-allocation-legend]");
+    legends.forEach((legend) => {
+      legend.hidden = legend.dataset.allocationLegend !== target;
+    });
     try {
       window.localStorage.setItem(ALLOCATION_VIEW_KEY, target);
     } catch {}

@@ -87,6 +87,23 @@ func latestMarketPriceDate(ctx context.Context, q *sqlcdb.Queries, asOf time.Tim
 	return &d, nil
 }
 
+func investmentChange1MPct(rd *reportData, fx *fxConverter, instrumentID int64, currency ReportingCurrency, refDate, asOf time.Time) *decimal.Decimal {
+	ptRef, dRef, okRef := lookupHistoricalPriceAt(rd.priceHistory, instrumentID, refDate)
+	ptAsOf, dAsOf, okAsOf := lookupHistoricalPriceAt(rd.priceHistory, instrumentID, asOf)
+	if !okRef || !okAsOf || ptRef.price.LessThanOrEqual(decZero) || ptAsOf.price.LessThanOrEqual(decZero) {
+		return nil
+	}
+	pRefRep := fx.convert(ptRef.price, ptRef.currency, string(currency), refDate, nil)
+	pAsOfRep := fx.convert(ptAsOf.price, ptAsOf.currency, string(currency), asOf, nil)
+	if pRefRep.LessThanOrEqual(decZero) || pAsOfRep.LessThanOrEqual(decZero) {
+		return nil
+	}
+	instSplits := rd.splits[instrumentID]
+	adjRef := pRefRep.Div(cumulativeSplitFactorAfter(instSplits, dRef))
+	adjAsOf := pAsOfRep.Div(cumulativeSplitFactorAfter(instSplits, dAsOf))
+	return safePct(adjAsOf.Sub(adjRef), adjRef)
+}
+
 func ComputeNetWorthSnapshotAndHistoryReport(ctx context.Context, q *sqlcdb.Queries, opts NetWorthOptions, preReport *PortfolioReport, preSeries []PerformancePoint) (*NetWorthSnapshot, []NetWorthHistoryPoint, *PortfolioReport, []PerformancePoint, error) {
 	now := resolveNow(opts.Now)
 	asOf := normalizeAsOfAt(opts.AsOfDate, now)
@@ -116,6 +133,12 @@ func ComputeNetWorthSnapshotAndHistoryReport(ctx context.Context, q *sqlcdb.Quer
 			return nil, nil, nil, nil, err
 		}
 	}
+	if len(rd.txs) > 0 {
+		if err := rd.ensurePriceHistory(ctx, q, asOf); err != nil {
+			return nil, nil, nil, nil, err
+		}
+	}
+	refDate := asOf.AddDate(0, 0, -30)
 	latestPriceDate, err := latestMarketPriceDate(ctx, q, asOf)
 	if err != nil {
 		return nil, nil, nil, nil, err
@@ -175,7 +198,9 @@ func ComputeNetWorthSnapshotAndHistoryReport(ctx context.Context, q *sqlcdb.Quer
 			id: fmt.Sprintf("inv-%d", pos.InstrumentID), label: pos.Ticker, subtitle: pos.Name,
 			category: CategoryInvestments, categoryLabel: invMeta.label,
 			value: pos.MarketValue, href: fmt.Sprintf("/investments/positions/%d?currency=%s", pos.InstrumentID, string(currency)),
-			colorToken: investmentColorTokens[palIdx], paletteIndex: palIdx, groupedCount: 1, lotCount: 1,
+			colorToken: investmentColorTokens[palIdx], paletteIndex: palIdx,
+			change1MPct:  investmentChange1MPct(rd, fx, pos.InstrumentID, currency, refDate, asOf),
+			groupedCount: 1, lotCount: 1,
 		})
 	}
 
@@ -183,6 +208,8 @@ func ComputeNetWorthSnapshotAndHistoryReport(ctx context.Context, q *sqlcdb.Quer
 	activeBondCount := 0
 	missingCPILots := 0
 	seriesTotals := map[string]decimal.Decimal{}
+	seriesRefTotals := map[string]decimal.Decimal{}
+	seriesAsOfHeldTotals := map[string]decimal.Decimal{}
 	seriesLots := map[string][]bonds.BondLot{}
 	bondMeta := categoryMetaByID[CategoryBonds]
 	for i, lot := range data.bondLots {
@@ -206,6 +233,16 @@ func ComputeNetWorthSnapshotAndHistoryReport(ctx context.Context, q *sqlcdb.Quer
 			st := string(lot.SeriesType)
 			seriesTotals[st] = seriesTotals[st].Add(lotVal)
 			seriesLots[st] = append(seriesLots[st], lot)
+			if !dateOnly(lot.PurchaseDate).After(refDate) {
+				valRef := data.bondEvaluators[i].Valuate(refDate)
+				if valRef.RemainingQuantity > 0 {
+					qty := decimal.NewFromInt(int64(valuation.RemainingQuantity))
+					refUnitPln := money.MinorToDecimal(valRef.EarlyRedemptionNetValueMinor).Div(decimal.NewFromInt(int64(valRef.RemainingQuantity)))
+					asOfUnitPln := money.MinorToDecimal(valuation.EarlyRedemptionNetValueMinor).Div(qty)
+					seriesRefTotals[st] = seriesRefTotals[st].Add(fx.convert(refUnitPln.Mul(qty), "PLN", string(currency), refDate, nil))
+					seriesAsOfHeldTotals[st] = seriesAsOfHeldTotals[st].Add(fx.convert(asOfUnitPln.Mul(qty), "PLN", string(currency), asOf, nil))
+				}
+			}
 		}
 	}
 	bondsTotal = quantizeMoney(bondsTotal)
@@ -228,11 +265,15 @@ func ComputeNetWorthSnapshotAndHistoryReport(ctx context.Context, q *sqlcdb.Quer
 			subtitle = fmt.Sprintf("%d lots", len(lotsInSeries))
 			href = "/bonds"
 		}
+		var bondChange1M *decimal.Decimal
+		if refTotal := seriesRefTotals[st]; refTotal.GreaterThan(decZero) {
+			bondChange1M = safePct(seriesAsOfHeldTotals[st].Sub(refTotal), refTotal)
+		}
 		rawTiles = append(rawTiles, rawTreemapItem{
 			id: "bond-series-" + st, label: st, subtitle: subtitle,
 			category: CategoryBonds, categoryLabel: bondMeta.label,
 			value: seriesVal, href: href,
-			colorToken: PaletteTokens[1], paletteIndex: 1, groupedCount: 1, lotCount: len(lotsInSeries),
+			colorToken: PaletteTokens[1], paletteIndex: 1, change1MPct: bondChange1M, groupedCount: 1, lotCount: len(lotsInSeries),
 		})
 	}
 

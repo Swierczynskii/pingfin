@@ -143,11 +143,47 @@
   justify-content: space-between;
   padding: var(--space-2) var(--space-3);
   border: 1px solid var(--color-bg-canvas);
-  background-color: var(--tile-color, var(--color-series-indigo));
-  color: var(--color-ink-on-accent);
+  background-color: var(--color-heatmap-neutral);
+  color: var(--color-ink-primary);
   text-decoration: none;
   overflow: hidden;
   transition: filter 120ms ease, opacity 120ms ease;
+}
+
+.heatmap-tier--neutral,
+.heatmap-tier--flat {
+  background-color: var(--color-heatmap-neutral);
+  color: var(--color-ink-primary);
+}
+
+.heatmap-tier--pos-1 {
+  background-color: var(--color-heatmap-pos-1);
+  color: var(--color-ink-on-accent);
+}
+
+.heatmap-tier--pos-2 {
+  background-color: var(--color-heatmap-pos-2);
+  color: var(--color-ink-on-accent);
+}
+
+.heatmap-tier--pos-3 {
+  background-color: var(--color-heatmap-pos-3);
+  color: var(--color-ink-on-accent);
+}
+
+.heatmap-tier--neg-1 {
+  background-color: var(--color-heatmap-neg-1);
+  color: var(--color-ink-on-accent);
+}
+
+.heatmap-tier--neg-2 {
+  background-color: var(--color-heatmap-neg-2);
+  color: var(--color-ink-on-accent);
+}
+
+.heatmap-tier--neg-3 {
+  background-color: var(--color-heatmap-neg-3);
+  color: var(--color-ink-on-accent);
 }
 
 .treemap-tile:hover,
@@ -191,6 +227,14 @@
   min-width: 0;
 }
 
+.treemap-tile-value-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
 .treemap-tile-value {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
@@ -199,6 +243,15 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.treemap-tile-change {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--text-xs);
+  font-weight: 500;
+  opacity: 0.95;
+  flex-shrink: 0;
 }
 
 .treemap-tile-sub {
@@ -257,6 +310,19 @@
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
+}
+
+.treemap-legend-label {
+  font-weight: 500;
+  color: var(--color-ink-primary);
+}
+
+.treemap-legend-neutral {
+  border: 1px solid var(--color-border-strong);
+}
+
+.allocation-view-legend[hidden] {
+  display: none;
 }
 
 .donut-card {

@@ -942,3 +942,133 @@ func TestNetWorthWholePortfolioTWRBondRedemptionAtMaturityNoPayout(t *testing.T)
 	decPtrEq(t, "maturity-redemption TWR", snap.TWR, "0.007290")
 	decPtrEq(t, "maturity-redemption CAGR", snap.CAGR, "0.007290")
 }
+
+func TestNetWorthTreemap1MHeatmapReturnsAndCacheHit(t *testing.T) {
+	mgr := newTestManager(t)
+	ctx := context.Background()
+	asOf := date("2026-06-15")
+	refDate := asOf.AddDate(0, 0, -30)
+
+	broker := mustAccount(t, mgr, db.AccountInput{Name: "XTB", Broker: "XTB", AccountType: "BROKERAGE", TaxWrapper: "STANDARD", Currency: "USD"})
+	bondAcc := mustAccount(t, mgr, db.AccountInput{Name: "PKO", Broker: "PKO BP", AccountType: "BOND", TaxWrapper: "STANDARD", Currency: "PLN"})
+	cashAcc := mustAccount(t, mgr, db.AccountInput{Name: "mBank", Broker: "mBank", AccountType: "CASH", TaxWrapper: "STANDARD", Currency: "PLN"})
+
+	instSplit := mustInstrument(t, mgr, db.InstrumentInput{Ticker: "NVDA", Name: "Nvidia", AssetClass: "EQUITY", ExchangeMIC: "XNAS", Currency: "USD"})
+	instRecent := mustInstrument(t, mgr, db.InstrumentInput{Ticker: "NEWIPO", Name: "NewCo", AssetClass: "EQUITY", ExchangeMIC: "XWAR", Currency: "PLN"})
+
+	if _, err := db.CreateTransaction(ctx, mgr.Queries(), db.TransactionInput{
+		AccountID: broker.ID, InstrumentID: &instSplit.ID, TradeDate: "2026-05-01",
+		TxType: "BUY", Quantity: dec("10"), Price: dec("100"), GrossAmount: dec("1000"),
+		Currency: "USD",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.CreateTransaction(ctx, mgr.Queries(), db.TransactionInput{
+		AccountID: broker.ID, InstrumentID: &instSplit.ID, TradeDate: "2026-06-10",
+		TxType: "BUY", Quantity: dec("10"), Price: dec("55"), GrossAmount: dec("550"),
+		Currency: "USD",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.CreateTransaction(ctx, mgr.Queries(), db.TransactionInput{
+		AccountID: broker.ID, InstrumentID: &instRecent.ID, TradeDate: "2026-06-05",
+		TxType: "BUY", Quantity: dec("10"), Price: dec("100"), GrossAmount: dec("1000"),
+		Currency: "PLN",
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	seedSplit(t, mgr, instSplit.ID, "2026-06-01", 2_000_000)
+	seedMarketPrice(t, mgr, instSplit.ID, "2026-05-15", 100_000_000, "USD")
+	seedMarketPrice(t, mgr, instSplit.ID, "2026-06-15", 55_000_000, "USD")
+	seedMarketPrice(t, mgr, instRecent.ID, "2026-06-05", 100_000_000, "PLN")
+	seedMarketPrice(t, mgr, instRecent.ID, "2026-06-15", 120_000_000, "PLN")
+	seedFXRate(t, mgr, "2026-05-16", "USD", 4_000_000)
+	seedFXRate(t, mgr, "2026-06-15", "USD", 4_000_000)
+
+	if _, err := bonds.CreateBondPurchase(ctx, mgr.Queries(), bonds.BondPurchaseInput{
+		AccountID: &bondAcc.ID, EmissionCode: "TOS0129", SeriesType: bonds.SeriesTOS,
+		PurchaseDate: date("2026-01-01"), Quantity: 10, PurchasePriceMinor: 10_000,
+		TaxWrapper: bonds.TaxStandard, FirstPeriodRateBps: 600, EarlyRedemptionFeeMinor: 100,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := bonds.CreateBondPurchase(ctx, mgr.Queries(), bonds.BondPurchaseInput{
+		AccountID: &bondAcc.ID, EmissionCode: "TOS0629", SeriesType: bonds.SeriesTOS,
+		PurchaseDate: date("2026-06-05"), Quantity: 50, PurchasePriceMinor: 10_000,
+		TaxWrapper: bonds.TaxStandard, FirstPeriodRateBps: 600, EarlyRedemptionFeeMinor: 100,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := bonds.CreateBondPurchase(ctx, mgr.Queries(), bonds.BondPurchaseInput{
+		AccountID: &bondAcc.ID, EmissionCode: "OTS0626", SeriesType: bonds.SeriesOTS,
+		PurchaseDate: date("2026-06-05"), Quantity: 10, PurchasePriceMinor: 10_000,
+		TaxWrapper: bonds.TaxStandard, FirstPeriodRateBps: 500, EarlyRedemptionFeeMinor: 50,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.CreateCashBalance(ctx, mgr.Queries(), db.CashBalanceInput{
+		AccountID: cashAcc.ID, AsOfDate: "2026-05-01", Currency: "PLN", Balance: dec("500.00"),
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	preReport, preSeries, err := portfolio.ComputeReportAndSeries(ctx, mgr.Queries(), portfolio.ReportOptions{
+		ReportingCurrency: "PLN", AsOfDate: &asOf,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	snapFresh, _, _, _, err := portfolio.ComputeNetWorthSnapshotAndHistoryReport(ctx, mgr.Queries(), portfolio.NetWorthOptions{
+		ReportingCurrency: "PLN", AsOfDate: &asOf,
+	}, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	snapCached, _, _, _, err := portfolio.ComputeNetWorthSnapshotAndHistoryReport(ctx, mgr.Queries(), portfolio.NetWorthOptions{
+		ReportingCurrency: "PLN", AsOfDate: &asOf,
+	}, preReport, preSeries)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for name, snap := range map[string]*portfolio.NetWorthSnapshot{"fresh": snapFresh, "cached": snapCached} {
+		byID := map[string]portfolio.TreemapTile{}
+		for _, tile := range snap.TreemapTiles {
+			byID[tile.ID] = tile
+		}
+		nvda := byID["inv-"+itoa64(instSplit.ID)]
+		decPtrEq(t, name+" NVDA split-adj 1M%", nvda.Change1MPct, "10.00")
+		if nvda.HeatmapTier != portfolio.HeatmapTierPos3 {
+			t.Errorf("%s NVDA tier = %q, want %q", name, nvda.HeatmapTier, portfolio.HeatmapTierPos3)
+		}
+		if nvda.ColorToken == "" {
+			t.Errorf("%s NVDA missing pillar ColorToken", name)
+		}
+
+		newIPO := byID["inv-"+itoa64(instRecent.ID)]
+		if newIPO.Change1MPct != nil || newIPO.HeatmapTier != portfolio.HeatmapTierNeutral {
+			t.Errorf("%s NEWIPO = (%v, %q), want (nil, neutral)", name, newIPO.Change1MPct, newIPO.HeatmapTier)
+		}
+
+		tos := byID["bond-series-TOS"]
+		if tos.Change1MPct == nil || !tos.Change1MPct.GreaterThan(decimal.Zero) || tos.Change1MPct.GreaterThan(dec("2.00")) {
+			t.Errorf("%s TOS flow-free 1M%% = %v, want small positive accrual <= 2%%", name, tos.Change1MPct)
+		}
+
+		ots := byID["bond-series-OTS"]
+		if ots.Change1MPct != nil || ots.HeatmapTier != portfolio.HeatmapTierNeutral {
+			t.Errorf("%s OTS (new lot only) = (%v, %q), want (nil, neutral)", name, ots.Change1MPct, ots.HeatmapTier)
+		}
+
+		cash := byID["cash-total"]
+		if cash.Change1MPct != nil || cash.HeatmapTier != portfolio.HeatmapTierNeutral {
+			t.Errorf("%s cash = (%v, %q), want (nil, neutral)", name, cash.Change1MPct, cash.HeatmapTier)
+		}
+
+		if len(snap.DonutSlices) != len(snap.TreemapTiles) {
+			t.Fatalf("%s donut slices = %d, tiles = %d", name, len(snap.DonutSlices), len(snap.TreemapTiles))
+		}
+		_ = refDate
+	}
+}

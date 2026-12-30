@@ -202,21 +202,57 @@
         {{ range $d.Tiles }}
         <a
           href="{{ .Href }}"
-          class="treemap-tile {{ .SizeClass }}"
+          class="treemap-tile {{ .SizeClass }} {{ .HeatmapClass }}"
           style="{{ .Style }}"
-          title="{{ .Label }} ({{ .TitleDetail }}) - {{ .ValueStr }} ({{ .WeightStr }})"
-          aria-label="{{ .Label }}, {{ .TitleDetail }}, {{ .ValueStr }}, {{ .WeightStr }}"
+          title="{{ .Label }} ({{ .TitleDetail }}) - {{ .ValueStr }} ({{ .WeightStr }}){{ if .HasChange1M }} · 1M: {{ .Change1MStr }}{{ end }}"
+          aria-label="{{ .Label }}, {{ .TitleDetail }}, {{ .ValueStr }}, {{ .WeightStr }}{{ if .HasChange1M }}, 1M {{ .Change1MStr }}{{ end }}"
         >
           <div class="treemap-tile-top">
             <span class="treemap-tile-label">{{ .Label }}</span>
             <span class="treemap-tile-weight">{{ .WeightStr }}</span>
           </div>
           <div class="treemap-tile-bottom">
-            <span class="treemap-tile-value privacy-mask">{{ .ValueStr }}</span>
+            <div class="treemap-tile-value-row">
+              <span class="treemap-tile-value privacy-mask">{{ .ValueStr }}</span>
+              {{ if .HasChange1M }}
+              <span class="treemap-tile-change mono">{{ .Change1MStr }}</span>
+              {{ end }}
+            </div>
             <span class="treemap-tile-sub">{{ .Subtitle }}</span>
           </div>
         </a>
         {{ end }}
+      </div>
+      <div class="treemap-legend allocation-view-legend" data-allocation-legend="treemap">
+        <span class="treemap-legend-item treemap-legend-label">{{ t "dashboard.legend_heatmap_1m" }}</span>
+        <span class="treemap-legend-item">
+          <span class="swatch heatmap-tier--neg-3" aria-hidden="true"></span>
+          <span class="mono">&le;&minus;5%</span>
+        </span>
+        <span class="treemap-legend-item">
+          <span class="swatch heatmap-tier--neg-2" aria-hidden="true"></span>
+          <span class="mono">&minus;2%</span>
+        </span>
+        <span class="treemap-legend-item">
+          <span class="swatch heatmap-tier--neg-1" aria-hidden="true"></span>
+          <span class="mono">&minus;0.05%</span>
+        </span>
+        <span class="treemap-legend-item">
+          <span class="swatch heatmap-tier--neutral treemap-legend-neutral" aria-hidden="true"></span>
+          <span>{{ t "dashboard.legend_heatmap_neutral" }}</span>
+        </span>
+        <span class="treemap-legend-item">
+          <span class="swatch heatmap-tier--pos-1" aria-hidden="true"></span>
+          <span class="mono">+0.05%</span>
+        </span>
+        <span class="treemap-legend-item">
+          <span class="swatch heatmap-tier--pos-2" aria-hidden="true"></span>
+          <span class="mono">+2%</span>
+        </span>
+        <span class="treemap-legend-item">
+          <span class="swatch heatmap-tier--pos-3" aria-hidden="true"></span>
+          <span class="mono">&ge;+5%</span>
+        </span>
       </div>
     </div>
 
@@ -294,21 +330,20 @@
           {{ end }}
         </div>
       </div>
-    </div>
-
-    <div class="treemap-legend">
-      <span class="treemap-legend-item">
-        <span class="swatch" style="background-color: var(--color-series-indigo);" aria-hidden="true"></span>
-        {{ t "dashboard.legend_investments" }}
-      </span>
-      <span class="treemap-legend-item">
-        <span class="swatch" style="background-color: var(--color-series-plum);" aria-hidden="true"></span>
-        {{ t "dashboard.legend_bonds_net" }}
-      </span>
-      <span class="treemap-legend-item">
-        <span class="swatch" style="background-color: var(--color-series-ochre);" aria-hidden="true"></span>
-        {{ t "dashboard.legend_cash" }}
-      </span>
+      <div class="treemap-legend allocation-view-legend" data-allocation-legend="donut" hidden>
+        <span class="treemap-legend-item">
+          <span class="swatch" style="background-color: var(--color-series-indigo);" aria-hidden="true"></span>
+          {{ t "dashboard.legend_investments" }}
+        </span>
+        <span class="treemap-legend-item">
+          <span class="swatch" style="background-color: var(--color-series-plum);" aria-hidden="true"></span>
+          {{ t "dashboard.legend_bonds_net" }}
+        </span>
+        <span class="treemap-legend-item">
+          <span class="swatch" style="background-color: var(--color-series-ochre);" aria-hidden="true"></span>
+          {{ t "dashboard.legend_cash" }}
+        </span>
+      </div>
     </div>
   </div>
 

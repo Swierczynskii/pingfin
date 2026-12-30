@@ -12,6 +12,51 @@ const TreemapMaxTiles = 10
 
 const TreemapAspectRatio = 2.4
 
+const (
+	HeatmapTierNeutral = "neutral"
+	HeatmapTierFlat    = "flat"
+	HeatmapTierPos1    = "pos-1"
+	HeatmapTierPos2    = "pos-2"
+	HeatmapTierPos3    = "pos-3"
+	HeatmapTierNeg1    = "neg-1"
+	HeatmapTierNeg2    = "neg-2"
+	HeatmapTierNeg3    = "neg-3"
+)
+
+var (
+	heatmapFlatThreshold = decimal.NewFromFloat(0.05)
+	heatmapTier2Min      = decimal.NewFromInt(2)
+	heatmapTier3Min      = decimal.NewFromInt(5)
+)
+
+func HeatmapTierForChange(change *decimal.Decimal) string {
+	if change == nil {
+		return HeatmapTierNeutral
+	}
+	abs := change.Abs()
+	if abs.LessThan(heatmapFlatThreshold) {
+		return HeatmapTierFlat
+	}
+	if change.GreaterThan(decZero) {
+		switch {
+		case change.GreaterThanOrEqual(heatmapTier3Min):
+			return HeatmapTierPos3
+		case change.GreaterThanOrEqual(heatmapTier2Min):
+			return HeatmapTierPos2
+		default:
+			return HeatmapTierPos1
+		}
+	}
+	switch {
+	case abs.GreaterThanOrEqual(heatmapTier3Min):
+		return HeatmapTierNeg3
+	case abs.GreaterThanOrEqual(heatmapTier2Min):
+		return HeatmapTierNeg2
+	default:
+		return HeatmapTierNeg1
+	}
+}
+
 var PaletteTokens = []string{
 	"--color-series-indigo",
 	"--color-series-celadon",
@@ -116,6 +161,7 @@ type rawTreemapItem struct {
 	href          string
 	colorToken    string
 	paletteIndex  int
+	change1MPct   *decimal.Decimal
 	groupedCount  int
 	lotCount      int
 }
@@ -293,6 +339,7 @@ func layoutSquarifiedTreemap(items []rawTreemapItem, totalPositive decimal.Decim
 					Category: raw.category, CategoryLabel: raw.categoryLabel,
 					Value: raw.value, WeightPct: quantizePct(raw.value.Div(totalPositive).Mul(decHundred)),
 					Href: raw.href, ColorToken: raw.colorToken, PaletteIndex: raw.paletteIndex,
+					Change1MPct: raw.change1MPct, HeatmapTier: HeatmapTierForChange(raw.change1MPct),
 					X: round4(rx / aspectRatio), Y: round4(cursorY),
 					Width: round4(stripW / aspectRatio), Height: round4(tileH),
 					GroupedCount: raw.groupedCount, LotCount: raw.lotCount,
@@ -323,6 +370,7 @@ func layoutSquarifiedTreemap(items []rawTreemapItem, totalPositive decimal.Decim
 					Category: raw.category, CategoryLabel: raw.categoryLabel,
 					Value: raw.value, WeightPct: quantizePct(raw.value.Div(totalPositive).Mul(decHundred)),
 					Href: raw.href, ColorToken: raw.colorToken, PaletteIndex: raw.paletteIndex,
+					Change1MPct: raw.change1MPct, HeatmapTier: HeatmapTierForChange(raw.change1MPct),
 					X: round4(cursorX / aspectRatio), Y: round4(ry),
 					Width: round4(tileW / aspectRatio), Height: round4(stripH),
 					GroupedCount: raw.groupedCount, LotCount: raw.lotCount,

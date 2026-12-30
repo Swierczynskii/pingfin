@@ -450,6 +450,8 @@
   "dashboard.legend_cash": "Gotówka i lokaty",
   "dashboard.legend_cash_short": "Gotówka",
   "dashboard.legend_cost_basis": "Wpłaty / baza kosztowa ({ccy})",
+  "dashboard.legend_heatmap_1m": "Zmiana 1M:",
+  "dashboard.legend_heatmap_neutral": "0% / brak danych 1M",
   "dashboard.legend_investments": "Inwestycje",
   "dashboard.legend_real_cost_basis": "Koszt zakupu zwaloryzowany CPI ({ccy})",
   "dashboard.legend_total_net_worth": "Łączna wartość netto ({ccy})",

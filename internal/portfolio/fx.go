@@ -155,8 +155,9 @@ func loadFXConverter(ctx context.Context, q *sqlcdb.Queries, asOf time.Time) (*f
 		}
 		return buildFXConverter(records)
 	}
-	if fromDate.After(asOf) {
-		fromDate = asOf
+	refFrom := asOf.AddDate(0, 0, -30)
+	if fromDate.After(refFrom) {
+		fromDate = refFrom
 	}
 	fromStr := timeutil.FormatISODate(fromDate)
 	seeds, err := q.ListLatestFxRatesAsOf(ctx, fromStr)

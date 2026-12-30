@@ -75,7 +75,7 @@ func (d *reportData) ensurePriceHistory(ctx context.Context, q *sqlcdb.Queries, 
 	if d.loadedHistory {
 		return nil
 	}
-	fromDate := asOf
+	fromDate := asOf.AddDate(0, 0, -30)
 	for _, tx := range d.txs {
 		if tx.tradeDate.Before(fromDate) {
 			fromDate = tx.tradeDate

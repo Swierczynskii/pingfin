@@ -19,17 +19,20 @@ type dashCurrencyOptionView struct {
 }
 
 type dashTileView struct {
-	ID          string
-	Href        string
-	ColorToken  string
-	Label       string
-	Subtitle    string
-	TitleDetail string
-	CategoryKey string
-	ValueStr    string
-	WeightStr   string
-	Style       template.CSS
-	SizeClass   string
+	ID           string
+	Href         string
+	ColorToken   string
+	HeatmapClass string
+	Label        string
+	Subtitle     string
+	TitleDetail  string
+	CategoryKey  string
+	ValueStr     string
+	WeightStr    string
+	Change1MStr  string
+	HasChange1M  bool
+	Style        template.CSS
+	SizeClass    string
 }
 
 type dashSliceView struct {
@@ -287,13 +290,25 @@ func dashDashboardViewFrom(snap *portfolio.NetWorthSnapshot, tr *Translator, lan
 		if tile.GroupedCount > 1 {
 			detail = sub + " · " + catLabel
 		}
+		tier := tile.HeatmapTier
+		if tier == "" {
+			tier = portfolio.HeatmapTierForChange(tile.Change1MPct)
+		}
+		var change1MStr string
+		hasChange1M := tile.Change1MPct != nil
+		if hasChange1M {
+			change1MStr = invFormatPct(tile.Change1MPct, true)
+		}
 		v.Tiles = append(v.Tiles, dashTileView{
 			ID: tile.ID, Href: tile.Href, ColorToken: tile.ColorToken,
-			Label: label, Subtitle: sub, TitleDetail: detail, CategoryKey: catKey,
-			ValueStr:  invFormatMoneyDec(tile.Value, ccy),
-			WeightStr: invFormatPctDec(tile.WeightPct, false),
-			Style: template.CSS(fmt.Sprintf("left: %.4f%%; top: %.4f%%; width: %.4f%%; height: %.4f%%; --tile-color: var(%s);",
-				tile.X, tile.Y, tile.Width, tile.Height, tile.ColorToken)),
+			HeatmapClass: "heatmap-tier--" + tier,
+			Label:        label, Subtitle: sub, TitleDetail: detail, CategoryKey: catKey,
+			ValueStr:    invFormatMoneyDec(tile.Value, ccy),
+			WeightStr:   invFormatPctDec(tile.WeightPct, false),
+			Change1MStr: change1MStr,
+			HasChange1M: hasChange1M,
+			Style: template.CSS(fmt.Sprintf("left: %.4f%%; top: %.4f%%; width: %.4f%%; height: %.4f%%;",
+				tile.X, tile.Y, tile.Width, tile.Height)),
 			SizeClass: dashTileSizeClass(tile.Width, tile.Height),
 		})
 		v.Legend = append(v.Legend, dashLegendView{

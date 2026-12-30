@@ -306,15 +306,22 @@ func loadPriceHistoryWithLatest(ctx context.Context, q *sqlcdb.Queries, instrume
 	return out, latestOut, nil
 }
 
-func lookupHistoricalPrice(history map[int64]priceHistory, instrumentID int64, asOf time.Time) *pricePoint {
+func lookupHistoricalPriceAt(history map[int64]priceHistory, instrumentID int64, asOf time.Time) (pricePoint, time.Time, bool) {
 	h, ok := history[instrumentID]
 	if !ok {
-		return nil
+		return pricePoint{}, time.Time{}, false
 	}
 	idx := timeutil.BisectRight(h.dates, asOf)
 	if idx < 0 {
+		return pricePoint{}, time.Time{}, false
+	}
+	return h.vals[idx], h.dates[idx], true
+}
+
+func lookupHistoricalPrice(history map[int64]priceHistory, instrumentID int64, asOf time.Time) *pricePoint {
+	v, _, ok := lookupHistoricalPriceAt(history, instrumentID, asOf)
+	if !ok {
 		return nil
 	}
-	v := h.vals[idx]
 	return &v
 }

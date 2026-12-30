@@ -43,22 +43,24 @@ type NetWorthCategoryBreakdown struct {
 }
 
 type TreemapTile struct {
-	ID            string          `json:"id"`
-	Label         string          `json:"label"`
-	Subtitle      string          `json:"subtitle"`
-	Category      AssetCategory   `json:"category"`
-	CategoryLabel string          `json:"category_label"`
-	Value         decimal.Decimal `json:"value"`
-	WeightPct     decimal.Decimal `json:"weight_pct"`
-	Href          string          `json:"href"`
-	ColorToken    string          `json:"color_token"`
-	PaletteIndex  int             `json:"palette_index"`
-	X             float64         `json:"x"`
-	Y             float64         `json:"y"`
-	Width         float64         `json:"width"`
-	Height        float64         `json:"height"`
-	GroupedCount  int             `json:"grouped_count"`
-	LotCount      int             `json:"lot_count"`
+	ID            string           `json:"id"`
+	Label         string           `json:"label"`
+	Subtitle      string           `json:"subtitle"`
+	Category      AssetCategory    `json:"category"`
+	CategoryLabel string           `json:"category_label"`
+	Value         decimal.Decimal  `json:"value"`
+	WeightPct     decimal.Decimal  `json:"weight_pct"`
+	Href          string           `json:"href"`
+	ColorToken    string           `json:"color_token"`
+	PaletteIndex  int              `json:"palette_index"`
+	Change1MPct   *decimal.Decimal `json:"change_1m_pct"`
+	HeatmapTier   string           `json:"heatmap_tier"`
+	X             float64          `json:"x"`
+	Y             float64          `json:"y"`
+	Width         float64          `json:"width"`
+	Height        float64          `json:"height"`
+	GroupedCount  int              `json:"grouped_count"`
+	LotCount      int              `json:"lot_count"`
 }
 
 type DonutSlice struct {

@@ -72,10 +72,20 @@ func TestDashboardAllocationBreakdownModesE2E(t *testing.T) {
 		if !strings.Contains(currencyPanel, "data-donut-slice=") || !strings.Contains(wrapperPanel, "data-donut-slice=") {
 			t.Errorf("%s breakdown panels missing donut slices", ccy)
 		}
+		assetsPanel := panelHTML(t, page.text(), "assets")
+		for _, want := range []string{
+			"heatmap-tier--",
+			`data-allocation-legend="treemap"`,
+			`data-allocation-legend="donut"`,
+		} {
+			if !strings.Contains(assetsPanel, want) {
+				t.Errorf("%s assets panel missing %q", ccy, want)
+			}
+		}
 	}
 
 	allocJS := e.mustGet("/static/js/dashboard-allocation.js?v=e2e")
-	for _, want := range []string{"applyAllocationMode", "pingfin.allocationMode"} {
+	for _, want := range []string{"applyAllocationMode", "pingfin.allocationMode", "data-allocation-legend"} {
 		e.assertContains(allocJS, want)
 	}
 

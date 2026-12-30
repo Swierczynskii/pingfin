@@ -171,3 +171,65 @@ func pad2(i int) string {
 	}
 	return itoa(i)
 }
+
+func TestHeatmapTierForChange(t *testing.T) {
+	if got := HeatmapTierForChange(nil); got != HeatmapTierNeutral {
+		t.Errorf("nil -> %q, want %q", got, HeatmapTierNeutral)
+	}
+	cases := []struct {
+		val  string
+		want string
+	}{
+		{"0.00", HeatmapTierFlat},
+		{"0.04", HeatmapTierFlat},
+		{"-0.04", HeatmapTierFlat},
+		{"0.05", HeatmapTierPos1},
+		{"1.99", HeatmapTierPos1},
+		{"2.00", HeatmapTierPos2},
+		{"4.99", HeatmapTierPos2},
+		{"5.00", HeatmapTierPos3},
+		{"12.34", HeatmapTierPos3},
+		{"-0.05", HeatmapTierNeg1},
+		{"-1.99", HeatmapTierNeg1},
+		{"-2.00", HeatmapTierNeg2},
+		{"-4.99", HeatmapTierNeg2},
+		{"-5.00", HeatmapTierNeg3},
+		{"-18.90", HeatmapTierNeg3},
+	}
+	for _, tc := range cases {
+		d := nwDec(tc.val)
+		if got := HeatmapTierForChange(&d); got != tc.want {
+			t.Errorf("HeatmapTierForChange(%s) = %q, want %q", tc.val, got, tc.want)
+		}
+	}
+}
+
+func TestTreemapOtherTileIsNeutral(t *testing.T) {
+	pos := nwDec("6.50")
+	raw := make([]rawTreemapItem, 0, 12)
+	for i := 1; i <= 12; i++ {
+		raw = append(raw, rawTreemapItem{
+			id:            "inv-" + itoa(i),
+			label:         "ETF" + pad2(i),
+			subtitle:      "Account A",
+			category:      CategoryInvestments,
+			categoryLabel: "Investments",
+			value:         nwDec("1000.00"),
+			href:          "/investments/positions/" + itoa(i),
+			colorToken:    "--color-series-indigo",
+			change1MPct:   &pos,
+		})
+	}
+	tiles := layoutSquarifiedTreemap(raw, nwDec("12000.00"))
+	last := tiles[len(tiles)-1]
+	if last.ID != "treemap-other" {
+		t.Fatalf("last.ID = %q, want treemap-other", last.ID)
+	}
+	if last.Change1MPct != nil || last.HeatmapTier != HeatmapTierNeutral {
+		t.Fatalf("other tile = (%v, %q), want (nil, %q)", last.Change1MPct, last.HeatmapTier, HeatmapTierNeutral)
+	}
+	slices := buildDonutSlices(tiles)
+	if slices[0].ColorToken != "--color-series-indigo" {
+		t.Errorf("donut slice ColorToken = %q, want pillar token", slices[0].ColorToken)
+	}
+}

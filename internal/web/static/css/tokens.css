@@ -141,6 +141,14 @@
   --color-warning-bg: #f7f0e1;
   --color-warning-border: #e0cfa8;
 
+  --color-heatmap-neutral: #dfd9cc;
+  --color-heatmap-pos-1: #466e5c;
+  --color-heatmap-pos-2: #2e6149;
+  --color-heatmap-pos-3: #1c4a35;
+  --color-heatmap-neg-1: #a65446;
+  --color-heatmap-neg-2: #8f3b31;
+  --color-heatmap-neg-3: #70261e;
+
   --font-sans: "IBM Plex Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 

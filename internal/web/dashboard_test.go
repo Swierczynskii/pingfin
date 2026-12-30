@@ -154,11 +154,20 @@ func TestDashboardPopulatedFullAndHTMX(t *testing.T) {
 		"/dashboard/history.json?currency=PLN&amp;as_of=2026-06-15",
 		"to display the CPI-adjusted cost basis line.",
 
-		`style="left: `, "--tile-color: var(--color-",
+		`style="left: `, "heatmap-tier--",
+		`data-allocation-legend="treemap"`,
+		`data-allocation-legend="donut"`,
+		"1M change:",
+		"0% / no 1M data",
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("full body missing %q", want)
 		}
+	}
+	allocJS, err := os.ReadFile(filepath.Join("static", "js", "dashboard-allocation.js"))
+	dashMust(t, err, "read dashboard-allocation.js")
+	if !strings.Contains(string(allocJS), "data-allocation-legend") {
+		t.Error("dashboard-allocation.js missing data-allocation-legend")
 	}
 	if strings.Contains(body, "ZgotmplZ") {
 		t.Errorf("full body contains ZgotmplZ (sanitized style): %s", body)
