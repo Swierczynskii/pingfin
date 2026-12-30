@@ -134,6 +134,7 @@ p {
 
 .app-main {
   flex: 1 1 auto;
+  min-width: 0;
   width: 100%;
   max-width: var(--content-max-width);
   margin: 0 auto;
@@ -806,6 +807,7 @@ html[data-privacy="on"] .privacy-mask {
 .settings-form {
   display: flex;
   flex-direction: column;
+  max-width: var(--content-narrow-width);
 }
 
 .form-stack {
@@ -1061,6 +1063,10 @@ html[data-privacy="on"] .privacy-mask {
   gap: var(--space-3) var(--space-4);
 }
 
+.crud-panel .form-grid {
+  max-width: var(--content-narrow-width);
+}
+
 .form-field {
   display: flex;
   flex-direction: column;
@@ -1208,6 +1214,16 @@ html[data-privacy="on"] .privacy-mask {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+@media (min-width: 1280px) {
+  .row-subtext {
+    max-width: 26rem;
+  }
+
+  .table-notes {
+    max-width: 24rem;
+  }
 }
 
 .badge {

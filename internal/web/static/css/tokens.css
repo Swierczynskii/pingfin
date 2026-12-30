@@ -167,6 +167,7 @@
   --radius-sm: 3px;
   --radius-md: 6px;
   --sidebar-width: 13.5rem;
-  --content-max-width: 68rem;
+  --content-max-width: 100rem;
+  --content-narrow-width: 60rem;
   --mobile-nav-height: 3.5rem;
 }

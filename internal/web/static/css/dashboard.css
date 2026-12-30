@@ -127,7 +127,7 @@
   width: 100%;
   aspect-ratio: 2.4 / 1;
   min-height: 15rem;
-  max-height: 26rem;
+  max-height: 28rem;
   border: 1px solid var(--color-border-subtle);
   border-radius: var(--radius-sm);
   background-color: var(--color-bg-canvas);
@@ -262,6 +262,7 @@
   grid-template-columns: minmax(14rem, 17.5rem) minmax(0, 1fr);
   align-items: center;
   gap: var(--space-6);
+  max-width: 56rem;
   padding: var(--space-5) var(--space-6);
   border: 1px solid var(--color-border-subtle);
   border-radius: var(--radius-sm);
@@ -353,6 +354,7 @@
   flex-direction: column;
   gap: 0.2rem;
   min-width: 0;
+  max-width: 34rem;
 }
 
 .donut-legend-row {
