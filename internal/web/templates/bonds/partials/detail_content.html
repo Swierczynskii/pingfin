@@ -273,7 +273,7 @@
         {{range .lot_redemptions}}
         <tr>
           <td class="mono">{{.DateFmt}}</td>
-          <td><span class="badge">{{.Redemption.RedemptionType}}</span></td>
+          <td><span class="badge">{{tEnum "redemption_type" .Redemption.RedemptionType}}</span></td>
           <td class="num">{{.Redemption.Quantity}}</td>
           <td class="num privacy-mask">{{.PayoutFmt}}</td>
           <td class="text-muted">{{.Redemption.Notes}}</td>

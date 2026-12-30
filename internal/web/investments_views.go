@@ -124,10 +124,12 @@ func invSummaryViewFrom(s portfolio.PortfolioSummary, ccy string) invSummaryView
 	}
 }
 
-func invPositionRowViewFrom(p portfolio.PositionRow, ccy string, filterQS string) invPositionRowView {
+func invPositionRowViewFrom(p portfolio.PositionRow, ccy string, filterQS string, tr *Translator, lang string) invPositionRowView {
 	wrappers := make([]invWrapperView, 0, len(p.TaxWrappers))
+	wrapperLabels := make([]string, 0, len(p.TaxWrappers))
 	for _, w := range p.TaxWrappers {
 		wrappers = append(wrappers, invWrapperView{Name: w, IsExempt: invIsExemptWrapper(w)})
+		wrapperLabels = append(wrapperLabels, tr.TranslateEnum(lang, "tax_wrapper", w))
 	}
 	badge := ""
 	if p.IsManualPrice {
@@ -169,7 +171,7 @@ func invPositionRowViewFrom(p portfolio.PositionRow, ccy string, filterQS string
 		FeesStr:          invFormatMoneyDec(p.Fees, ccy),
 		WeightStr:        invFormatPctDec(p.WeightPct, false),
 		TickerSort:       strings.ToLower(p.Ticker),
-		WrapperSort:      strings.ToLower(strings.Join(p.TaxWrappers, " ")),
+		WrapperSort:      strings.ToLower(strings.Join(wrapperLabels, " ")),
 		QuantitySort:     p.Quantity.String(),
 		AvgUnitCostSort:  p.AvgUnitCost.String(),
 		UnitPriceSort:    unitPriceSort,
@@ -182,10 +184,10 @@ func invPositionRowViewFrom(p portfolio.PositionRow, ccy string, filterQS string
 	}
 }
 
-func invTableViewFrom(rows []portfolio.PositionRow, ccy, filterQS string, footerCost, footerValue, footerUnr, footerDiv, footerFees, footerWeight decimal.Decimal) invTableView {
+func invTableViewFrom(rows []portfolio.PositionRow, ccy, filterQS string, footerCost, footerValue, footerUnr, footerDiv, footerFees, footerWeight decimal.Decimal, tr *Translator, lang string) invTableView {
 	views := make([]invPositionRowView, 0, len(rows))
 	for _, p := range rows {
-		views = append(views, invPositionRowViewFrom(p, ccy, filterQS))
+		views = append(views, invPositionRowViewFrom(p, ccy, filterQS, tr, lang))
 	}
 	return invTableView{
 		Rows:                  views,
@@ -223,26 +225,7 @@ func invAssetClassLabel(code string, tr *Translator, lang string) string {
 	if tr == nil {
 		return code
 	}
-	switch strings.ToUpper(strings.TrimSpace(code)) {
-	case "EQUITY":
-		return tr.Translate(lang, "investments.asset_class_equity")
-	case "ETF":
-		return tr.Translate(lang, "investments.asset_class_etf")
-	case "BOND_ETF":
-		return tr.Translate(lang, "investments.asset_class_bond_etf")
-	case "REIT":
-		return tr.Translate(lang, "investments.asset_class_reit")
-	case "COMMODITY":
-		return tr.Translate(lang, "investments.asset_class_commodity")
-	case "GOLD":
-		return tr.Translate(lang, "investments.asset_class_gold")
-	case "CRYPTO":
-		return tr.Translate(lang, "investments.asset_class_crypto")
-	case "OTHER":
-		return tr.Translate(lang, "investments.asset_class_other")
-	default:
-		return code
-	}
+	return tr.TranslateEnum(lang, "asset_class", code)
 }
 
 func invGroupPositionsLabel(count int, tr *Translator, lang string) string {
@@ -304,13 +287,24 @@ func invReportViewFrom(report *portfolio.PortfolioReport, filterQS string, tr *T
 	groups := make([]invGroupView, 0, len(report.Groups))
 	for _, g := range report.Groups {
 		label := g.Label
-		if report.GroupBy == portfolio.GroupByAssetClass {
+		subtitle := g.Subtitle
+		switch report.GroupBy {
+		case portfolio.GroupByAssetClass:
 			label = invAssetClassLabel(g.Label, tr, lang)
+		case portfolio.GroupByTaxWrapper:
+			label = tr.TranslateEnum(lang, "tax_wrapper", g.Label)
+			if g.TaxWrapper != nil && tr != nil {
+				if invIsExemptWrapper(*g.TaxWrapper) {
+					subtitle = tr.Translate(lang, "investments.wrapper_exempt_subtitle")
+				} else {
+					subtitle = tr.Translate(lang, "investments.wrapper_taxable_subtitle")
+				}
+			}
 		}
 		gv := invGroupView{
 			Key:                g.Key,
 			Label:              label,
-			Subtitle:           g.Subtitle,
+			Subtitle:           subtitle,
 			PositionCount:      len(g.Positions),
 			PositionCountLabel: invGroupPositionsLabel(len(g.Positions), tr, lang),
 			MarketValueStr:     invFormatMoneyDec(g.MarketValue, ccy),
@@ -319,7 +313,7 @@ func invReportViewFrom(report *portfolio.PortfolioReport, filterQS string, tr *T
 			UnrealizedPctStr:   invFormatPct(g.UnrealizedGainPct, true),
 			HasUnrealizedPct:   g.UnrealizedGainPct != nil,
 			UnrealizedDelta:    invDeltaClassDec(g.UnrealizedGain),
-			Table:              invTableViewFrom(g.Positions, ccy, filterQS, g.CostBasis, g.MarketValue, g.UnrealizedGain, g.DividendsNet, g.Fees, g.WeightPct),
+			Table:              invTableViewFrom(g.Positions, ccy, filterQS, g.CostBasis, g.MarketValue, g.UnrealizedGain, g.DividendsNet, g.Fees, g.WeightPct, tr, lang),
 		}
 		if g.TaxWrapper != nil {
 			gv.TaxWrapper = *g.TaxWrapper
@@ -351,7 +345,7 @@ func invReportViewFrom(report *portfolio.PortfolioReport, filterQS string, tr *T
 		ClosedPositions:      closedPositions,
 		HasClosedPositions:   len(closedPositions) > 0,
 		ClosedPositionsCount: len(closedPositions),
-		Table:                invTableViewFrom(report.Positions, ccy, filterQS, s.CostBasis, s.TotalValue, s.UnrealizedGain, s.DividendsNet, s.Fees, footerWeight),
+		Table:                invTableViewFrom(report.Positions, ccy, filterQS, s.CostBasis, s.TotalValue, s.UnrealizedGain, s.DividendsNet, s.Fees, footerWeight, tr, lang),
 		Groups:               groups,
 		LatestPriceDateStr:   invDateStr(report.LatestPriceDate),
 		LatestFXDateStr:      invDateStr(report.LatestFXDate),

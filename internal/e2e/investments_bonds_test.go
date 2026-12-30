@@ -157,7 +157,7 @@ func TestInvestmentsClosedPositionsFlow(t *testing.T) {
 	e.assertNotContains(ikze, "Closed Positions")
 
 	detail := e.mustGet("/investments/positions/" + id(instrumentID) + "?as_of=" + asOf)
-	for _, want := range []string{"E2CLS", "E2E Closed SA", "SELL", "2024-05-01", "Realized P&amp;L", "DIVIDEND", "FEE", "Back to Investments"} {
+	for _, want := range []string{"E2CLS", "E2E Closed SA", "Sell", "2024-05-01", "Realized P&amp;L", "Dividend", "Fee", "Back to Investments"} {
 		e.assertContains(detail, want)
 	}
 }

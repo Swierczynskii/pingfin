@@ -246,7 +246,7 @@ func TestCRUDTransactionsCycle(t *testing.T) {
 	}
 	rec := env.post(t, "/transactions", form, bondsCRUDHTMXHeaders)
 	assertStatus(t, rec, http.StatusOK, "create transaction")
-	assertContains(t, rec, "Transaction saved", "2026-01-15", "BUY")
+	assertContains(t, rec, "Transaction saved", "2026-01-15", "Buy")
 
 	txs, _, _, err := db.ListTransactionsPage(context.Background(), env.mgr.Queries(), db.TransactionPageFilter{}, db.PageParams{Page: 1, PerPage: 10})
 	if err != nil || len(txs) != 1 {

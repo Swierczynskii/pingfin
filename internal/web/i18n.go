@@ -86,6 +86,25 @@ func (t *Translator) Translate(lang, key string, args ...any) string {
 	return substitutePlaceholders(t.Lookup(lang, key), args)
 }
 
+func (t *Translator) TranslateEnum(lang, category string, value any) string {
+	if value == nil {
+		return ""
+	}
+	raw := fmt.Sprint(value)
+	norm := strings.ToLower(strings.TrimSpace(raw))
+	if norm == "" || t == nil {
+		return raw
+	}
+	key := "enum." + category + "." + norm
+	if label, ok := t.catalogFor(lang)[key]; ok {
+		return label
+	}
+	if label, ok := t.en[key]; ok {
+		return label
+	}
+	return raw
+}
+
 func (t *Translator) TranslateForLang(lang string) func(string, ...any) string {
 	if t == nil {
 		return func(key string, args ...any) string {

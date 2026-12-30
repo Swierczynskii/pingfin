@@ -52,7 +52,7 @@
       <select id="generic-default-tx-type" name="default_tx_type" class="form-select">
         <option value="">{{t "import.generic_default_tx_none"}}</option>
         {{$tx := .generic_mapping.DefaultTxType}}
-        {{range .tx_types}}<option value="{{.}}"{{if eq . $tx}} selected{{end}}>{{.}}</option>{{end}}
+        {{range .tx_types}}<option value="{{.}}"{{if eq . $tx}} selected{{end}}>{{tEnum "tx_type" .}}</option>{{end}}
       </select>
     </div>
     <div class="form-field">

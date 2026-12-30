@@ -25,17 +25,17 @@
         <label class="form-label" for="unified-account">{{t "import.unified_account_label"}}</label>
         <select id="unified-account" name="account_id" class="form-select">
           <option value="">{{t "import.unified_account_auto"}}</option>
-          {{range .accounts}}<option value="{{printf "%d" .ID}}"{{if eq (printf "%d" .ID) $.selected_account_id}} selected{{end}}>{{.Name}} ({{.TaxWrapper}})</option>{{end}}
+          {{range .accounts}}<option value="{{printf "%d" .ID}}"{{if eq (printf "%d" .ID) $.selected_account_id}} selected{{end}}>{{.Name}} ({{tEnum "tax_wrapper" .TaxWrapper}})</option>{{end}}
         </select>
       </div>
       <div class="upload-bar-input-group">
         <label class="form-label" for="unified-tax-wrapper">{{t "import.unified_tax_wrapper_label"}}</label>
         <select id="unified-tax-wrapper" name="tax_wrapper" class="form-select">
           <option value=""{{if eq .tax_wrapper ""}} selected{{end}}>{{t "import.unified_tax_wrapper_auto"}}</option>
-          <option value="STANDARD"{{if eq .tax_wrapper "STANDARD"}} selected{{end}}>STANDARD</option>
-          <option value="IKE"{{if eq .tax_wrapper "IKE"}} selected{{end}}>IKE</option>
-          <option value="IKZE"{{if eq .tax_wrapper "IKZE"}} selected{{end}}>IKZE</option>
-          <option value="OKI"{{if eq .tax_wrapper "OKI"}} selected{{end}}>OKI</option>
+          <option value="STANDARD"{{if eq .tax_wrapper "STANDARD"}} selected{{end}}>{{tEnum "tax_wrapper" "STANDARD"}}</option>
+          <option value="IKE"{{if eq .tax_wrapper "IKE"}} selected{{end}}>{{tEnum "tax_wrapper" "IKE"}}</option>
+          <option value="IKZE"{{if eq .tax_wrapper "IKZE"}} selected{{end}}>{{tEnum "tax_wrapper" "IKZE"}}</option>
+          <option value="OKI"{{if eq .tax_wrapper "OKI"}} selected{{end}}>{{tEnum "tax_wrapper" "OKI"}}</option>
         </select>
       </div>
       <button type="submit" class="btn btn-primary">{{t "import.btn_preview"}}</button>

@@ -76,7 +76,7 @@
               <label class="form-label" for="inst-asset-class">{{t "crud.field_asset_class"}}</label>
               <select id="inst-asset-class" name="asset_class" class="form-select{{with index .errors "asset_class"}} is-invalid{{end}}">
                 {{$sel := .form_values.Or "asset_class" "EQUITY"}}
-                {{range .asset_classes}}<option value="{{.}}"{{if eq $sel .}} selected{{end}}>{{.}}</option>{{end}}
+                {{range .asset_classes}}<option value="{{.}}"{{if eq $sel .}} selected{{end}}>{{tEnum "asset_class" .}}</option>{{end}}
               </select>
               {{with index .errors "asset_class"}}{{range .}}<span class="field-error">{{.}}</span>{{end}}{{end}}
             </div>
@@ -89,7 +89,7 @@
               <label class="form-label" for="inst-quantity-unit">{{t "crud.field_quantity_unit"}}</label>
               <select id="inst-quantity-unit" name="quantity_unit" class="form-select{{with index .errors "quantity_unit"}} is-invalid{{end}}">
                 {{$unitSel := .form_values.Or "quantity_unit" "UNIT"}}
-                {{range .quantity_units}}<option value="{{.}}"{{if eq $unitSel .}} selected{{end}}>{{if eq . "GRAM"}}{{t "crud.quantity_unit_gram"}}{{else if eq . "TROY_OZ"}}{{t "crud.quantity_unit_troy_oz"}}{{else}}{{t "crud.quantity_unit_unit"}}{{end}}</option>{{end}}
+                {{range .quantity_units}}<option value="{{.}}"{{if eq $unitSel .}} selected{{end}}>{{tEnum "quantity_unit" .}}</option>{{end}}
               </select>
               {{with index .errors "quantity_unit"}}{{range .}}<span class="field-error">{{.}}</span>{{end}}{{end}}
             </div>
@@ -107,7 +107,7 @@
               <label class="form-label" for="inst-provider">{{t "crud.field_preferred_provider"}}</label>
               <select id="inst-provider" name="preferred_provider" class="form-select{{with index .errors "preferred_provider"}} is-invalid{{end}}">
                 {{$sel := .form_values.Or "preferred_provider" "AUTO"}}
-                {{range .preferred_providers}}<option value="{{.}}"{{if eq $sel .}} selected{{end}}>{{.}}</option>{{end}}
+                {{range .preferred_providers}}<option value="{{.}}"{{if eq $sel .}} selected{{end}}>{{tEnum "preferred_provider" .}}</option>{{end}}
               </select>
             </div>
           </div>
@@ -143,7 +143,7 @@
           <label class="form-label" for="inst-class-f">{{t "crud.field_asset_class"}}</label>
           <select id="inst-class-f" name="asset_class" class="form-select" data-auto-submit>
             <option value="">{{t "crud.pagination.all"}}</option>
-            {{range .asset_classes}}<option value="{{.}}"{{if eq (index $.filter_values "asset_class") .}} selected{{end}}>{{.}}</option>{{end}}
+            {{range .asset_classes}}<option value="{{.}}"{{if eq (index $.filter_values "asset_class") .}} selected{{end}}>{{tEnum "asset_class" .}}</option>{{end}}
           </select>
         </div>
         <div class="form-field crud-filter-per-page">
@@ -181,7 +181,7 @@
           <td class="mono">{{.ExchangeMIC}}</td>
           <td class="mono text-muted">{{if .ISIN}}{{.ISIN}}{{else}}&mdash;{{end}}</td>
           <td>{{.Name}}</td>
-          <td><span class="badge">{{.AssetClass}}</span></td>
+          <td><span class="badge">{{tEnum "asset_class" .AssetClass}}</span></td>
           <td class="mono">{{.Currency}}</td>
           <td class="mono">
             <div>

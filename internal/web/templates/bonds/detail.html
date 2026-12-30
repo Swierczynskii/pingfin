@@ -9,7 +9,7 @@
     <h1 class="page-title mono" style="margin-top: var(--space-1);">{{.lot.EmissionCode}}</h1>
     <div class="detail-meta">
       <span class="badge badge-series">{{.lot.SeriesType}}</span>
-      <span class="badge {{if or (eq .lot.TaxWrapper "IKE") (eq .lot.TaxWrapper "IKZE")}}badge-exempt{{end}}">{{.lot.TaxWrapper}}</span>
+      <span class="badge {{if or (eq .lot.TaxWrapper "IKE") (eq .lot.TaxWrapper "IKZE")}}badge-exempt{{end}}">{{tEnum "tax_wrapper" .lot.TaxWrapper}}</span>
       <span>{{t "bonds.purchased"}} <strong class="mono">{{.lot_purchase_date_fmt}}</strong></span>
       <span>&middot; {{t "bonds.matures"}} <strong class="mono">{{.val_maturity_date_fmt}}</strong></span>
       <span>&middot; {{t "bonds.buy_price"}} <strong class="mono privacy-mask">{{.lot_purchase_price_fmt}}</strong></span>

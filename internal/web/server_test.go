@@ -237,7 +237,7 @@ func TestServerEtlStatusIdleRunningDone(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("running status = %d", rec.Code)
 	}
-	for _, want := range []string{`hx-get="/etl/status"`, `hx-trigger="every 2s"`, `hx-swap="outerHTML"`, "ALL", "NBP", "17", "etl-spinner", "Market data sync running"} {
+	for _, want := range []string{`hx-get="/etl/status"`, `hx-trigger="every 2s"`, `hx-swap="outerHTML"`, "All", "NBP FX", "17", "etl-spinner", "Market data sync running"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("running body missing %q: %q", want, body)
 		}
@@ -323,7 +323,7 @@ func TestServerEtlTrigger202And409(t *testing.T) {
 		t.Fatalf("runner calls after conflict = %+v", runner.calls)
 	}
 	body := rec.Body.String()
-	for _, want := range []string{`hx-get="/etl/status"`, `hx-trigger="every 2s"`, "already in progress", "PRICES"} {
+	for _, want := range []string{`hx-get="/etl/status"`, `hx-trigger="every 2s"`, "already in progress", "Market prices"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("409 body missing %q: %q", want, body)
 		}

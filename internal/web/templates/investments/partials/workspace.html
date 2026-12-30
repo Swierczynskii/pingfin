@@ -90,14 +90,14 @@
           </a>
         </td>
         <td data-sort-value="{{ .WrapperSort }}">
-          {{range .TaxWrappers}}<span class="badge{{ if .IsExempt }} badge-exempt{{ end }}">{{ .Name }}</span>{{ end }}
+          {{range .TaxWrappers}}<span class="badge{{ if .IsExempt }} badge-exempt{{ end }}">{{ tEnum "tax_wrapper" .Name }}</span>{{ end }}
         </td>
         <td class="num" data-sort-value="{{ .QuantitySort }}">{{ .QuantityStr }}</td>
         <td class="num privacy-mask" data-sort-value="{{ .AvgUnitCostSort }}">{{ .AvgUnitCostStr }}</td>
         <td class="num" data-sort-value="{{ .UnitPriceSort }}">
           <div class="privacy-mask">{{ .UnitPriceStr }}</div>
           <div>
-            <span class="badge{{ if .PriceBadgeClass }} {{ .PriceBadgeClass }}{{ end }}">{{ .PriceSource }}</span>
+            <span class="badge{{ if .PriceBadgeClass }} {{ .PriceBadgeClass }}{{ end }}">{{ tEnum "price_source" .PriceSource }}</span>
           </div>
         </td>
         <td class="num privacy-mask" data-sort-value="{{ .CostBasisSort }}">{{ .CostBasisStr }}</td>
@@ -211,7 +211,7 @@
       <option value="">{{ t "investments.filter_all_accounts" }}</option>
       {{ range .Report.Accounts }}
       <option value="{{ .ID }}"{{ if .Selected }} selected{{ end }}>
-        {{ .Name }} ({{ .TaxWrapper }})
+        {{ .Name }} ({{ tEnum "tax_wrapper" .TaxWrapper }})
       </option>
       {{ end }}
     </select>
@@ -222,7 +222,7 @@
     <select id="filter-wrapper" name="tax_wrapper" class="form-select">
       <option value="ALL"{{ if eq .Report.TaxWrapper "ALL" }} selected{{ end }}>{{ t "investments.filter_all_wrappers" }}</option>
       {{ range .TaxWrappersList }}
-      <option value="{{ . }}"{{ if eq $.Report.TaxWrapper . }} selected{{ end }}>{{ . }}</option>
+      <option value="{{ . }}"{{ if eq $.Report.TaxWrapper . }} selected{{ end }}>{{ tEnum "tax_wrapper" . }}</option>
       {{ end }}
     </select>
   </div>
@@ -445,7 +445,7 @@
             <span class="group-chevron" aria-hidden="true"></span>
             <span class="group-label">{{ .Label }}</span>
             {{ if .HasTaxWrapper }}
-            <span class="badge{{ if .TaxWrapperIsExempt }} badge-exempt{{ end }}">{{ .TaxWrapper }}</span>
+            <span class="badge{{ if .TaxWrapperIsExempt }} badge-exempt{{ end }}">{{ tEnum "tax_wrapper" .TaxWrapper }}</span>
             {{ end }}
             {{ if .Subtitle }}
             <span class="group-subtitle">{{ .Subtitle }}</span>
@@ -524,7 +524,7 @@
                 </a>
               </td>
               <td>
-                {{range .TaxWrappers}}<span class="badge{{ if .IsExempt }} badge-exempt{{ end }}">{{ .Name }}</span>{{ end }}
+                {{range .TaxWrappers}}<span class="badge{{ if .IsExempt }} badge-exempt{{ end }}">{{ tEnum "tax_wrapper" .Name }}</span>{{ end }}
               </td>
               <td class="mono">{{ .FirstBuyDateStr }}</td>
               <td class="mono">{{ .LastSellDateStr }}</td>

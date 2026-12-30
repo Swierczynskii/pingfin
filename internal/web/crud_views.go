@@ -128,11 +128,15 @@ func crudTickerFromLabel(label string) string {
 	return label
 }
 
-func crudTransactionLabel(rec *db.Transaction) string {
+func crudTransactionLabel(rec *db.Transaction, tr *Translator, lang string) string {
 	if rec == nil {
 		return ""
 	}
-	parts := []string{rec.TxType}
+	txType := rec.TxType
+	if tr != nil {
+		txType = tr.TranslateEnum(lang, "tx_type", rec.TxType)
+	}
+	parts := []string{txType}
 	if ticker := crudTickerFromLabel(crudStrVal(rec.InstrumentLabel)); ticker != "" {
 		parts = append(parts, ticker)
 	}

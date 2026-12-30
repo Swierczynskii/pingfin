@@ -17,9 +17,9 @@
         {{ end }}
       </div>
       <div class="banner-message">
-        {{ t "etl.job" }} <span class="mono">{{ .JobType }}</span>
+        {{ t "etl.job" }} <span class="mono">{{ tEnum "etl_job_type" .JobType }}</span>
         {{ if .CurrentSource }}
-          &middot; {{ t "etl.source" }} <span class="mono">{{ .CurrentSource }}</span>
+          &middot; {{ t "etl.source" }} <span class="mono">{{ tEnum "etl_source" .CurrentSource }}</span>
         {{ else if .JustTriggered }}
           &middot; {{ t "etl.starting" }}
         {{ end }}
@@ -35,7 +35,7 @@
     <div class="banner-body">
       <div class="banner-title">{{ t "etl.completed" }}</div>
       <div class="banner-message">
-        {{ t "etl.job" }} <span class="mono">{{ .LatestRun.JobType }}</span>
+        {{ t "etl.job" }} <span class="mono">{{ tEnum "etl_job_type" .LatestRun.JobType }}</span>
         &middot; {{ t "etl.rows_written" }} <span class="mono">{{ .LatestRun.RowsWritten }}</span>
         {{ if .LatestRun.FinishedAt }}
           &middot; {{ t "etl.finished" }} <span class="mono">{{ .LatestRun.FinishedAt }}</span>
@@ -54,7 +54,7 @@
     <div class="banner-body">
       <div class="banner-title">{{ t "etl.failed" }}</div>
       <div class="banner-message">
-        {{ t "etl.job" }} <span class="mono">{{ .LatestRun.JobType }}</span>
+        {{ t "etl.job" }} <span class="mono">{{ tEnum "etl_job_type" .LatestRun.JobType }}</span>
         {{ if .LatestRun.ErrorMessage }}
           &middot; {{ .LatestRun.ErrorMessage }}
         {{ end }}

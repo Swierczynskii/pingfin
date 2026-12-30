@@ -126,7 +126,7 @@ func TestInvestmentsPageFullAndHTMX(t *testing.T) {
 	for _, want := range []string{
 		"<!DOCTYPE html>",
 		`<a href="/transactions" class="btn btn-sm">Manage Investments</a>`,
-		"VWCE", "AAPL", "MANUAL", "YFINANCE",
+		"VWCE", "AAPL", "Manual", "Yahoo Finance",
 		"9 000.00 PLN", "/investments/performance.json",
 		"/static/css/investments.css", "data-table--sticky-first",
 		`id="investments-workspace"`, `hx-target="#investments-workspace"`,
@@ -329,9 +329,9 @@ func TestInvestmentsPositionDetailAnd404(t *testing.T) {
 	}
 	for _, want := range []string{
 		"<!DOCTYPE html>", "VWCE", "Open FIFO Lots", "Transaction Ledger",
-		"Price: MANUAL", "4 600.00 PLN", "4 010.00 PLN",
+		"Price: Manual", "4 600.00 PLN", "4 010.00 PLN",
 		"/investments?currency=PLN", "ISIN IE00BK5BQT80",
-		"BUY", "2025-01-15", "BOSSA IKE", "/static/css/investments.css",
+		"Buy", "2025-01-15", "BOSSA IKE", "/static/css/investments.css",
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("detail body missing %q", want)

@@ -386,7 +386,7 @@ func TestDashboardAllocationBreakdownModes(t *testing.T) {
 			`data-view-disabled-title`,
 			"Assets", "Pillars", "Currency Exposure", "Tax Wrapper",
 			"Group by:", "View:", "Range:", "Series:", "Currency:",
-			"PLN", "USD", "STANDARD", "IKE",
+			"PLN", "USD", "Standard", "IKE",
 			"/static/js/dashboard-allocation.js",
 			"fill: var(--color-series-", "background-color: var(--color-series-",
 		} {

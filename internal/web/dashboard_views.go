@@ -172,9 +172,12 @@ func dashETLShort(v *string) string {
 	return strings.Replace(s, "T", " ", 1)
 }
 
-func dashAllocationLabel(tr *Translator, lang, id, label string) string {
+func dashAllocationLabel(tr *Translator, lang, columnKey, id, label string) string {
 	if strings.HasPrefix(id, "pillar-") {
 		return tr.Translate(lang, "category."+strings.TrimPrefix(id, "pillar-"))
+	}
+	if columnKey == "common.tax_wrapper" {
+		return tr.TranslateEnum(lang, "tax_wrapper", label)
 	}
 	return label
 }
@@ -187,7 +190,7 @@ func dashAllocationBreakdownFrom(slices []portfolio.AllocationSlice, tr *Transla
 	}
 	for _, sl := range slices {
 		item := dashAllocationSliceView{
-			ID: sl.ID, Href: sl.Href, Label: dashAllocationLabel(tr, lang, sl.ID, sl.Label),
+			ID: sl.ID, Href: sl.Href, Label: dashAllocationLabel(tr, lang, columnKey, sl.ID, sl.Label),
 			ValueStr: invFormatMoneyDec(sl.Value, ccy), WeightStr: invFormatPctDec(sl.WeightPct, false),
 			PathD:       sl.PathD,
 			SliceStyle:  dashVarStyle("fill", sl.ColorToken),

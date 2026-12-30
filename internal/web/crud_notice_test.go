@@ -103,17 +103,23 @@ func runCRUDNoticeLabels(t *testing.T, lang string) {
 		"gross_amount": {"1000.00"}, "fee": {"0.00"}, "tax": {"0.00"},
 		"net_amount": {""}, "fx_rate": {""}, "notes": {"notice buy"},
 	}
+	buyLabel := "Buy CDR"
+	depositLabel := "Deposit"
+	if lang == "pl" {
+		buyLabel = "Kupno CDR"
+		depositLabel = "Wpłata"
+	}
 	rec = env.post(t, "/transactions", buyForm, bondsCRUDHTMXHeaders)
 	assertStatus(t, rec, http.StatusOK, "create buy transaction")
-	assertContains(t, rec, noticeText(lang, "saved", "BUY CDR (2026-02-01)"))
+	assertContains(t, rec, noticeText(lang, "saved", buyLabel+" (2026-02-01)"))
 	buyID := noticeRowID(t, env, "SELECT id FROM transactions WHERE account_id = ? AND tx_type = 'BUY'", accID)
 	buyForm.Set("trade_date", "2026-02-02")
 	rec = env.put(fmt.Sprintf("/transactions/%d", buyID), buyForm, bondsCRUDHTMXHeaders)
 	assertStatus(t, rec, http.StatusOK, "update buy transaction")
-	assertContains(t, rec, noticeText(lang, "updated", "BUY CDR (2026-02-02)"))
+	assertContains(t, rec, noticeText(lang, "updated", buyLabel+" (2026-02-02)"))
 	rec = env.post(t, fmt.Sprintf("/transactions/%d/delete", buyID), url.Values{}, bondsCRUDHTMXHeaders)
 	assertStatus(t, rec, http.StatusOK, "delete buy transaction")
-	assertContains(t, rec, noticeText(lang, "deleted", "BUY CDR (2026-02-02)"))
+	assertContains(t, rec, noticeText(lang, "deleted", buyLabel+" (2026-02-02)"))
 
 	depositForm := url.Values{
 		"account_id": {strconv.FormatInt(accID, 10)}, "instrument_id": {""},
@@ -124,15 +130,15 @@ func runCRUDNoticeLabels(t *testing.T, lang string) {
 	}
 	rec = env.post(t, "/transactions", depositForm, bondsCRUDHTMXHeaders)
 	assertStatus(t, rec, http.StatusOK, "create deposit transaction")
-	assertContains(t, rec, noticeText(lang, "saved", "DEPOSIT (2026-02-01)"))
+	assertContains(t, rec, noticeText(lang, "saved", depositLabel+" (2026-02-01)"))
 	depositID := noticeRowID(t, env, "SELECT id FROM transactions WHERE account_id = ? AND tx_type = 'DEPOSIT'", accID)
 	depositForm.Set("trade_date", "2026-02-02")
 	rec = env.put(fmt.Sprintf("/transactions/%d", depositID), depositForm, bondsCRUDHTMXHeaders)
 	assertStatus(t, rec, http.StatusOK, "update deposit transaction")
-	assertContains(t, rec, noticeText(lang, "updated", "DEPOSIT (2026-02-02)"))
+	assertContains(t, rec, noticeText(lang, "updated", depositLabel+" (2026-02-02)"))
 	rec = env.post(t, fmt.Sprintf("/transactions/%d/delete", depositID), url.Values{}, bondsCRUDHTMXHeaders)
 	assertStatus(t, rec, http.StatusOK, "delete deposit transaction")
-	assertContains(t, rec, noticeText(lang, "deleted", "DEPOSIT (2026-02-02)"))
+	assertContains(t, rec, noticeText(lang, "deleted", depositLabel+" (2026-02-02)"))
 
 	cbForm := url.Values{
 		"account_id": {strconv.FormatInt(accID, 10)}, "currency": {"PLN"},

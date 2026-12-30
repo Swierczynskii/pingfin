@@ -51,7 +51,7 @@
             <label class="form-label" for="account-type">{{t "crud.field_account_type"}}</label>
             <select id="account-type" name="account_type" class="form-select{{with index .errors "account_type"}} is-invalid{{end}}">
               {{$sel := .form_values.Or "account_type" "BROKERAGE"}}
-              {{range .account_types}}<option value="{{.}}"{{if eq $sel .}} selected{{end}}>{{.}}</option>{{end}}
+              {{range .account_types}}<option value="{{.}}"{{if eq $sel .}} selected{{end}}>{{tEnum "account_type" .}}</option>{{end}}
             </select>
             {{with index .errors "account_type"}}{{range .}}<span class="field-error">{{.}}</span>{{end}}{{end}}
           </div>
@@ -59,7 +59,7 @@
             <label class="form-label" for="account-tax-wrapper">{{t "common.tax_wrapper"}}</label>
             <select id="account-tax-wrapper" name="tax_wrapper" class="form-select{{with index .errors "tax_wrapper"}} is-invalid{{end}}">
               {{$sel := .form_values.Or "tax_wrapper" "STANDARD"}}
-              {{range .tax_wrappers}}<option value="{{.}}"{{if eq $sel .}} selected{{end}}>{{.}}</option>{{end}}
+              {{range .tax_wrappers}}<option value="{{.}}"{{if eq $sel .}} selected{{end}}>{{tEnum "tax_wrapper" .}}</option>{{end}}
             </select>
             {{with index .errors "tax_wrapper"}}{{range .}}<span class="field-error">{{.}}</span>{{end}}{{end}}
           </div>
@@ -110,14 +110,14 @@
           <label class="form-label" for="acc-type-f">{{t "crud.field_account_type"}}</label>
           <select id="acc-type-f" name="account_type" class="form-select" data-auto-submit>
             <option value="">{{t "crud.pagination.all"}}</option>
-            {{range .account_types}}<option value="{{.}}"{{if eq (index $.filter_values "account_type") .}} selected{{end}}>{{.}}</option>{{end}}
+            {{range .account_types}}<option value="{{.}}"{{if eq (index $.filter_values "account_type") .}} selected{{end}}>{{tEnum "account_type" .}}</option>{{end}}
           </select>
         </div>
         <div class="form-field">
           <label class="form-label" for="acc-wrapper-f">{{t "common.tax_wrapper"}}</label>
           <select id="acc-wrapper-f" name="tax_wrapper" class="form-select" data-auto-submit>
             <option value="">{{t "crud.pagination.all"}}</option>
-            {{range .tax_wrappers}}<option value="{{.}}"{{if eq (index $.filter_values "tax_wrapper") .}} selected{{end}}>{{.}}</option>{{end}}
+            {{range .tax_wrappers}}<option value="{{.}}"{{if eq (index $.filter_values "tax_wrapper") .}} selected{{end}}>{{tEnum "tax_wrapper" .}}</option>{{end}}
           </select>
         </div>
         <div class="form-field">
@@ -161,8 +161,8 @@
         <tr{{if eq $.edit_id .ID}} class="is-editing"{{end}}>
           <td><strong>{{.Name}}</strong></td>
           <td>{{.Broker}}</td>
-          <td><span class="badge">{{.AccountType}}</span></td>
-          <td><span class="badge{{if or (eq .TaxWrapper "IKE") (eq .TaxWrapper "IKZE")}} badge-exempt{{end}}">{{.TaxWrapper}}</span></td>
+          <td><span class="badge">{{tEnum "account_type" .AccountType}}</span></td>
+          <td><span class="badge{{if or (eq .TaxWrapper "IKE") (eq .TaxWrapper "IKZE")}} badge-exempt{{end}}">{{tEnum "tax_wrapper" .TaxWrapper}}</span></td>
           <td class="mono">{{.Currency}}</td>
           <td>{{if .Active}}<span class="status-pill status-pill-ok">{{t "common.active"}}</span>{{else}}<span class="status-pill status-pill-muted">{{t "common.archived"}}</span>{{end}}</td>
           <td class="text-muted table-notes" title="{{.Notes}}">{{if .Notes}}{{.Notes}}{{else}}<span class="text-subtle">&mdash;</span>{{end}}</td>

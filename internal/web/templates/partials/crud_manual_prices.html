@@ -163,7 +163,7 @@
           <td class="mono">{{.PriceDate}}</td>
           <td class="num privacy-mask">{{.PriceFmt}}</td>
           <td class="mono">{{.Currency}}</td>
-          <td><span class="badge{{if .IsManual}} badge-manual{{end}}">{{.Source}}</span></td>
+          <td><span class="badge{{if .IsManual}} badge-manual{{end}}">{{tEnum "price_source" .Source}}</span></td>
         </tr>
         {{end}}
       </tbody>

@@ -204,7 +204,7 @@
         <td class="num text-muted">{{.RowNumber}}</td>
         <td class="mono text-muted">{{.SourceFile}}</td>
         <td class="mono">{{.TradeDate}}</td>
-        <td>{{if .TxType}}<span class="badge">{{.TxType}}</span>{{else}}<span class="badge badge-muted">{{t "import.badge_unparsed"}}</span>{{end}}</td>
+        <td>{{if .TxType}}<span class="badge">{{tEnum "tx_type" .TxType}}</span>{{else}}<span class="badge badge-muted">{{t "import.badge_unparsed"}}</span>{{end}}</td>
         <td class="mono">{{.AccountName}}</td>
         <td>
           {{if or .Ticker .ISIN .InstrumentName}}

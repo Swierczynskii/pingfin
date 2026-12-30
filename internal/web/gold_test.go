@@ -62,7 +62,7 @@ func TestCRUDPhysicalGoldPresetAndQuantityUnit(t *testing.T) {
 
 	edit := env.get("/instruments/"+strconv.FormatInt(gold.ID, 10)+"/edit", bondsHTMXHeaders)
 	assertStatus(t, edit, http.StatusOK, "GET gold edit")
-	assertContains(t, edit, `<option value="GOLD" selected>GOLD</option>`, `<option value="GRAM" selected>Gram (g)</option>`)
+	assertContains(t, edit, `<option value="GOLD" selected>Gold</option>`, `<option value="GRAM" selected>Gram (g)</option>`)
 
 	rec = env.post(t, "/instruments", goldForm("BAR"), bondsCRUDHTMXHeaders)
 	assertStatus(t, rec, http.StatusUnprocessableEntity, "invalid quantity unit")

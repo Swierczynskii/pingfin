@@ -81,17 +81,17 @@
   </span>
   {{ if eq $f.ETLStatus "succeeded" }}
   <span class="freshness-badge freshness-badge-ok">
-    {{ t "dashboard.etl_ok" "job_type" $f.ETLJobType }}
-    <strong class="mono">{{ if $f.HasETLFinished }}{{ $f.ETLFinishedShort }}{{ else }}ok{{ end }} UTC</strong>
+    {{ t "dashboard.etl_ok" "job_type" (tEnum "etl_job_type" $f.ETLJobType) }}
+    <strong class="mono">{{ if $f.HasETLFinished }}{{ $f.ETLFinishedShort }} UTC{{ else }}{{ t "dashboard.etl_status_ok" }}{{ end }}</strong>
   </span>
   {{ else if eq $f.ETLStatus "failed" }}
   <span class="freshness-badge freshness-badge-error">
-    {{ t "dashboard.etl_failed" "job_type" $f.ETLJobType }}
-    <strong class="mono">{{ if $f.HasETLFinished }}{{ $f.ETLFinishedShort }}{{ else }}error{{ end }}</strong>
+    {{ t "dashboard.etl_failed" "job_type" (tEnum "etl_job_type" $f.ETLJobType) }}
+    <strong class="mono">{{ if $f.HasETLFinished }}{{ $f.ETLFinishedShort }}{{ else }}{{ t "dashboard.etl_status_error" }}{{ end }}</strong>
   </span>
   {{ else if eq $f.ETLStatus "running" }}
   <span class="freshness-badge freshness-badge-warning">
-    {{ t "dashboard.etl_running" "job_type" $f.ETLJobType }}
+    {{ t "dashboard.etl_running" "job_type" (tEnum "etl_job_type" $f.ETLJobType) }}
   </span>
   {{ else }}
   <span class="freshness-badge">

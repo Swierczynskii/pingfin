@@ -237,7 +237,7 @@
           <label class="form-label" for="bond-wrapper-f">{{t "common.wrapper"}}</label>
           <select id="bond-wrapper-f" name="wrapper" class="form-select" data-auto-submit>
             <option value="">{{t "crud.pagination.all"}}</option>
-            <option value="STANDARD"{{if eq (index .filter_values "wrapper") "STANDARD"}} selected{{end}}>STANDARD</option>
+            <option value="STANDARD"{{if eq (index .filter_values "wrapper") "STANDARD"}} selected{{end}}>{{tEnum "tax_wrapper" "STANDARD"}}</option>
             <option value="IKE"{{if eq (index .filter_values "wrapper") "IKE"}} selected{{end}}>IKE</option>
             <option value="IKZE"{{if eq (index .filter_values "wrapper") "IKZE"}} selected{{end}}>IKZE</option>
             <option value="OKI"{{if eq (index .filter_values "wrapper") "OKI"}} selected{{end}}>OKI</option>
@@ -296,7 +296,7 @@
             <td><span class="badge badge-series">{{$lot.SeriesType}}</span></td>
             <td>
               <span class="badge {{if or (eq $lot.TaxWrapper "IKE") (eq $lot.TaxWrapper "IKZE")}}badge-exempt{{end}}">
-                {{$lot.TaxWrapper}}
+                {{tEnum "tax_wrapper" $lot.TaxWrapper}}
               </span>
             </td>
             <td class="mono">{{.PurchaseDateFmt}}</td>
@@ -525,7 +525,7 @@
               <a href="/bonds/{{.LotID}}?as_of={{$.as_of}}" class="mono"><strong>{{.EmissionCode}}</strong></a>
             </td>
             <td class="mono">{{.DateFmt}}</td>
-            <td><span class="badge{{if eq $r.RedemptionType "MATURITY"}} badge-matured{{else}} badge-tx-out{{end}}">{{$r.RedemptionType}}</span></td>
+            <td><span class="badge{{if eq $r.RedemptionType "MATURITY"}} badge-matured{{else}} badge-tx-out{{end}}">{{tEnum "redemption_type" $r.RedemptionType}}</span></td>
             <td class="num">{{$r.Quantity}}</td>
             <td class="num privacy-mask"><strong>{{.PayoutFmt}}</strong></td>
             <td class="text-muted table-notes" title="{{$r.Notes}}">{{if $r.Notes}}{{$r.Notes}}{{else}}<span class="text-subtle">&mdash;</span>{{end}}</td>

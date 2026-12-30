@@ -293,7 +293,7 @@ func crudSpecs(h *crudHandlers) []*crudSpec {
 				if err != nil {
 					return "", nil, err
 				}
-				return crudTransactionLabel(rec), nil, nil
+				return crudTransactionLabel(rec, h.s.Translator(), LangFromContext(ctx)), nil, nil
 			},
 			update: func(ctx context.Context, id int64, form formValues) (string, *crudOutcome, error) {
 				in, out := crudParseTransaction(form)
@@ -304,7 +304,7 @@ func crudSpecs(h *crudHandlers) []*crudSpec {
 				if err != nil {
 					return "", nil, err
 				}
-				return crudTransactionLabel(rec), nil, nil
+				return crudTransactionLabel(rec, h.s.Translator(), LangFromContext(ctx)), nil, nil
 			},
 			del: func(ctx context.Context, id int64) (string, error) {
 				rec, err := db.GetTransaction(ctx, h.mgr.ReadQueries(), id)
@@ -314,7 +314,7 @@ func crudSpecs(h *crudHandlers) []*crudSpec {
 				if err := db.DeleteTransaction(ctx, h.mgr.Queries(), id); err != nil {
 					return "", err
 				}
-				return crudTransactionLabel(rec), nil
+				return crudTransactionLabel(rec, h.s.Translator(), LangFromContext(ctx)), nil
 			},
 		},
 		{

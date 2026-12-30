@@ -307,7 +307,10 @@ func (ts *Templates) pageSet(lang string, pageSources []string) (*template.Templ
 
 func (ts *Templates) funcMap(lang string) template.FuncMap {
 	return template.FuncMap{
-		"t":      ts.translator.TranslateForLang(lang),
+		"t": ts.translator.TranslateForLang(lang),
+		"tEnum": func(category string, value any) string {
+			return ts.translator.TranslateEnum(lang, category, value)
+		},
 		"tojson": toJSON,
 		"upper":  func(value any) string { return strings.ToUpper(fmt.Sprint(value)) },
 		"join": func(sep string, values any) string {

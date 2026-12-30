@@ -11,13 +11,13 @@
     <h1 class="page-title mono" style="margin-top: var(--space-1);">{{ $d.Ticker }} <span class="text-subtle" style="font-weight: 400;">{{ $d.ExchangeMIC }}</span></h1>
     <div class="detail-meta">
       <span>{{ $d.Name }}</span>
-      <span class="badge">{{ $d.AssetClass }}</span>
+      <span class="badge">{{ tEnum "asset_class" $d.AssetClass }}</span>
       <span class="badge">{{ $d.NativeCurrency }}</span>
       {{ if $d.HasISIN }}
       <span class="mono">ISIN {{ $d.ISIN }}</span>
       {{ end }}
       <span class="badge{{ if $d.PriceBadgeClass }} {{ $d.PriceBadgeClass }}{{ end }}">
-        {{ t "investments.price_badge" "source" $d.PriceSource }}
+        {{ t "investments.price_badge" "source" (tEnum "price_source" $d.PriceSource) }}
       </span>
       {{ if $d.HasEffectivePrice }}
       <span class="mono">
@@ -238,7 +238,7 @@
         <tr>
           <td class="mono">{{ .TradeDateStr }}</td>
           <td>{{ .AccountName }}</td>
-          <td><span class="badge{{ if .IsExempt }} badge-exempt{{ end }}">{{ .TaxWrapper }}</span></td>
+          <td><span class="badge{{ if .IsExempt }} badge-exempt{{ end }}">{{ tEnum "tax_wrapper" .TaxWrapper }}</span></td>
           <td class="num">{{ .OriginalQuantityStr }}</td>
           <td class="num">{{ .RemainingQuantityStr }}</td>
           <td class="num privacy-mask">{{ .UnitCostStr }}</td>
@@ -285,7 +285,7 @@
         <tr>
           <td class="mono">{{ .TradeDateStr }}</td>
           <td>{{ .AccountName }}</td>
-          <td><span class="badge">{{ .TxType }}</span></td>
+          <td><span class="badge">{{ tEnum "tx_type" .TxType }}</span></td>
           <td class="num">{{ .QuantityStr }}</td>
           <td class="num privacy-mask">{{ .UnitPriceStr }}</td>
           <td class="num privacy-mask">{{ .GrossStr }}</td>

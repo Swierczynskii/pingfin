@@ -3,6 +3,9 @@ package web
 import (
 	"context"
 	"testing"
+
+	"pingfin/internal/bonds"
+	"pingfin/internal/portfolio"
 )
 
 func mustTranslator(t *testing.T) *Translator {
@@ -74,5 +77,46 @@ func TestLangContextDefaultAndNormalize(t *testing.T) {
 	}
 	if got := NormalizeLang("fr"); got != "en" {
 		t.Fatalf("NormalizeLang(fr) = %q, want en", got)
+	}
+}
+
+func TestTranslateEnum(t *testing.T) {
+	t.Parallel()
+	tr := mustTranslator(t)
+
+	cases := []struct {
+		name     string
+		lang     string
+		category string
+		value    any
+		want     string
+	}{
+		{"tx_type en", "en", "tx_type", "BUY", "Buy"},
+		{"tx_type pl", "pl", "tx_type", "BUY", "Kupno"},
+		{"mixed case + spaces", "pl", "tx_type", " dividend_reversal ", "Korekta dywidendy"},
+		{"typed bonds redemption en", "en", "redemption_type", bonds.RedemptionEarly, "Early Redemption"},
+		{"typed bonds redemption pl", "pl", "redemption_type", bonds.RedemptionMaturity, "Wykup w terminie zapadalności"},
+		{"typed price source en", "en", "price_source", portfolio.PriceSourceYFinance, "Yahoo Finance"},
+		{"typed price source pl", "pl", "price_source", portfolio.PriceSourceManual, "Ręczne"},
+		{"lowercase price source pl", "pl", "price_source", "manual", "Ręczne"},
+		{"tax_wrapper standard en", "en", "tax_wrapper", "STANDARD", "Standard"},
+		{"tax_wrapper standard pl", "pl", "tax_wrapper", "STANDARD", "Standardowe"},
+		{"tax_wrapper ike pl", "pl", "tax_wrapper", "IKE", "IKE"},
+		{"etl_job_type pl", "pl", "etl_job_type", "ALL", "Wszystkie"},
+		{"etl_source en", "en", "etl_source", "NBP", "NBP FX"},
+		{"unknown falls back to raw", "pl", "tx_type", "CUSTOM_CODE", "CUSTOM_CODE"},
+		{"unknown category falls back to raw", "en", "unknown_cat", "FOO", "FOO"},
+		{"empty string", "pl", "tx_type", "", ""},
+		{"nil value", "en", "tx_type", nil, ""},
+	}
+	for _, tc := range cases {
+		if got := tr.TranslateEnum(tc.lang, tc.category, tc.value); got != tc.want {
+			t.Errorf("%s: TranslateEnum(%q, %q, %v) = %q, want %q", tc.name, tc.lang, tc.category, tc.value, got, tc.want)
+		}
+	}
+
+	var nilTr *Translator
+	if got := nilTr.TranslateEnum("pl", "tx_type", "BUY"); got != "BUY" {
+		t.Errorf("nil translator = %q, want BUY", got)
 	}
 }

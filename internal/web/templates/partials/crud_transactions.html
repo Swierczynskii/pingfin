@@ -29,7 +29,7 @@
               <select id="tx-account" name="account_id" class="form-select{{with index .errors "account_id"}} is-invalid{{end}}" data-sync-currency="#tx-currency" required>
                 <option value="">{{t "crud.select_account"}}</option>
                 {{$sel := .form_values.Get "account_id"}}
-                {{range .accounts}}<option value="{{.ID}}" data-currency="{{.Currency}}"{{if eq $sel (printf "%d" .ID)}} selected{{end}}>{{.Name}} ({{.TaxWrapper}} &middot; {{.Currency}})</option>{{end}}
+                {{range .accounts}}<option value="{{.ID}}" data-currency="{{.Currency}}"{{if eq $sel (printf "%d" .ID)}} selected{{end}}>{{.Name}} ({{tEnum "tax_wrapper" .TaxWrapper}} &middot; {{.Currency}})</option>{{end}}
               </select>
               {{with index .errors "account_id"}}{{range .}}<span class="field-error">{{.}}</span>{{end}}{{end}}
             </div>
@@ -37,7 +37,7 @@
               <label class="form-label" for="tx-type">{{t "common.type"}}</label>
               <select id="tx-type" name="tx_type" class="form-select{{with index .errors "tx_type"}} is-invalid{{end}}" data-tx-type-select>
                 {{$sel := .form_values.Or "tx_type" "BUY"}}
-                {{range .tx_types}}<option value="{{.}}"{{if eq $sel .}} selected{{end}}>{{.}}</option>{{end}}
+                {{range .tx_types}}<option value="{{.}}"{{if eq $sel .}} selected{{end}}>{{tEnum "tx_type" .}}</option>{{end}}
               </select>
               {{with index .errors "tx_type"}}{{range .}}<span class="field-error">{{.}}</span>{{end}}{{end}}
             </div>
@@ -163,7 +163,7 @@
           <label class="form-label" for="tx-type-f">{{t "common.type"}}</label>
           <select id="tx-type-f" name="tx_type" class="form-select" data-auto-submit>
             <option value="">{{t "crud.pagination.all"}}</option>
-            {{range .tx_types}}<option value="{{.}}"{{if eq (index $.filter_values "tx_type") .}} selected{{end}}>{{.}}</option>{{end}}
+            {{range .tx_types}}<option value="{{.}}"{{if eq (index $.filter_values "tx_type") .}} selected{{end}}>{{tEnum "tx_type" .}}</option>{{end}}
           </select>
         </div>
         <div class="form-field crud-filter-date">
@@ -210,7 +210,7 @@
         <tr{{if eq $.edit_id .ID}} class="is-editing"{{end}}>
           <td class="mono">{{.TradeDate}}</td>
           <td>{{if .AccountName}}{{.AccountName}}{{else}}{{.AccountID}}{{end}}</td>
-          <td><span class="badge {{.TxBadgeClass}}">{{.TxType}}</span></td>
+          <td><span class="badge {{.TxBadgeClass}}">{{tEnum "tx_type" .TxType}}</span></td>
           <td>
             <span class="mono{{if not .InstrumentLabel}} text-subtle{{end}}">{{if .InstrumentLabel}}{{.InstrumentLabel}}{{else}}&mdash;{{end}}</span>
             {{if .Notes}}<span class="row-subtext" title="{{.Notes}}">{{.Notes}}</span>{{end}}
@@ -223,7 +223,7 @@
           <td class="mono">{{.Currency}}</td>
           <td class="num"><span class="table-actions">
             <button type="button" class="btn btn-sm{{if eq $.edit_id .ID}} btn-edit-active{{end}}" hx-get="/transactions/{{.ID}}/edit?{{$.pagination.QueryString}}" hx-target="#crud-workspace" hx-swap="outerHTML">{{t "common.edit"}}</button>
-            <button type="button" class="btn btn-sm btn-danger-quiet" hx-delete="/transactions/{{.ID}}?{{$.pagination.QueryString}}" hx-target="#crud-workspace" hx-swap="outerHTML" hx-confirm="{{t "crud.confirm_delete_tx" "id" .ID "tx_type" .TxType "date" .TradeDate}}">{{t "common.delete"}}</button>
+            <button type="button" class="btn btn-sm btn-danger-quiet" hx-delete="/transactions/{{.ID}}?{{$.pagination.QueryString}}" hx-target="#crud-workspace" hx-swap="outerHTML" hx-confirm="{{t "crud.confirm_delete_tx" "id" .ID "tx_type" (tEnum "tx_type" .TxType) "date" .TradeDate}}">{{t "common.delete"}}</button>
           </span></td>
         </tr>
         {{end}}
