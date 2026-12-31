@@ -24,8 +24,10 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import sys
-from datetime import date, datetime, timedelta, timezone
+from contextlib import suppress
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 
@@ -38,7 +40,7 @@ def _jsonable(value: object) -> int | float | str | None:
     if isinstance(value, int):
         return value
     if isinstance(value, float):
-        if value != value or value in (float("inf"), float("-inf")):
+        if not math.isfinite(value):
             return None
         return value
     if isinstance(value, str):
@@ -99,7 +101,7 @@ def fetch_history(symbol: str, start: str | None, end: str | None) -> dict[str, 
     except Exception:
         raw_currency = None
     if not raw_currency:
-        try:
+        with suppress(Exception):
             info = getattr(ticker, "info", None)
             if isinstance(info, dict):
                 for key in ("currency", "financialCurrency"):
@@ -107,10 +109,8 @@ def fetch_history(symbol: str, start: str | None, end: str | None) -> dict[str, 
                     if isinstance(value, str) and value.strip():
                         raw_currency = value.strip()
                         break
-        except Exception:
-            pass
     if not raw_currency:
-        try:
+        with suppress(Exception):
             history_metadata = getattr(ticker, "history_metadata", None)
             if isinstance(history_metadata, dict):
                 for key in ("currency",):
@@ -118,8 +118,6 @@ def fetch_history(symbol: str, start: str | None, end: str | None) -> dict[str, 
                     if isinstance(value, str) and value.strip():
                         raw_currency = value.strip()
                         break
-        except Exception:
-            pass
 
     prices: list[dict[str, Any]] = []
     dividends: list[dict[str, Any]] = []
@@ -208,16 +206,20 @@ def _timestamp_from_epoch(raw: Any) -> str | None:
     if stamp > 1e12:
         stamp /= 1000
     try:
-        return datetime.fromtimestamp(stamp, tz=timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        return datetime.fromtimestamp(stamp, tz=UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
     except (ValueError, OSError, OverflowError):
         return None
 
 
 def _timestamp_from_index(raw: Any) -> str | None:
-    if hasattr(raw, "astimezone") and hasattr(raw, "tzinfo") and hasattr(raw, "replace"):
-        value = raw if raw.tzinfo is not None else raw.replace(tzinfo=timezone.utc)
+    if (
+        hasattr(raw, "astimezone")
+        and hasattr(raw, "tzinfo")
+        and hasattr(raw, "replace")
+    ):
+        value = raw if raw.tzinfo is not None else raw.replace(tzinfo=UTC)
         try:
-            return value.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+            return value.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
         except Exception:
             return None
     if isinstance(raw, date):
@@ -226,13 +228,19 @@ def _timestamp_from_index(raw: Any) -> str | None:
 
 
 def _quote_timestamp(fast_info: Any) -> str | None:
-    raw = _fast_number(fast_info, ("last_update", "lastUpdate", "quoteTime", "regularMarketTime"))
+    raw = _fast_number(
+        fast_info, ("last_update", "lastUpdate", "quoteTime", "regularMarketTime")
+    )
     return _timestamp_from_epoch(raw)
 
 
-def _history_quote_data(ticker: Any) -> tuple[list[tuple[Any, str, int | float]], dict[str, Any]]:
+def _history_quote_data(
+    ticker: Any,
+) -> tuple[list[tuple[Any, str, int | float]], dict[str, Any]]:
     try:
-        history = ticker.history(period="5d", interval="1d", auto_adjust=False, actions=False)
+        history = ticker.history(
+            period="5d", interval="1d", auto_adjust=False, actions=False
+        )
     except Exception:
         return [], {}
     metadata: dict[str, Any] = {}
@@ -249,10 +257,9 @@ def _history_quote_data(ticker: Any) -> tuple[list[tuple[Any, str, int | float]]
         except Exception:
             iterrows = []
         for idx, row in iterrows:
-            try:
+            close = None
+            with suppress(Exception):
                 close = _jsonable(row.get("Close"))
-            except Exception:
-                continue
             iso_date = _iso_date(idx)
             if (
                 iso_date is not None
@@ -320,7 +327,7 @@ def fetch_quote(symbol: str) -> dict[str, Any]:
         data = load_info()
         currency = _text_value(data, ("currency", "financialCurrency"))
     if quoted_at is None:
-        quoted_at = datetime.now(tz=timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        quoted_at = datetime.now(tz=UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
     return {
         "symbol": symbol,
         "price": _jsonable(price),
@@ -380,7 +387,7 @@ def _expense_ratio(info: dict[str, Any]) -> float | None:
 
 
 def _earnings_date(info: dict[str, Any]) -> str | None:
-    today = datetime.now(tz=timezone.utc).date()
+    today = datetime.now(tz=UTC).date()
     candidates: list[date] = []
     for key in ("earningsTimestampStart", "earningsTimestamp", "earningsTimestampEnd"):
         raw = info.get(key)
@@ -392,7 +399,7 @@ def _earnings_date(info: dict[str, Any]) -> str | None:
             continue
         if stamp <= 0:
             continue
-        candidates.append(datetime.fromtimestamp(stamp, tz=timezone.utc).date())
+        candidates.append(datetime.fromtimestamp(stamp, tz=UTC).date())
     upcoming = sorted(day for day in candidates if day >= today)
     if upcoming:
         return upcoming[0].isoformat()
@@ -437,9 +444,7 @@ def fetch_fundamentals(symbol: str) -> dict[str, Any]:
             "pb_ratio": _first_value(info, ("priceToBook",)),
             "dividend_yield": _dividend_yield(info),
             "market_cap": _first_value(info, ("marketCap",)),
-            "market_cap_currency": _text_value(
-                info, ("currency", "financialCurrency")
-            ),
+            "market_cap_currency": _text_value(info, ("currency", "financialCurrency")),
             "week52_low": _first_value(info, ("fiftyTwoWeekLow",)),
             "week52_high": _first_value(info, ("fiftyTwoWeekHigh",)),
             "beta": _first_value(info, ("beta",)),

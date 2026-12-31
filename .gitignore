@@ -1,5 +1,6 @@
 .tickets/
 .worktrees/
+.ruff_cache/
 
 data/
 fixtures/

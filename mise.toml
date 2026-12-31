@@ -12,6 +12,7 @@ golangci-lint = "2.16.0"
 "go:golang.org/x/vuln/cmd/govulncheck" = "1.11.0"
 bun = "1.5.0"
 "npm:typescript" = "7.1.2"
+ruff = "0.17.8"
 
 [tools."http:tk"]
 # https://github.com/wedow/ticket (single bash script, no release binaries)
@@ -22,7 +23,7 @@ checksum = "sha256:408f2c113ecc3bc071507593a78386f1b4cc743be6491c9e9f2627efd4d99
 bin = "tk"
 
 [tasks.doctor]
-description = "Verify pinned toolchains (go, sqlc, golangci-lint, bun, tsc) against mise.toml pins"
+description = "Verify pinned toolchains (go, sqlc, golangci-lint, bun, tsc, ruff) against mise.toml pins"
 run = "bash scripts/doctor.sh"
 
 [tasks.dev]
@@ -99,8 +100,16 @@ bash scripts/build_ts.sh "$tmp"
 diff -ru internal/web/static/js "$tmp"
 '''
 
+[tasks.py-lint]
+description = "Run ruff lint and format checks on Python scripts"
+run = '''
+set -eu
+ruff check internal/etl/yfinance_fetch.py scripts/yfinance_fetch.py scripts/test_yfinance_fetch.py
+ruff format --check internal/etl/yfinance_fetch.py scripts/yfinance_fetch.py scripts/test_yfinance_fetch.py
+'''
+
 [tasks.check]
-description = "Run TS typecheck/diff, Go LOC check, build, vet, lint (golangci-lint + gofmt), sqlc diff, and race-enabled tests"
+description = "Run TS typecheck/diff, Python lint/format, Go LOC check, build, vet, lint (golangci-lint + gofmt), sqlc diff, and race-enabled tests"
 run = '''
 set -eu
 bun --bun "$(mise which tsc)" --noEmit -p tsconfig.json
@@ -109,6 +118,8 @@ trap 'rm -rf "$tmp"' EXIT
 bash scripts/build_ts.sh "$tmp"
 diff -ru internal/web/static/js "$tmp"
 bash scripts/check_loc.sh
+ruff check internal/etl/yfinance_fetch.py scripts/yfinance_fetch.py scripts/test_yfinance_fetch.py
+ruff format --check internal/etl/yfinance_fetch.py scripts/yfinance_fetch.py scripts/test_yfinance_fetch.py
 CGO_ENABLED=0 go build ./...
 go vet ./...
 golangci-lint run ./...

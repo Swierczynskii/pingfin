@@ -4,7 +4,7 @@ import os
 import sys
 import types
 import unittest
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(__file__))
@@ -12,7 +12,7 @@ import yfinance_fetch
 
 
 class FixedDateTime(datetime):
-    fixed = datetime(2026, 12, 19, 12, 0, tzinfo=timezone.utc)
+    fixed = datetime(2026, 12, 19, 12, 0, tzinfo=UTC)
 
     @classmethod
     def now(cls, tz=None):
@@ -41,12 +41,14 @@ def fake_yfinance(infos):
 
 class YfinanceFundamentalsTests(unittest.TestCase):
     def fetch_with_info(self, info, symbol="TEST"):
-        with mock.patch.dict(sys.modules, {"yfinance": fake_yfinance({symbol: info})}):
-            with mock.patch.object(yfinance_fetch, "datetime", FixedDateTime):
-                return yfinance_fetch.fetch_fundamentals(symbol)
+        with (
+            mock.patch.dict(sys.modules, {"yfinance": fake_yfinance({symbol: info})}),
+            mock.patch.object(yfinance_fetch, "datetime", FixedDateTime),
+        ):
+            return yfinance_fetch.fetch_fundamentals(symbol)
 
     def test_dividend_yield_normalizes_percentage_and_fraction_fields(self):
-        future = datetime(2027, 1, 28, tzinfo=timezone.utc)
+        future = datetime(2027, 1, 28, tzinfo=UTC)
         payload = self.fetch_with_info(
             {
                 "dividendYield": 0.55,
@@ -80,9 +82,9 @@ class YfinanceFundamentalsTests(unittest.TestCase):
 
     def test_next_earnings_date_is_null_when_all_candidates_are_past(self):
         info = {
-            "earningsTimestampStart": int(datetime(2025, 1, 1, tzinfo=timezone.utc).timestamp()),
-            "earningsTimestamp": int(datetime(2025, 1, 2, tzinfo=timezone.utc).timestamp()),
-            "earningsTimestampEnd": int(datetime(2025, 1, 3, tzinfo=timezone.utc).timestamp()),
+            "earningsTimestampStart": int(datetime(2025, 1, 1, tzinfo=UTC).timestamp()),
+            "earningsTimestamp": int(datetime(2025, 1, 2, tzinfo=UTC).timestamp()),
+            "earningsTimestampEnd": int(datetime(2025, 1, 3, tzinfo=UTC).timestamp()),
         }
         payload = self.fetch_with_info(info)
         self.assertIsNone(payload["next_earnings_date"])
@@ -94,13 +96,13 @@ class YfinanceFundamentalsTests(unittest.TestCase):
         }
         stdout = io.StringIO()
         stderr = io.StringIO()
-        with mock.patch.dict(sys.modules, {"yfinance": fake_yfinance(infos)}):
-            with mock.patch.object(yfinance_fetch, "datetime", FixedDateTime):
-                with mock.patch.object(sys, "stdout", stdout):
-                    with mock.patch.object(sys, "stderr", stderr):
-                        code = yfinance_fetch.main(
-                            ["--mode", "fundamentals", "GOOD,BAD"]
-                        )
+        with (
+            mock.patch.dict(sys.modules, {"yfinance": fake_yfinance(infos)}),
+            mock.patch.object(yfinance_fetch, "datetime", FixedDateTime),
+            mock.patch.object(sys, "stdout", stdout),
+            mock.patch.object(sys, "stderr", stderr),
+        ):
+            code = yfinance_fetch.main(["--mode", "fundamentals", "GOOD,BAD"])
         self.assertEqual(code, 0)
         payloads = json.loads(stdout.getvalue())
         self.assertEqual([item["symbol"] for item in payloads], ["GOOD"])
@@ -109,13 +111,15 @@ class YfinanceFundamentalsTests(unittest.TestCase):
 
         all_failed_stdout = io.StringIO()
         all_failed_stderr = io.StringIO()
-        with mock.patch.dict(
-            sys.modules, {"yfinance": fake_yfinance({"BAD": RuntimeError("boom")})}
+        with (
+            mock.patch.dict(
+                sys.modules, {"yfinance": fake_yfinance({"BAD": RuntimeError("boom")})}
+            ),
+            mock.patch.object(yfinance_fetch, "datetime", FixedDateTime),
+            mock.patch.object(sys, "stdout", all_failed_stdout),
+            mock.patch.object(sys, "stderr", all_failed_stderr),
         ):
-            with mock.patch.object(yfinance_fetch, "datetime", FixedDateTime):
-                with mock.patch.object(sys, "stdout", all_failed_stdout):
-                    with mock.patch.object(sys, "stderr", all_failed_stderr):
-                        code = yfinance_fetch.main(["--mode", "fundamentals", "BAD"])
+            code = yfinance_fetch.main(["--mode", "fundamentals", "BAD"])
         self.assertEqual(code, 0)
         self.assertEqual(json.loads(all_failed_stdout.getvalue()), [])
         self.assertIn("fundamentals BAD: boom", all_failed_stderr.getvalue())
@@ -174,12 +178,14 @@ def fake_quote_yfinance(cfg):
 class YfinanceQuoteTests(unittest.TestCase):
     def fetch_quote_with(self, cfg, symbol="TEST"):
         module = fake_quote_yfinance(cfg)
-        with mock.patch.dict(sys.modules, {"yfinance": module}):
-            with mock.patch.object(yfinance_fetch, "datetime", FixedDateTime):
-                return yfinance_fetch.fetch_quote(symbol)
+        with (
+            mock.patch.dict(sys.modules, {"yfinance": module}),
+            mock.patch.object(yfinance_fetch, "datetime", FixedDateTime),
+        ):
+            return yfinance_fetch.fetch_quote(symbol)
 
     def test_normal_quote_uses_info_regular_market_time(self):
-        stamp = datetime(2026, 1, 15, 15, 30, tzinfo=timezone.utc)
+        stamp = datetime(2026, 1, 15, 15, 30, tzinfo=UTC)
         payload = self.fetch_quote_with(
             {
                 "fast_info": {
@@ -199,7 +205,7 @@ class YfinanceQuoteTests(unittest.TestCase):
         self.assertNotIn("NaN", json.dumps(payload, allow_nan=False))
 
     def test_nan_fast_info_values_are_dropped(self):
-        stamp = datetime(2026, 1, 15, 15, 30, tzinfo=timezone.utc)
+        stamp = datetime(2026, 1, 15, 15, 30, tzinfo=UTC)
         payload = self.fetch_quote_with(
             {
                 "fast_info": {
@@ -217,7 +223,7 @@ class YfinanceQuoteTests(unittest.TestCase):
         json.dumps(payload, allow_nan=False)
 
     def test_gbp_currency_is_preserved(self):
-        stamp = datetime(2026, 1, 15, 15, 30, tzinfo=timezone.utc)
+        stamp = datetime(2026, 1, 15, 15, 30, tzinfo=UTC)
         payload = self.fetch_quote_with(
             {
                 "fast_info": {
@@ -234,10 +240,10 @@ class YfinanceQuoteTests(unittest.TestCase):
         self.assertEqual(payload["quoted_at"], "2026-01-15T15:30:00Z")
 
     def test_fallback_to_history_and_metadata_timestamp(self):
-        stamp = datetime(2026, 1, 15, 16, 45, tzinfo=timezone.utc)
+        stamp = datetime(2026, 1, 15, 16, 45, tzinfo=UTC)
         rows = [
-            (datetime(2026, 1, 14, 20, 0, tzinfo=timezone.utc), {"Close": 100.5}),
-            (datetime(2026, 1, 15, 20, 0, tzinfo=timezone.utc), {"Close": 102.5}),
+            (datetime(2026, 1, 14, 20, 0, tzinfo=UTC), {"Close": 100.5}),
+            (datetime(2026, 1, 15, 20, 0, tzinfo=UTC), {"Close": 102.5}),
         ]
         payload = self.fetch_quote_with(
             {
@@ -253,8 +259,8 @@ class YfinanceQuoteTests(unittest.TestCase):
 
     def test_fallback_to_history_index_timestamp(self):
         rows = [
-            (datetime(2026, 1, 14, 20, 0, tzinfo=timezone.utc), {"Close": 100.5}),
-            (datetime(2026, 1, 15, 20, 0, tzinfo=timezone.utc), {"Close": 102.5}),
+            (datetime(2026, 1, 14, 20, 0, tzinfo=UTC), {"Close": 100.5}),
+            (datetime(2026, 1, 15, 20, 0, tzinfo=UTC), {"Close": 102.5}),
         ]
         payload = self.fetch_quote_with(
             {
@@ -270,7 +276,11 @@ class YfinanceQuoteTests(unittest.TestCase):
     def test_missing_timestamp_falls_back_to_now(self):
         payload = self.fetch_quote_with(
             {
-                "fast_info": {"last_price": 200.0, "previous_close": 199.0, "currency": "USD"},
+                "fast_info": {
+                    "last_price": 200.0,
+                    "previous_close": 199.0,
+                    "currency": "USD",
+                },
                 "info": {},
                 "history": RuntimeError("history unavailable"),
             }
@@ -285,7 +295,7 @@ class YfinanceQuoteTests(unittest.TestCase):
                 "history": FakeHistory(
                     rows=[
                         (None, {"Close": float("nan")}),
-                        (datetime(2026, 1, 15, 12, 0, tzinfo=timezone.utc), object()),
+                        (datetime(2026, 1, 15, 12, 0, tzinfo=UTC), object()),
                     ]
                 ),
             }
@@ -297,19 +307,25 @@ class YfinanceQuoteTests(unittest.TestCase):
         json.dumps(payload, allow_nan=False)
 
     def test_main_quote_mode_outputs_single_json_object(self):
-        stamp = datetime(2026, 1, 15, 15, 30, tzinfo=timezone.utc)
+        stamp = datetime(2026, 1, 15, 15, 30, tzinfo=UTC)
         module = fake_quote_yfinance(
             {
-                "fast_info": {"last_price": 231.5, "previous_close": 230.0, "currency": "USD"},
+                "fast_info": {
+                    "last_price": 231.5,
+                    "previous_close": 230.0,
+                    "currency": "USD",
+                },
                 "info": {"regularMarketTime": int(stamp.timestamp())},
                 "history": FakeHistory(empty=True),
             }
         )
         stdout = io.StringIO()
-        with mock.patch.dict(sys.modules, {"yfinance": module}):
-            with mock.patch.object(yfinance_fetch, "datetime", FixedDateTime):
-                with mock.patch.object(sys, "stdout", stdout):
-                    code = yfinance_fetch.main(["--mode", "quote", "TEST"])
+        with (
+            mock.patch.dict(sys.modules, {"yfinance": module}),
+            mock.patch.object(yfinance_fetch, "datetime", FixedDateTime),
+            mock.patch.object(sys, "stdout", stdout),
+        ):
+            code = yfinance_fetch.main(["--mode", "quote", "TEST"])
         self.assertEqual(code, 0)
         payload = json.loads(stdout.getvalue())
         self.assertEqual(payload["price"], 231.5)

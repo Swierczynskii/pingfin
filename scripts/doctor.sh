@@ -50,6 +50,7 @@ check_pinned sqlc "sqlc version"
 check_pinned golangci-lint "golangci-lint --version"
 check_pinned bun "bun --version"
 check_pinned tsc "bun --bun \"\$(mise which tsc)\" --version" "npm:typescript"
+check_pinned ruff "ruff --version"
 
 echo ""
 echo "== Workflow / system tools =="
