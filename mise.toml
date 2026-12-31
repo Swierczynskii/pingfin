@@ -61,6 +61,10 @@ if [ -n "$unformatted" ]; then
 fi
 '''
 
+[tasks.loc-check]
+description = "Fail if any Go production source file exceeds 500 LOC (excluding internal/db/sqlcdb/ and *_test.go)"
+run = "bash scripts/check_loc.sh"
+
 [tasks.test]
 description = "Run Go unit tests with the race detector"
 run = "go test -race ./..."
@@ -96,7 +100,7 @@ diff -ru internal/web/static/js "$tmp"
 '''
 
 [tasks.check]
-description = "Run TS typecheck/diff, Go build, vet, lint (golangci-lint + gofmt), sqlc diff, and race-enabled tests"
+description = "Run TS typecheck/diff, Go LOC check, build, vet, lint (golangci-lint + gofmt), sqlc diff, and race-enabled tests"
 run = '''
 set -eu
 bun --bun "$(mise which tsc)" --noEmit -p tsconfig.json
@@ -104,6 +108,7 @@ tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 bash scripts/build_ts.sh "$tmp"
 diff -ru internal/web/static/js "$tmp"
+bash scripts/check_loc.sh
 CGO_ENABLED=0 go build ./...
 go vet ./...
 golangci-lint run ./...
