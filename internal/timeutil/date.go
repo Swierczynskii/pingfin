@@ -55,13 +55,6 @@ func UTCNowISO(now time.Time) string {
 	return now.UTC().Format(TimestampUTCLayout)
 }
 
-func TodayUTCDate(now time.Time) time.Time {
-	if now.IsZero() {
-		now = time.Now()
-	}
-	return DateOnly(now)
-}
-
 func IsLeapYear(y int) bool {
 	return (y%4 == 0 && y%100 != 0) || y%400 == 0
 }

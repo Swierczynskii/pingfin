@@ -10,6 +10,7 @@ go = "1.27.5"
 sqlc = "1.31.1"
 golangci-lint = "2.16.0"
 "go:golang.org/x/vuln/cmd/govulncheck" = "1.11.0"
+"go:golang.org/x/tools/cmd/deadcode" = "0.54.0"
 bun = "1.5.0"
 "npm:typescript" = "7.1.2"
 ruff = "0.17.8"
@@ -91,6 +92,10 @@ run = "sqlfluff fix internal/db/schema.sql internal/db/queries"
 [tasks.vuln]
 description = "Scan Go stdlib and module dependencies for known reachable vulnerabilities (govulncheck)"
 run = "govulncheck ./..."
+
+[tasks.deadcode]
+description = "Report unreachable functions across Go packages (deadcode; expect html/template reflection false positives)"
+run = "deadcode ./..."
 
 [tasks.ts-build]
 description = "Bundle TypeScript sources from internal/web/frontend/ into internal/web/static/js/"

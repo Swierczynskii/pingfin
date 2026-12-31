@@ -28,10 +28,6 @@ type Sheet struct {
 	Raw       [][]string
 }
 
-func (s *Sheet) MaxRow() int {
-	return len(s.Formatted)
-}
-
 func (s *Sheet) FormattedCell(row, col int) string {
 	return gridCell(s.Formatted, row, col)
 }

@@ -336,10 +336,6 @@ func toJSON(value any) (template.JS, error) {
 	return template.JS(data), nil
 }
 
-func (ts *Templates) Translator() *Translator { return ts.translator }
-
-func (ts *Templates) AppVersion() string { return ts.appVersion }
-
 func resolveLang(r *http.Request, data map[string]any) string {
 	lang := ""
 	if r != nil {

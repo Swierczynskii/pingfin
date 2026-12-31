@@ -18,7 +18,7 @@ Reuse these before adding new helpers or duplicating logic. All are cycle-safe l
 | Package | Files | Responsibility |
 |---|---|---|
 | `internal/money` | `money.go`, `parse.go` | Fixed-point scales (`ScaleMinor`, `ScaleBps`, `ScaleMicros`, `ScaleE6`, `ScaleE8`), `RoundHalfUp`, minor/decimal conversion, quantizers (`QuantizeMoney`, `QuantizePct`, `QuantizeRate`, `SafePct`), ISO-4217 currency validation, string/`any` decimal parsing, exact scaling, fixed-place formatting |
-| `internal/timeutil` | `date.go`, `yearmonth.go` | `DateLayout` (`2006-01-02`), `TimestampUTCLayout`, UTC `Date`/`DateOnly`, `ParseISODate`/`ValidISODate`/`FormatISODate`, `UTCNowISO`, `TodayUTCDate`, `AddMonths`/`AddYears`, `DaysBetween`, `MinTime`/`MaxTime`, `BisectRight`, `SleepContext`, `YearMonth` calendar math |
+| `internal/timeutil` | `date.go`, `yearmonth.go` | `DateLayout` (`2006-01-02`), `TimestampUTCLayout`, UTC `Date`/`DateOnly`, `ParseISODate`/`ValidISODate`/`FormatISODate`, `UTCNowISO`, `AddMonths`/`AddYears`, `DaysBetween`, `MinTime`/`MaxTime`, `BisectRight`, `SleepContext`, `YearMonth` calendar math |
 | `internal/sqlutil` | `sqlutil.go`, `pagination.go`, `sqlite_files.go` | `Executor` interface, `sql.Null*`/pointer converters, `RowsAffected`, `QuoteIdentifier`, `IsNoSuchTable`, `IsConstraintErr`, SQL pagination (`PageParams`, `NormalizePage`, `ClampPage`, `Opt*Arg`), SQLite sidecar cleanup & file copy |
 | `internal/filelock` | `filelock.go`, `filelock_unix.go`, `filelock_windows.go` | Non-blocking cross-platform file lock wrapper (`flock` on Unix, `LockFileEx` on Windows; `Lock`, `New`, `IsHeld`, `TryAcquire`, `Release`), shared `AlreadyRunningError` / `IsAlreadyRunning` (used by both `etl` and `ops`) |
 | `internal/xlsx` | `workbook.go`, `styles.go`, `sheet.go` | Stdlib `archive/zip` + `encoding/xml` OOXML `.xlsx` reader with XML size caps, row/column/cell allocation bounds (`ErrSheetBounds`), date style detection (1900/1904), and formatted/raw cell grids |
@@ -81,7 +81,7 @@ Package-local shared files to reuse within their domains:
 - Universal extractors: `extract_encoding.go` (UTF-8/UTF-8 BOM/UTF-16/Windows-1250/ISO-8859-2 decoding), `extract_csv.go` (`ExtractCSV`/delimiter detection/row-number tracking/limits), `extract_xlsx.go` (`ExtractXLSX`/`ExtractFile`/zip & bounds limits)
 - Canonical pipeline: `engine_types.go`, `engine_accounts.go` (account lookup/matching and create), `engine_resolve.go` (broker/instrument resolution + `yfinance_symbol` inference), `engine_commit.go` (`PreviewCanonicalRows`, `CommitCanonicalRows`)
 - Declarative profiles: `profile_types.go` (aliases/wrappers over `internal/importspec`), `profile_parse.go`, `profile_decimal.go`, `profile_row.go`, `profile_eval.go` (`DeclarativeImporter`), `profiles/` embedded JSON (`mbank_trades.json`, `mbank_cash.json`)
-- Registry & adapters: `registry.go` (`Importer`, `Registry`, `DefaultRegistry`, `SniffFile`, `BestMatch`, `PreviewFiles`, `CommitFiles`), `adapter_bossa.go`, `adapter_xtb.go`
+- Registry & adapters: `registry.go` (`Importer`, `Registry`, `DefaultRegistry`, `SniffFile`, `BestMatch`), `adapter_bossa.go`, `adapter_xtb.go`
 - Generic CSV mapper & custom presets: `generic_csv.go` (`GenericCSVMapping`, `BuildGenericCSVProfile`, `LoadCustomProfiles`, `SaveCustomProfile`, `DeleteCustomProfile`, `RegistryWithCustomProfiles`)
 - BOSSA CSV: `bossa_types.go`, `bossa_classify.go`, `bossa_csv.go`, `bossa_resolve.go`
 - XTB XLSX (uses `internal/xlsx`): `xtb_types.go`, `xtb_classify.go`, `xtb_parse.go`
@@ -133,7 +133,7 @@ Package-local shared files to reuse within their domains:
 
 ## Tooling, Scripts & Testing
 
-- `mise.toml` — pinned toolchains (`go`, `sqlc`, `golangci-lint`, `govulncheck`, `bun`, `npm:typescript`, `ruff`, `uv`, `pipx:sqlfluff`, `tk`) and tasks: `doctor`, `dev`, `db-seed`, `db-reset`, `lint`, `loc-check`, `test`, `test-e2e`, `sqlc`, `sqlc-diff`, `sql-lint`, `sql-fix`, `ts-build`, `ts-check`, `ts-diff`, `py-lint`, `vuln`, `check`, `build`, `build-all`, `build-linux-amd64`, `build-linux-arm64`, `build-windows-amd64`, `build-darwin-arm64`, `bench`, `bump`
+- `mise.toml` — pinned toolchains (`go`, `sqlc`, `golangci-lint`, `govulncheck`, `deadcode`, `bun`, `npm:typescript`, `ruff`, `uv`, `pipx:sqlfluff`, `tk`) and tasks: `doctor`, `dev`, `db-seed`, `db-reset`, `lint`, `loc-check`, `test`, `test-e2e`, `sqlc`, `sqlc-diff`, `sql-lint`, `sql-fix`, `ts-build`, `ts-check`, `ts-diff`, `py-lint`, `vuln`, `deadcode`, `check`, `build`, `build-all`, `build-linux-amd64`, `build-linux-arm64`, `build-windows-amd64`, `build-darwin-arm64`, `bench`, `bump`
 - `.golangci.yml` — `golangci-lint` v2 configuration (standard linters + `bidichk`, `bodyclose`, `durationcheck`, `errname`, `gocyclo`, `makezero`, `misspell`, `nestif`, `nolintlint`)
 - `.sqlfluff` — SQLite dialect + `placeholder` templater configuration for `sqlfluff` (handles `sqlc` `-- name:` annotations and `sqlc.arg`/`sqlc.narg`/`sqlc.slice` placeholders)
 - `tsconfig.json` — strict TypeScript configuration (`noEmit`, `strict`, `noUnusedLocals`, `noUnusedParameters`, `noUncheckedIndexedAccess`) covering `internal/web/frontend/`

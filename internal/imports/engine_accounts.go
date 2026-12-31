@@ -187,10 +187,6 @@ func resolveAccountHints(ctx context.Context, q sqlutil.Executor, accountID *int
 	return nil, nil
 }
 
-func ResolveAccountID(ctx context.Context, q sqlutil.Executor, accountID *int64, name, broker string) (*int64, error) {
-	return resolveAccountHints(ctx, q, accountID, name, broker, nil, "")
-}
-
 func resolveAccountIDForRow(ctx context.Context, q sqlutil.Executor, accountID *int64, row *CanonicalRow) (*int64, error) {
 	if row == nil {
 		return nil, nil
@@ -237,8 +233,4 @@ func GetOrCreateAccountForRow(ctx context.Context, q sqlutil.Executor, accountID
 		return 0, "", false, fmt.Errorf("create account id: %w", err)
 	}
 	return id, name, true, nil
-}
-
-func GetOrCreateAccount(ctx context.Context, q sqlutil.Executor, accountID *int64, name, broker, taxWrapper, currency string) (int64, string, bool, error) {
-	return GetOrCreateAccountForRow(ctx, q, accountID, &CanonicalRow{AccountName: name, BrokerName: broker}, taxWrapper, currency)
 }

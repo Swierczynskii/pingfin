@@ -110,22 +110,3 @@ func ListBondRedemptionsPage(ctx context.Context, q *sqlcdb.Queries, f BondRedem
 	}
 	return out, total, page, nil
 }
-
-func ListCPIMonthlyPage(ctx context.Context, q *sqlcdb.Queries, search string, page, perPage int64) ([]CPIMonthlyRecord, int64, int64, error) {
-	perPage = sqlutil.ClampPerPage(perPage)
-	arg := sqlutil.OptStrArg(search)
-	total, err := q.CountCpiMonthlyPage(ctx, arg)
-	if err != nil {
-		return nil, 0, sqlutil.ClampPage(page, perPage, 0), err
-	}
-	page = sqlutil.ClampPage(page, perPage, total)
-	rows, err := q.ListCpiMonthlyPage(ctx, sqlcdb.ListCpiMonthlyPageParams{SearchTerm: arg, Limit: perPage, Offset: (page - 1) * perPage})
-	if err != nil {
-		return nil, 0, page, err
-	}
-	out := make([]CPIMonthlyRecord, 0, len(rows))
-	for _, r := range rows {
-		out = append(out, CPIMonthlyRecord{YearMonth: r.YearMonth, YoyBps: r.YoyBps, Notes: r.Notes, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt})
-	}
-	return out, total, page, nil
-}

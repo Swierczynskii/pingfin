@@ -166,8 +166,6 @@ func (s *Server) nowTime() time.Time {
 	return s.now()
 }
 
-func (s *Server) AppVersion() string { return s.appVersion }
-
 func (s *Server) Translator() *Translator { return s.translator }
 
 func (s *Server) YFinanceAvailable() bool {
@@ -198,10 +196,6 @@ func (s *Server) RenderPartial(w http.ResponseWriter, r *http.Request, name stri
 		s.log().Error("partial render failed", "partial", name, "method", r.Method, "path", r.URL.Path, "error", err)
 		http.Error(w, "Internal Server Error", http.StatusInternalServerError)
 	}
-}
-
-func (s *Server) Handle(pattern string, handler http.Handler) {
-	s.mux.Handle(pattern, handler)
 }
 
 func (s *Server) HandleFunc(pattern string, handler http.HandlerFunc) {

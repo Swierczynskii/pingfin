@@ -186,11 +186,3 @@ func DefaultRegistry() *Registry {
 	})
 	return defaultRegistry
 }
-
-func PreviewFiles(ctx context.Context, q sqlutil.Executor, imp Importer, files []ExtractedFile, opts PreviewOptions) (*UnifiedPreview, error) {
-	return imp.Preview(ctx, q, files, opts)
-}
-
-func CommitFiles(ctx context.Context, mgr *db.DBManager, imp Importer, files []ExtractedFile, opts CommitOptions) (*UnifiedCommitResult, error) {
-	return imp.Commit(ctx, mgr, files, opts)
-}
