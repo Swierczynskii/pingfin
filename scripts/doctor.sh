@@ -51,6 +51,8 @@ check_pinned golangci-lint "golangci-lint --version"
 check_pinned bun "bun --version"
 check_pinned tsc "bun --bun \"\$(mise which tsc)\" --version" "npm:typescript"
 check_pinned ruff "ruff --version"
+check_pinned uv "uv --version"
+check_pinned sqlfluff "sqlfluff --version" "pipx:sqlfluff"
 
 echo ""
 echo "== Workflow / system tools =="

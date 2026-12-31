@@ -1,5 +1,5 @@
 # Project tools and tasks. Run `mise trust && mise install` after cloning.
-# Go + Bun/TypeScript (frontend) toolchain: no Python, uv, sqlite3 CLI, or node_modules required.
+# Go + Bun/TypeScript (frontend) + sqlfluff (pipx/uv) toolchain: no sqlite3 CLI or node_modules required.
 # The `tk` ticket tool stays because the AGENTS.md workflow uses it.
 
 [settings.npm]
@@ -13,6 +13,8 @@ golangci-lint = "2.16.0"
 bun = "1.5.0"
 "npm:typescript" = "7.1.2"
 ruff = "0.17.8"
+uv = "0.14.0"
+"pipx:sqlfluff" = "4.6.1"
 
 [tools."http:tk"]
 # https://github.com/wedow/ticket (single bash script, no release binaries)
@@ -23,7 +25,7 @@ checksum = "sha256:408f2c113ecc3bc071507593a78386f1b4cc743be6491c9e9f2627efd4d99
 bin = "tk"
 
 [tasks.doctor]
-description = "Verify pinned toolchains (go, sqlc, golangci-lint, bun, tsc, ruff) against mise.toml pins"
+description = "Verify pinned toolchains (go, sqlc, golangci-lint, bun, tsc, ruff, uv, sqlfluff) against mise.toml pins"
 run = "bash scripts/doctor.sh"
 
 [tasks.dev]
@@ -78,6 +80,14 @@ run = "go test -race ./internal/e2e/"
 description = "Fail if generated sqlc code differs from committed code (sqlc diff; sqlc verify needs a cloud project ID)"
 run = "sqlc diff"
 
+[tasks.sql-lint]
+description = "Lint SQL schema and query files with sqlfluff"
+run = "sqlfluff lint --disable-progress-bar internal/db/schema.sql internal/db/queries"
+
+[tasks.sql-fix]
+description = "Auto-fix SQL schema and query files with sqlfluff"
+run = "sqlfluff fix internal/db/schema.sql internal/db/queries"
+
 [tasks.vuln]
 description = "Scan Go stdlib and module dependencies for known reachable vulnerabilities (govulncheck)"
 run = "govulncheck ./..."
@@ -109,7 +119,7 @@ ruff format --check internal/etl/yfinance_fetch.py scripts/yfinance_fetch.py scr
 '''
 
 [tasks.check]
-description = "Run TS typecheck/diff, Python lint/format, Go LOC check, build, vet, lint (golangci-lint + gofmt), sqlc diff, and race-enabled tests"
+description = "Run TS typecheck/diff, Python lint/format, Go LOC check, build, vet, lint (golangci-lint + gofmt), SQL lint (sqlfluff), sqlc diff, and race-enabled tests"
 run = '''
 set -eu
 bun --bun "$(mise which tsc)" --noEmit -p tsconfig.json
@@ -129,6 +139,7 @@ if [ -n "$unformatted" ]; then
   echo "$unformatted" >&2
   exit 1
 fi
+sqlfluff lint --disable-progress-bar internal/db/schema.sql internal/db/queries
 sqlc diff
 go test -race ./...
 '''

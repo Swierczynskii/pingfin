@@ -84,7 +84,7 @@ ORDER BY period_no ASC;
 -- name: UpsertBondPeriodRate :exec
 INSERT INTO bond_period_rates (lot_id, period_no, rate_bps, notes)
 VALUES (?, ?, ?, ?)
-ON CONFLICT(lot_id, period_no) DO UPDATE SET
+ON CONFLICT (lot_id, period_no) DO UPDATE SET
     rate_bps = excluded.rate_bps,
     notes = excluded.notes;
 
@@ -141,7 +141,7 @@ WHERE (sqlc.narg(series_type) IS NULL OR bp.series_type = sqlc.narg(series_type)
        OR (sqlc.narg(status) = 'active' AND COALESCE((SELECT SUM(r.quantity) FROM bond_redemptions r WHERE r.lot_id = bp.id), 0) < bp.quantity));
 
 -- name: ListBondRedemptionsPage :many
-SELECT r.id, r.lot_id, bp.emission_code AS emission_code, bp.series_type AS series_type,
+SELECT r.id, r.lot_id, bp.emission_code, bp.series_type,
        r.redemption_date, r.redemption_type, r.quantity, r.payout_net_minor,
        r.notes, r.created_at, r.updated_at
 FROM bond_redemptions r
@@ -150,7 +150,7 @@ ORDER BY r.redemption_date DESC, r.id DESC
 LIMIT sqlc.arg(limit) OFFSET sqlc.arg(offset);
 
 -- name: ListBondRedemptionsPageFiltered :many
-SELECT r.id, r.lot_id, bp.emission_code AS emission_code, bp.series_type AS series_type,
+SELECT r.id, r.lot_id, bp.emission_code, bp.series_type,
        r.redemption_date, r.redemption_type, r.quantity, r.payout_net_minor,
        r.notes, r.created_at, r.updated_at
 FROM bond_redemptions r

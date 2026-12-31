@@ -31,8 +31,8 @@ CREATE INDEX idx_instruments_isin ON instruments (isin);
 
 CREATE TABLE transactions (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE RESTRICT,
-    instrument_id INTEGER REFERENCES instruments(id) ON DELETE RESTRICT,
+    account_id INTEGER NOT NULL REFERENCES accounts (id) ON DELETE RESTRICT,
+    instrument_id INTEGER REFERENCES instruments (id) ON DELETE RESTRICT,
     tx_type TEXT NOT NULL CHECK (tx_type IN (
         'BUY',
         'SELL',
@@ -73,7 +73,7 @@ CREATE INDEX idx_transactions_trade_date ON transactions (trade_date);
 
 CREATE TABLE cash_balances (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE RESTRICT,
+    account_id INTEGER NOT NULL REFERENCES accounts (id) ON DELETE RESTRICT,
     as_of_date TEXT NOT NULL CHECK (length(as_of_date) = 10),
     currency TEXT NOT NULL CHECK (length(currency) = 3 AND currency = upper(currency)),
     balance_minor INTEGER NOT NULL,
@@ -88,7 +88,7 @@ CREATE INDEX idx_cash_balances_date ON cash_balances (as_of_date);
 
 CREATE TABLE manual_prices (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    instrument_id INTEGER NOT NULL REFERENCES instruments(id) ON DELETE CASCADE,
+    instrument_id INTEGER NOT NULL REFERENCES instruments (id) ON DELETE CASCADE,
     price_date TEXT NOT NULL CHECK (length(price_date) = 10),
     price_micros INTEGER NOT NULL CHECK (price_micros > 0),
     currency TEXT NOT NULL CHECK (length(currency) = 3 AND currency = upper(currency)),
@@ -102,7 +102,7 @@ CREATE INDEX idx_manual_prices_instrument_date ON manual_prices (instrument_id, 
 
 CREATE TABLE bond_purchases (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    account_id INTEGER REFERENCES accounts(id) ON DELETE RESTRICT,
+    account_id INTEGER REFERENCES accounts (id) ON DELETE RESTRICT,
     emission_code TEXT NOT NULL CHECK (length(trim(emission_code)) > 0),
     series_type TEXT NOT NULL CHECK (series_type IN ('EDO', 'TOS', 'OTS')),
     purchase_date TEXT NOT NULL CHECK (length(purchase_date) = 10),
@@ -122,7 +122,7 @@ CREATE INDEX idx_bond_purchases_series_wrapper ON bond_purchases (series_type, t
 
 CREATE TABLE bond_redemptions (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    lot_id INTEGER NOT NULL REFERENCES bond_purchases(id) ON DELETE CASCADE,
+    lot_id INTEGER NOT NULL REFERENCES bond_purchases (id) ON DELETE CASCADE,
     redemption_date TEXT NOT NULL CHECK (length(redemption_date) = 10),
     redemption_type TEXT NOT NULL CHECK (redemption_type IN ('EARLY', 'MATURITY')),
     quantity INTEGER NOT NULL CHECK (quantity > 0),
@@ -135,7 +135,7 @@ CREATE TABLE bond_redemptions (
 CREATE INDEX idx_bond_redemptions_lot_date ON bond_redemptions (lot_id, redemption_date);
 
 CREATE TABLE bond_period_rates (
-    lot_id INTEGER NOT NULL REFERENCES bond_purchases(id) ON DELETE CASCADE,
+    lot_id INTEGER NOT NULL REFERENCES bond_purchases (id) ON DELETE CASCADE,
     period_no INTEGER NOT NULL CHECK (period_no >= 1 AND period_no <= 10),
     rate_bps INTEGER NOT NULL CHECK (rate_bps >= 0),
     notes TEXT NOT NULL DEFAULT '',
@@ -178,7 +178,7 @@ CREATE TABLE nbp_reference_rates (
 ) STRICT;
 
 CREATE TABLE market_prices (
-    instrument_id INTEGER NOT NULL REFERENCES instruments(id) ON DELETE CASCADE,
+    instrument_id INTEGER NOT NULL REFERENCES instruments (id) ON DELETE CASCADE,
     price_date TEXT NOT NULL CHECK (length(price_date) = 10),
     open_micros INTEGER CHECK (open_micros IS NULL OR open_micros >= 0),
     high_micros INTEGER CHECK (high_micros IS NULL OR high_micros >= 0),
@@ -209,7 +209,7 @@ CREATE TABLE benchmark_prices (
 CREATE INDEX idx_benchmark_prices_date ON benchmark_prices (price_date);
 
 CREATE TABLE market_dividends (
-    instrument_id INTEGER NOT NULL REFERENCES instruments(id) ON DELETE CASCADE,
+    instrument_id INTEGER NOT NULL REFERENCES instruments (id) ON DELETE CASCADE,
     ex_date TEXT NOT NULL CHECK (length(ex_date) = 10),
     amount_micros INTEGER NOT NULL CHECK (amount_micros > 0),
     currency TEXT NOT NULL CHECK (length(currency) = 3 AND currency = upper(currency)),
@@ -219,7 +219,7 @@ CREATE TABLE market_dividends (
 ) STRICT;
 
 CREATE TABLE market_splits (
-    instrument_id INTEGER NOT NULL REFERENCES instruments(id) ON DELETE CASCADE,
+    instrument_id INTEGER NOT NULL REFERENCES instruments (id) ON DELETE CASCADE,
     split_date TEXT NOT NULL CHECK (length(split_date) = 10),
     ratio_e6 INTEGER NOT NULL CHECK (ratio_e6 > 0),
     source TEXT NOT NULL CHECK (source IN ('YFINANCE')),
@@ -228,7 +228,7 @@ CREATE TABLE market_splits (
 ) STRICT;
 
 CREATE TABLE live_quotes (
-    instrument_id INTEGER PRIMARY KEY REFERENCES instruments(id) ON DELETE CASCADE,
+    instrument_id INTEGER PRIMARY KEY REFERENCES instruments (id) ON DELETE CASCADE,
     price_micros INTEGER NOT NULL CHECK (price_micros > 0),
     prev_close_micros INTEGER CHECK (prev_close_micros IS NULL OR prev_close_micros > 0),
     currency TEXT NOT NULL CHECK (length(currency) = 3 AND currency = upper(currency)),
@@ -238,7 +238,7 @@ CREATE TABLE live_quotes (
 ) STRICT;
 
 CREATE TABLE instrument_fundamentals (
-    instrument_id INTEGER PRIMARY KEY REFERENCES instruments(id) ON DELETE CASCADE,
+    instrument_id INTEGER PRIMARY KEY REFERENCES instruments (id) ON DELETE CASCADE,
     pe_trailing_e4 INTEGER,
     pe_forward_e4 INTEGER,
     pb_ratio_e4 INTEGER,

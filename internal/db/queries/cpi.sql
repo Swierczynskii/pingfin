@@ -11,7 +11,7 @@ ORDER BY "year_month" ASC;
 -- name: UpsertCpiMonthly :exec
 INSERT INTO cpi_monthly ("year_month", yoy_bps, notes)
 VALUES (?, ?, ?)
-ON CONFLICT("year_month") DO UPDATE SET
+ON CONFLICT ("year_month") DO UPDATE SET
     yoy_bps = excluded.yoy_bps,
     notes = excluded.notes,
     updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now');

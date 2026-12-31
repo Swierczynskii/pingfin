@@ -1,7 +1,7 @@
 -- name: UpsertNBPReferenceRate :execresult
 INSERT INTO nbp_reference_rates (effective_date, rate_bps, source, fetched_at)
 VALUES (?, ?, ?, ?)
-ON CONFLICT(effective_date) DO UPDATE SET
+ON CONFLICT (effective_date) DO UPDATE SET
     rate_bps = excluded.rate_bps,
     source = excluded.source,
     fetched_at = excluded.fetched_at

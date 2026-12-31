@@ -603,7 +603,7 @@ func (q *Queries) ListBondRedemptionsByLot(ctx context.Context, lotID int64) ([]
 }
 
 const listBondRedemptionsPage = `-- name: ListBondRedemptionsPage :many
-SELECT r.id, r.lot_id, bp.emission_code AS emission_code, bp.series_type AS series_type,
+SELECT r.id, r.lot_id, bp.emission_code, bp.series_type,
        r.redemption_date, r.redemption_type, r.quantity, r.payout_net_minor,
        r.notes, r.created_at, r.updated_at
 FROM bond_redemptions r
@@ -667,7 +667,7 @@ func (q *Queries) ListBondRedemptionsPage(ctx context.Context, arg ListBondRedem
 }
 
 const listBondRedemptionsPageFiltered = `-- name: ListBondRedemptionsPageFiltered :many
-SELECT r.id, r.lot_id, bp.emission_code AS emission_code, bp.series_type AS series_type,
+SELECT r.id, r.lot_id, bp.emission_code, bp.series_type,
        r.redemption_date, r.redemption_type, r.quantity, r.payout_net_minor,
        r.notes, r.created_at, r.updated_at
 FROM bond_redemptions r
@@ -805,7 +805,7 @@ func (q *Queries) UpdateBondPurchase(ctx context.Context, arg UpdateBondPurchase
 const upsertBondPeriodRate = `-- name: UpsertBondPeriodRate :exec
 INSERT INTO bond_period_rates (lot_id, period_no, rate_bps, notes)
 VALUES (?, ?, ?, ?)
-ON CONFLICT(lot_id, period_no) DO UPDATE SET
+ON CONFLICT (lot_id, period_no) DO UPDATE SET
     rate_bps = excluded.rate_bps,
     notes = excluded.notes
 `

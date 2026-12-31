@@ -32,13 +32,14 @@ WHERE rate_date <= ?
 ORDER BY currency ASC, rate_date ASC;
 
 -- name: ListFxRatesRange :many
-WITH RECURSIVE currencies(currency) AS (
+WITH RECURSIVE currencies (currency) AS (
     SELECT MIN(currency) FROM fx_rates
     UNION ALL
     SELECT (SELECT MIN(currency) FROM fx_rates WHERE currency > currencies.currency)
     FROM currencies
     WHERE currencies.currency IS NOT NULL
 )
+
 SELECT f.currency, f.rate_date, f.rate_e6
 FROM currencies c
 JOIN fx_rates f
@@ -55,6 +56,7 @@ WITH RECURSIVE currencies AS (
     FROM currencies
     WHERE currencies.currency IS NOT NULL
 )
+
 SELECT CAST(c.currency AS TEXT) AS currency,
        (SELECT f.rate_date
         FROM fx_rates f

@@ -133,8 +133,9 @@ Package-local shared files to reuse within their domains:
 
 ## Tooling, Scripts & Testing
 
-- `mise.toml` — pinned toolchains (`go`, `sqlc`, `golangci-lint`, `govulncheck`, `bun`, `npm:typescript`, `ruff`, `tk`) and tasks: `doctor`, `dev`, `db-seed`, `db-reset`, `lint`, `loc-check`, `test`, `test-e2e`, `sqlc`, `sqlc-diff`, `ts-build`, `ts-check`, `ts-diff`, `py-lint`, `vuln`, `check`, `build`, `build-all`, `build-linux-amd64`, `build-linux-arm64`, `build-windows-amd64`, `build-darwin-arm64`, `bench`, `bump`
+- `mise.toml` — pinned toolchains (`go`, `sqlc`, `golangci-lint`, `govulncheck`, `bun`, `npm:typescript`, `ruff`, `uv`, `pipx:sqlfluff`, `tk`) and tasks: `doctor`, `dev`, `db-seed`, `db-reset`, `lint`, `loc-check`, `test`, `test-e2e`, `sqlc`, `sqlc-diff`, `sql-lint`, `sql-fix`, `ts-build`, `ts-check`, `ts-diff`, `py-lint`, `vuln`, `check`, `build`, `build-all`, `build-linux-amd64`, `build-linux-arm64`, `build-windows-amd64`, `build-darwin-arm64`, `bench`, `bump`
 - `.golangci.yml` — `golangci-lint` v2 configuration (standard linters + `bidichk`, `bodyclose`, `durationcheck`, `errname`, `gocyclo`, `makezero`, `misspell`, `nestif`, `nolintlint`)
+- `.sqlfluff` — SQLite dialect + `placeholder` templater configuration for `sqlfluff` (handles `sqlc` `-- name:` annotations and `sqlc.arg`/`sqlc.narg`/`sqlc.slice` placeholders)
 - `tsconfig.json` — strict TypeScript configuration (`noEmit`, `strict`, `noUnusedLocals`, `noUnusedParameters`, `noUncheckedIndexedAccess`) covering `internal/web/frontend/`
 - `ruff.toml` — Python linter/formatter configuration (`target-version = "py311"`) for `yfinance_fetch.py` and its unit tests
 - `.github/workflows/` — GitHub Actions CI/CD pipelines:

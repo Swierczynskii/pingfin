@@ -1,0 +1,8 @@
+[sqlfluff]
+dialect = sqlite
+templater = placeholder
+max_line_length = 0
+exclude_rules = AL01,AM05,CP02,CP03,LT02,LT05,LT09,LT14,RF02,RF03,ST05,ST09
+
+[sqlfluff:templater:placeholder]
+param_regex = sqlc\.(?:arg|narg|slice)\([^)]+\)
