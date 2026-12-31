@@ -11,8 +11,10 @@ sqlc = "1.31.1"
 golangci-lint = "2.16.0"
 "go:golang.org/x/vuln/cmd/govulncheck" = "1.11.0"
 "go:golang.org/x/tools/cmd/deadcode" = "0.54.0"
+"aqua:boyter/scc" = "4.1.0"
 bun = "1.5.0"
 "npm:typescript" = "7.1.2"
+"npm:jscpd" = "5.5.0"
 ruff = "0.17.8"
 uv = "0.14.0"
 "pipx:sqlfluff" = "4.6.1"
@@ -96,6 +98,18 @@ run = "govulncheck ./..."
 [tasks.deadcode]
 description = "Report unreachable functions across Go packages (deadcode; expect html/template reflection false positives)"
 run = "deadcode ./..."
+
+[tasks.scc]
+description = "Report codebase size, LOC, and complexity breakdown (scc)"
+run = "scc --exclude-dir .worktrees,.tickets,data,dist,fixtures,testdata,vendor,sqlcdb --not-match 'internal/web/static/js/' ."
+
+[tasks.jscpd]
+description = "Detect copy-paste duplication across source files (jscpd)"
+run = 'bun --bun "$(mise which jscpd)" --ignore "internal/db/sqlcdb/**,internal/web/static/js/**,internal/web/static/vendor/**,testdata/**,.worktrees/**,dist/**,.tickets/**,data/**,fixtures/**,**/*_test.go" .'
+
+[tasks.audit]
+description = "Run code health audit: deadcode, jscpd, and scc"
+depends = ["deadcode", "jscpd", "scc"]
 
 [tasks.ts-build]
 description = "Bundle TypeScript sources from internal/web/frontend/ into internal/web/static/js/"

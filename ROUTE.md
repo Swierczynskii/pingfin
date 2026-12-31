@@ -133,13 +133,14 @@ Package-local shared files to reuse within their domains:
 
 ## Tooling, Scripts & Testing
 
-- `mise.toml` — pinned toolchains (`go`, `sqlc`, `golangci-lint`, `govulncheck`, `deadcode`, `bun`, `npm:typescript`, `ruff`, `uv`, `pipx:sqlfluff`, `tk`) and tasks: `doctor`, `dev`, `db-seed`, `db-reset`, `lint`, `loc-check`, `test`, `test-e2e`, `sqlc`, `sqlc-diff`, `sql-lint`, `sql-fix`, `ts-build`, `ts-check`, `ts-diff`, `py-lint`, `vuln`, `deadcode`, `check`, `build`, `build-all`, `build-linux-amd64`, `build-linux-arm64`, `build-windows-amd64`, `build-darwin-arm64`, `bench`, `bump`
+- `mise.toml` — pinned toolchains (`go`, `sqlc`, `golangci-lint`, `govulncheck`, `deadcode`, `aqua:boyter/scc`, `bun`, `npm:typescript`, `npm:jscpd`, `ruff`, `uv`, `pipx:sqlfluff`, `tk`) and tasks: `doctor`, `dev`, `db-seed`, `db-reset`, `lint`, `loc-check`, `test`, `test-e2e`, `sqlc`, `sqlc-diff`, `sql-lint`, `sql-fix`, `ts-build`, `ts-check`, `ts-diff`, `py-lint`, `vuln`, `deadcode`, `scc`, `jscpd`, `audit`, `check`, `build`, `build-all`, `build-linux-amd64`, `build-linux-arm64`, `build-windows-amd64`, `build-darwin-arm64`, `bench`, `bump`
 - `.golangci.yml` — `golangci-lint` v2 configuration (standard linters + `bidichk`, `bodyclose`, `durationcheck`, `errname`, `gocyclo`, `makezero`, `misspell`, `nestif`, `nolintlint`)
 - `.sqlfluff` — SQLite dialect + `placeholder` templater configuration for `sqlfluff` (handles `sqlc` `-- name:` annotations and `sqlc.arg`/`sqlc.narg`/`sqlc.slice` placeholders)
 - `tsconfig.json` — strict TypeScript configuration (`noEmit`, `strict`, `noUnusedLocals`, `noUnusedParameters`, `noUncheckedIndexedAccess`) covering `internal/web/frontend/`
 - `ruff.toml` — Python linter/formatter configuration (`target-version = "py311"`) for `yfinance_fetch.py` and its unit tests
 - `.github/workflows/` — GitHub Actions CI/CD pipelines:
   - `ci.yml` — runs `mise run check` on pushes to `main` and pull requests using `mise.toml` pins
+  - `audit.yml` — non-blocking `pull_request` / `workflow_dispatch` job running `deadcode`, `jscpd`, and `scc` (`mise run audit` tools) and posting a markdown summary to `$GITHUB_STEP_SUMMARY`
   - `security.yml` — runs `govulncheck` (source + `nethttpomithttp2` release binary) and Trivy filesystem (`vuln,secret`) scans on push, PR, weekly schedule, and manual dispatch
   - `release.yml` — on `v*` tags, validates tag vs `cmd/pingfin/main.go`, runs `mise run check`, cross-builds all 4 release binaries (`mise run build-all`), generates `dist/SHA256SUMS`, and publishes a GitHub Release (marking prerelease tags)
 - `tools/bench/` (`main.go`, `measure.go`, `server.go`, `report.go`, `proc.go`, `scaled.go`) — HTTP/memory/CPU/binary-size benchmark harness
